@@ -25,7 +25,7 @@
     "icon": ["icons/icon.ico"],
     "resources": { "resources/stuttometer/": "stuttometer/" },
     "windows": {
-      "nsis": { "installMode": "currentUser", "languages": ["English", "Spanish"] }
+      "nsis": { "installMode": "currentUser", "languages": ["English", "Spanish"], "displayLanguageSelector": true, "installerHooks": "idioma.nsh" }
     }
   }
 }

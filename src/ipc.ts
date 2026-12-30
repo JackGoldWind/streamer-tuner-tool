@@ -684,6 +684,8 @@ export interface Tool {
 /** `null` la primera vez: aún no hay con qué comparar. */
 export const toolsReport = () => invoke<Tool[] | null>("tools_report");
 /** Versión publicada más nueva que esta, o `null`. */
+/** Idioma elegido en el instalador. */
+export const installerLang = () => invoke<"es" | "en" | null>("installer_lang");
 export const newVersion = () => invoke<string | null>("new_version");
 export const openLink = (name: "kofi" | "repo" | "releases" | "issues") => invoke<void>("open_link", { name });
 export interface StutterHitch {

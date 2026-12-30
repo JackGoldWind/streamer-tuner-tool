@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import en from "./i18n/en.json";
 import es from "./i18n/es.json";
-import { pickLang, t } from "./i18n";
+import { langFromInstaller, pickLang, t } from "./i18n";
 
 const [spanish, english]: Record<string, string>[] = [es, en];
 const marks = (s: string) => [...new Set(s.match(/\{\w+\}/g) ?? [])].sort();
@@ -25,5 +25,16 @@ describe("idiomas", () => {
   });
   it("manda lo elegido y, si no, el idioma de Windows", () => {
     expect([pickLang(null, "es-MX"), pickLang(null, "en-GB"), pickLang(null, "pt-BR"), pickLang("en", "es-ES"), pickLang("xx", "es")]).toEqual(["es", "en", "en", "en", "es"]);
+  });
+});
+
+describe("langFromInstaller", () => {
+  it("sigue al instalador solo cuando se elige otro idioma", () => {
+    expect(langFromInstaller("en", null, "es")).toBe("en");
+    expect(langFromInstaller("en", "es", "es")).toBe("en");
+    // Ya se aplicó y el usuario lo cambió en la app.
+    expect(langFromInstaller("en", "en", "es")).toBeNull();
+    expect(langFromInstaller("es", null, "es")).toBeNull();
+    expect(langFromInstaller(null, null, "es")).toBeNull();
   });
 });

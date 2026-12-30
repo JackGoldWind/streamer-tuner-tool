@@ -31,6 +31,11 @@ export function setLang(next: Lang): void {
   location.reload();
 }
 
+/** Idioma que hay que poner porque se eligió otro al instalar; lo cambiado después en la app se respeta. */
+export function langFromInstaller(chosen: Lang | null, seen: string | null, now: Lang): Lang | null {
+  return chosen && chosen !== seen && chosen !== now ? chosen : null;
+}
+
 /** Devuelve el texto de una clave en el idioma elegido; si falta, en español; si tampoco está, la propia clave. */
 export function t(key: string): string {
   return STRINGS[lang][key] ?? STRINGS.es[key] ?? key;

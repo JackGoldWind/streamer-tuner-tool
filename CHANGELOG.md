@@ -4,7 +4,7 @@
 
 **Español**
 
-- **La app también en inglés.** Se elige sola según el idioma de Windows y puedes cambiarla abajo del todo, en «Idioma».
+- **La app y el instalador, en español o inglés.** Eliges el idioma al instalar y la app arranca en ese. Puedes cambiarlo cuando quieras abajo del todo, en «Idioma».
 - **Gráficas AMD e Intel.** Muestra uso, VRAM, codificador, modelo y versión del controlador, con los datos que da Windows. La temperatura no está disponible en estas marcas.
 - **Codificadores de AMD (AMF) e Intel (QuickSync).** La app los reconoce en OBS, avisa si el preset no es el adecuado y aconseja y aplica uno propio de cada marca, con copia de seguridad.
 - **AV1.** Si tu gráfica lo codifica y transmites solo a YouTube, te lo dice. No lo cambia por su cuenta.
@@ -14,7 +14,7 @@
 
 **English**
 
-- **The app is now in English too.** It follows your Windows language, and you can change it at the very bottom, under “Language”.
+- **App and installer in English or Spanish.** Pick the language when installing and the app starts in it. You can change it any time at the very bottom, under “Language”.
 - **AMD and Intel graphics.** Shows usage, VRAM, encoder, model and driver version, using the data Windows provides. Temperature isn't available for these brands.
 - **AMD (AMF) and Intel (QuickSync) encoders.** The app recognises them in OBS, warns you if the preset is a poor fit, and suggests and applies one made for each brand, with a backup.
 - **AV1.** If your graphics card can encode it and you stream only to YouTube, the app tells you. It never switches on its own.

@@ -38,7 +38,7 @@
 ## Instalar
 
 1. Descarga el archivo `.exe` de la [última versión](https://github.com/JackGoldWind/streamer-tuner-tool/releases/latest).
-2. Ábrelo. Windows puede avisar de «editor desconocido», porque la app no está firmada. Comprueba que la descargaste de esta página antes de continuar.
+2. Ábrelo. Windows puede avisar de «editor desconocido», porque la app no está firmada. Comprueba que la descargaste de esta página antes de continuar. Elige español o inglés.
 3. Elige el juego en «En vivo» y tu meta en «Inicio».
 4. Pulsa «Revisar antes de transmitir».
 5. Deja la app abierta mientras transmites. El informe aparece en «Directos».
@@ -76,7 +76,7 @@ No tiene relación con OBS, NVIDIA, Meta, Valve ni Aitum.
 
 # English
 
-> The app is in English and Spanish. It follows your Windows language; change it at the bottom of the window.
+> The app is in English and Spanish. Pick the language in the installer; change it later at the bottom of the window.
 
 ![Live tab](docs/capturas/live-en.jpg)
 
@@ -104,7 +104,7 @@ No tiene relación con OBS, NVIDIA, Meta, Valve ni Aitum.
 ## Install
 
 1. Download the `.exe` from the [latest release](https://github.com/JackGoldWind/streamer-tuner-tool/releases/latest).
-2. Run it. Windows may warn about an “unknown publisher” because the app is not signed. Make sure you downloaded it from this page before continuing.
+2. Run it. Windows may warn about an “unknown publisher” because the app is not signed. Make sure you downloaded it from this page before continuing. Choose English or Spanish.
 3. Pick your game in “Live” and your goal in “Home”.
 4. Click “Check before streaming”.
 5. Leave the app open while you stream. The report appears in “Streams”.

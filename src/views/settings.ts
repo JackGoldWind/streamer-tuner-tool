@@ -1,11 +1,12 @@
 import { h, replace } from "../dom";
 import { tf } from "../format";
-import { lang, setLang, t, type Lang } from "../i18n";
-import { newVersion, openLink } from "../ipc";
+import { lang, langFromInstaller, setLang, t, type Lang } from "../i18n";
+import { installerLang, newVersion, openLink } from "../ipc";
 import { dueCheck } from "../updates";
 
 const AUTO = "update-auto";
 const LAST = "update-last";
+const INSTALLED = "lang-installer";
 
 const read = (key: string) => {
   try {
@@ -50,6 +51,16 @@ export function mountSettings(box: HTMLElement, notice: HTMLElement): void {
     if (window.confirm(t("set.lang_confirm"))) setLang(language.value as Lang);
     else language.value = lang;
   });
+
+  void installerLang().then(
+    (chosen) => {
+      const next = langFromInstaller(chosen, read(INSTALLED), lang);
+      if (chosen) save(INSTALLED, chosen);
+      // Sin poder guardarlo, recargar no serviría y se repetiría siempre.
+      if (next && read(INSTALLED) === chosen) setLang(next);
+    },
+    () => undefined,
+  );
 
   const auto = h("input", { type: "checkbox", id: "update-auto", checked: read(AUTO) === "1" });
   auto.addEventListener("change", () => {

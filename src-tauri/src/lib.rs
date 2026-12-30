@@ -39,6 +39,7 @@ pub mod vrdata;
 pub mod vrconn;
 pub mod vrenv;
 pub mod vrsupport;
+mod language;
 pub mod store;
 pub mod stutter;
 pub mod timeline;
@@ -163,6 +164,7 @@ pub fn run() {
             obs_commands::precheck,
             obs_commands::live_alert,
             updates::new_version,
+            language::installer_lang,
             obs_commands::stream_reports,
             obs_commands::stream_report,
             obs_commands::stream_report_remove,
