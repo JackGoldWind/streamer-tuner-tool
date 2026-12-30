@@ -1,7 +1,7 @@
 import { h, replace } from "../dom";
 import { formatDate, formatDuration, formatMetric, formatPct1, setupText, tf } from "../format";
 import { currentProfile, parseStore, type Profile } from "../goals";
-import { t } from "../i18n";
+import { locale, t } from "../i18n";
 import { obsHistory, streamReport, streamReportRemove, streamReports, type LiveReport, type StreamReport, type StreamReports } from "../ipc";
 import { analyse, clock, compare, pointFps, sameStream, type Analysis, type Episode, type TotalKey } from "../live-report";
 import { toolName } from "../tools";
@@ -99,7 +99,7 @@ function verdict(a: Analysis, goal: Profile): HTMLElement {
 
 function problems(list: Episode[], started: string): HTMLElement | null {
   if (list.length === 0) return null;
-  const hour = (s: number) => new Date(new Date(started).getTime() + s * 1000).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
+  const hour = (s: number) => new Date(new Date(started).getTime() + s * 1000).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
   const cause = (e: Episode) => (e.kind === "network" ? t("rep.c_network") : e.cause === "program" ? tf("rep.c_program", { program: toolName(e.program ?? "") }) : t("rep.c_" + e.cause));
   const row = (e: Episode) =>
     h(

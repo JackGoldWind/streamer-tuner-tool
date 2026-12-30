@@ -35,7 +35,8 @@ impl Source<ObsStats> for ObsHandle {
 
 pub struct Sources {
     pub pdh: Option<Box<dyn Source<Vec<ProcUsage>>>>,
-    pub nvml: Option<Box<dyn Source<GpuGlobal>>>,
+    /// NVML en NVIDIA; en AMD e Intel, los contadores de Windows.
+    pub gpu: Option<Box<dyn Source<GpuGlobal>>>,
     pub obs: Option<Box<dyn Source<ObsStats>>>,
     pub rtss: Option<Box<dyn Source<(f32, f32)>>>,
     pub steamvr: Option<Box<dyn Source<HeadsetStats>>>,
@@ -53,7 +54,9 @@ impl Sources {
     pub fn real(obs: &crate::store::ObsSettings) -> Self {
         let mut s = Self {
             pdh: crate::sources::pdh::PdhSource::new().map(|x| Box::new(x) as _),
-            nvml: crate::sources::nvml::NvmlSource::new().map(|x| Box::new(x) as _),
+            gpu: crate::sources::nvml::NvmlSource::new()
+                .map(|x| Box::new(x) as _)
+                .or_else(|| crate::sources::gpu::WindowsGpu::new().map(|x| Box::new(x) as _)),
             obs: None,
             rtss: Some(Box::new(crate::sources::rtss::RtssSource::new())),
             steamvr: crate::sources::steamvr::SteamVrSource::new().map(|x| Box::new(x) as _),
@@ -101,7 +104,7 @@ impl Sources {
 
     fn push_game(&mut self, exe: Option<&str>, pid: Option<u32>) {
         if let Some(s) = self.pdh.as_mut() { s.set_game(exe, pid); }
-        if let Some(s) = self.nvml.as_mut() { s.set_game(exe, pid); }
+        if let Some(s) = self.gpu.as_mut() { s.set_game(exe, pid); }
         if let Some(s) = self.obs.as_mut() { s.set_game(exe, pid); }
         if let Some(s) = self.rtss.as_mut() { s.set_game(exe, pid); }
         if let Some(s) = self.steamvr.as_mut() { s.set_game(exe, pid); }
@@ -116,7 +119,7 @@ pub fn take_snapshot(src: &mut Sources, t_ms: u64) -> Snapshot {
         .and_then(|s| s.read())
         .map(aggregate)
         .unwrap_or_default();
-    let gpu = src.nvml.as_mut().and_then(|s| s.read());
+    let gpu = src.gpu.as_mut().and_then(|s| s.read());
     let obs = src.obs.as_mut().and_then(|s| s.read());
     let rtss = src.rtss.as_mut().and_then(|s| s.read());
     let headset = src.steamvr.as_mut().and_then(|s| s.read());
@@ -233,15 +236,15 @@ pub fn detect_installs(
 }
 
 fn gpu_info() -> (String, f32) {
-    use nvml_wrapper::Nvml;
-    let Ok(nvml) = Nvml::init() else { return (String::new(), 0.0) };
-    let Ok(dev) = nvml.device_by_index(0) else { return (String::new(), 0.0) };
-    let name = dev.name().unwrap_or_default();
-    let vram = dev
-        .memory_info()
-        .map(|m| (m.total as f64 / 1_048_576.0) as f32)
-        .unwrap_or(0.0);
-    (name, vram)
+    if let Ok(nvml) = nvml_wrapper::Nvml::init() {
+        if let Ok(dev) = nvml.device_by_index(0) {
+            let vram = dev.memory_info().map(|m| (m.total as f64 / 1_048_576.0) as f32).unwrap_or(0.0);
+            return (dev.name().unwrap_or_default(), vram);
+        }
+    }
+    let Some(a) = crate::sources::gpu::main_adapter() else { return (String::new(), 0.0) };
+    let vram = a.total_mb() as f32;
+    (a.name, vram)
 }
 
 fn rtss_running() -> bool {
@@ -304,7 +307,7 @@ mod tests {
     fn fakes() -> Sources {
         Sources {
             pdh: Some(Box::new(FakePdh)),
-            nvml: None,
+            gpu: None,
             obs: Some(Box::new(NoObs)),
             rtss: Some(Box::new(FakeRtss)),
             steamvr: Some(Box::new(NoVr)),

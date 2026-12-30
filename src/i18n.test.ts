@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { t } from "./i18n";
+import en from "./i18n/en.json";
+import es from "./i18n/es.json";
+import { pickLang, t } from "./i18n";
+
+const [spanish, english]: Record<string, string>[] = [es, en];
+const marks = (s: string) => [...new Set(s.match(/\{\w+\}/g) ?? [])].sort();
 
 describe("t", () => {
   it("devuelve el titulo de la app", () => {
@@ -7,5 +12,18 @@ describe("t", () => {
   });
   it("devuelve la clave si falta", () => {
     expect(t("no.existe")).toBe("no.existe");
+  });
+});
+
+describe("idiomas", () => {
+  it("tienen los mismos textos y los mismos marcadores", () => {
+    expect(Object.keys(english)).toEqual(Object.keys(spanish));
+    expect(Object.keys(spanish).filter((k) => marks(spanish[k]).join() !== marks(english[k]).join())).toEqual([]);
+  });
+  it("no queda español en los textos en inglés", () => {
+    expect(Object.keys(english).filter((k) => /[áéíóúñ¿¡«]/i.test(english[k]))).toEqual([]);
+  });
+  it("manda lo elegido y, si no, el idioma de Windows", () => {
+    expect([pickLang(null, "es-MX"), pickLang(null, "en-GB"), pickLang(null, "pt-BR"), pickLang("en", "es-ES"), pickLang("xx", "es")]).toEqual(["es", "en", "en", "en", "es"]);
   });
 });

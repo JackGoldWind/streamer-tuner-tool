@@ -12,7 +12,6 @@ use serde_json::{json, Map, Value};
 use crate::changes::{valid_id, write_atomic, write_synced};
 use crate::obscfg::{
     family, ini_get, multi_path, plain_name, preset_key, profile_path, read_active, vertical_path, video, Family,
-    NVENC_PRESETS, X264_PRESETS,
 };
 
 const BITRATE: std::ops::RangeInclusive<u32> = 1000..=20000;
@@ -21,7 +20,7 @@ const MAX_NAME: usize = 60;
 #[derive(Deserialize, Clone, Debug)]
 pub struct CodecChange {
     pub target: String,
-    /// `nvenc` o `x264`.
+    /// `nvenc`, `amf`, `qsv` o `x264`.
     pub encoder: String,
     pub preset: String,
     pub bitrate_kbps: u32,
@@ -30,6 +29,8 @@ pub struct CodecChange {
 /// Plan del asistente: vídeo, códec principal y, si se usa, el vertical.
 #[derive(Deserialize, Clone, Debug)]
 pub struct StreamPlan {
+    /// Codificador de la gráfica: `nvenc`, `amf` o `qsv`.
+    pub encoder: String,
     pub height: u32,
     pub fps: u32,
     pub preset: String,
@@ -95,12 +96,14 @@ fn new_settings(
     c: &CodecChange,
     extra: &Map<String, Value>,
 ) -> Result<(String, Map<String, Value>), &'static str> {
-    let (to, presets): (Family, &[&str]) = match c.encoder.as_str() {
-        "nvenc" => (Family::Nvenc, &NVENC_PRESETS),
-        "x264" => (Family::X264, &X264_PRESETS),
+    let to = match c.encoder.as_str() {
+        "nvenc" => Family::Nvenc,
+        "amf" => Family::Amf,
+        "qsv" => Family::Qsv,
+        "x264" => Family::X264,
         _ => return Err("invalid_value"),
     };
-    if !presets.contains(&c.preset.as_str()) || !BITRATE.contains(&c.bitrate_kbps) {
+    if !to.presets().contains(&c.preset.as_str()) || !BITRATE.contains(&c.bitrate_kbps) {
         return Err("invalid_value");
     }
     let mut s = old.clone();
@@ -114,6 +117,15 @@ fn new_settings(
                 s.insert("multipass".into(), json!("disabled"));
                 "obs_nvenc_h264_tex".into()
             }
+            Family::Amf => {
+                s.insert("profile".into(), json!("high"));
+                s.insert("pre_analysis".into(), json!(false));
+                "h264_texture_amf".into()
+            }
+            Family::Qsv => {
+                s.insert("profile".into(), json!("high"));
+                "obs_qsv11_v2".into()
+            }
             _ => {
                 s.insert("tune".into(), json!(""));
                 "obs_x264".to_string()
@@ -122,7 +134,15 @@ fn new_settings(
     };
     s.insert(preset_key(&encoder).into(), json!(c.preset));
     s.insert("bitrate".into(), json!(c.bitrate_kbps));
+    let profile = s.get("profile").cloned();
     s.extend(extra.clone());
+    // El perfil `high` es de H.264: en HEVC y AV1 se deja el que hubiera.
+    if ["hevc", "h265", "av1"].iter().any(|c| encoder.contains(c)) {
+        match profile {
+            Some(p) => s.insert("profile".into(), p),
+            None => s.remove("profile"),
+        };
+    }
     Ok((encoder, s))
 }
 
@@ -219,24 +239,25 @@ fn plan_stream(root: &Path, p: &StreamPlan) -> Result<Vec<(PathBuf, Vec<u8>)>, &
         return Err("invalid_value");
     }
     // keyint 2 es lo que piden las plataformas; `high` comprime mejor que `main` o `baseline`.
-    let extra: Map<String, Value> = [
-        ("rate_control", json!("CBR")),
-        ("keyint_sec", json!(2)),
-        ("profile", json!("high")),
-        ("multipass", json!("disabled")),
-        ("lookahead", json!(false)),
-        ("tune", json!(p.tune)),
-    ]
-    .into_iter()
-    .map(|(k, v)| (k.to_string(), v))
-    .collect();
-    let nvenc = |target: &str, preset: &str, bitrate_kbps| CodecChange {
+    let mut extra = Map::new();
+    for (k, v) in [("rate_control", json!("CBR")), ("keyint_sec", json!(2)), ("profile", json!("high"))] {
+        extra.insert(k.into(), v);
+    }
+    // Extras propios de cada marca que gastan gráfica.
+    let own: &[(&str, Value)] = match p.encoder.as_str() {
+        "nvenc" => &[("multipass", json!("disabled")), ("lookahead", json!(false)), ("tune", json!(p.tune))],
+        "amf" => &[("pre_analysis", json!(false))],
+        "qsv" => &[],
+        _ => return Err("invalid_value"),
+    };
+    extra.extend(own.iter().map(|(k, v)| (k.to_string(), v.clone())));
+    let codec = |target: &str, preset: &str, bitrate_kbps| CodecChange {
         target: target.into(),
-        encoder: "nvenc".into(),
+        encoder: p.encoder.clone(),
         preset: preset.into(),
         bitrate_kbps,
     };
-    let mut out = plan(root, &nvenc("main", &p.preset, p.bitrate_kbps), &extra)?;
+    let mut out = plan(root, &codec("main", &p.preset, p.bitrate_kbps), &extra)?;
     let active = read_active(root).ok_or("not_found")?;
     let path = profile_path(root, &active.profile_dir).join("basic.ini");
     // Si cambiar de codificador ya tocó el .ini, se sigue desde ahí.
@@ -269,7 +290,7 @@ fn plan_stream(root: &Path, p: &StreamPlan) -> Result<Vec<(PathBuf, Vec<u8>)>, &
     }
     out.push((path, ini.into_bytes()));
     if let Some(v) = &p.vertical {
-        out.extend(plan(root, &nvenc("vertical", &v.preset, v.bitrate_kbps), &extra)?);
+        out.extend(plan(root, &codec("vertical", &v.preset, v.bitrate_kbps), &extra)?);
     }
     Ok(out)
 }
@@ -478,12 +499,51 @@ mod tests {
     }
 
     #[test]
+    fn stream_plan_for_amd_and_intel() {
+        for (encoder, preset, id, key) in
+            [("amf", "speed", "h264_texture_amf", "preset"), ("qsv", "TU6", "obs_qsv11_v2", "target_usage")]
+        {
+            let (_t, f) = setup();
+            let ini_path = f.obs.join("basic/profiles/P_dir/basic.ini");
+            std::fs::write(&ini_path, format!("{INI}[Video]\r\nBaseCX=1920\r\nBaseCY=1080\r\nOutputCX=1920\r\nOutputCY=1080\r\nFPSCommon=30\r\n")).unwrap();
+            let p = StreamPlan {
+                encoder: encoder.into(),
+                height: 720,
+                fps: 60,
+                preset: preset.into(),
+                bitrate_kbps: 5000,
+                tune: "hq".into(),
+                vertical: None,
+            };
+            f.apply_stream(&p, || false).unwrap();
+            let s = json_at(&f, "basic/profiles/P_dir/streamEncoder.json");
+            assert_eq!((&s[key], &s["bitrate"], &s["profile"]), (&json!(preset), &json!(5000), &json!("high")));
+            let ini = std::fs::read_to_string(&ini_path).unwrap();
+            assert_eq!(ini_get(&ini, "AdvOut", "Encoder"), Some(id));
+            // Un preset de otra marca no se escribe.
+            assert_eq!(f.apply_stream(&StreamPlan { preset: "p3".into(), ..p }, || false), Err("invalid_value"));
+        }
+    }
+
+    #[test]
+    fn hevc_and_av1_keep_their_profile() {
+        let extra: Map<String, Value> = [("profile".to_string(), json!("high"))].into_iter().collect();
+        let c = CodecChange { target: "main".into(), encoder: "amf".into(), preset: "speed".into(), bitrate_kbps: 6000 };
+        let old = json!({"profile": "main"});
+        let set = |old: &Value, id: &str| new_settings(old.as_object().unwrap(), id, &c, &extra).unwrap().1.get("profile").cloned();
+        assert_eq!(set(&old, "h265_texture_amf"), Some(json!("main")));
+        assert_eq!(set(&json!({}), "av1_texture_amf"), None);
+        assert_eq!(set(&old, "h264_texture_amf"), Some(json!("high")));
+    }
+
+    #[test]
     fn stream_plan() {
         let (_t, f) = setup();
         let ini_path = f.obs.join("basic/profiles/P_dir/basic.ini");
         let ini = format!("{INI}[Video]\r\nBaseCX=1920\r\nBaseCY=1080\r\nOutputCX=1920\r\nOutputCY=1080\r\nFPSCommon=30\r\n");
         std::fs::write(&ini_path, &ini).unwrap();
         let mut p = StreamPlan {
+            encoder: "nvenc".into(),
             height: 936,
             fps: 60,
             preset: "p3".into(),
@@ -520,6 +580,7 @@ mod tests {
         std::fs::write(&ini_path, &ini).unwrap();
         f.save_current("").unwrap();
         let p = StreamPlan {
+            encoder: "nvenc".into(),
             height: 720,
             fps: 30,
             preset: "p2".into(),
@@ -650,6 +711,7 @@ mod tests {
         // El plan del asistente, desde la configuración original.
         f.restore(&f.list().pop().unwrap().id, || false).unwrap();
         let p = StreamPlan {
+            encoder: "nvenc".into(),
             height: 720,
             fps: 60,
             preset: "p2".into(),

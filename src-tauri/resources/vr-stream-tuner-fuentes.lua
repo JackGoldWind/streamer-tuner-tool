@@ -119,7 +119,7 @@ local function step()
 end
 
 function script_description()
-  return "Streamer Tuner Tool: mide cuánto tarda OBS en dibujar cada fuente.\nSolo mide mientras lo pides en la app."
+  return "Streamer Tuner Tool: mide cuánto tarda OBS en dibujar cada fuente.\nSolo mide mientras lo pides en la app.\n\nMeasures how long OBS takes to draw each source, only while you ask for it in the app."
 end
 
 function script_load(_) obs.timer_add(step, 1000) end

@@ -1,25 +1,61 @@
 import type { Encode, EncoderFamily, Snapshot, SourceCost } from "./ipc";
 
-export const PRESETS: Record<"nvenc" | "x264", string[]> = {
+/** Codificadores de la tarjeta gráfica: NVIDIA, AMD e Intel. */
+export type Hardware = "nvenc" | "amf" | "qsv";
+export type Editable = Hardware | "x264";
+
+/** Del más ligero al más pesado. */
+export const PRESETS: Record<Editable, string[]> = {
   nvenc: ["p1", "p2", "p3", "p4", "p5", "p6", "p7"],
+  amf: ["speed", "balanced", "quality"],
+  qsv: ["TU7", "TU6", "TU5", "TU4", "TU3", "TU2", "TU1"],
   x264: ["ultrafast", "superfast", "veryfast", "faster", "fast"],
 };
 
+/** Preset equivalente en otra marca: los consejos se calculan con los p1–p7 de NVIDIA. */
+export function presetFor(hw: Hardware, nvenc: string): string {
+  const i = PRESETS.nvenc.indexOf(nvenc);
+  if (hw === "nvenc" || i < 0) return nvenc;
+  return hw === "qsv" ? PRESETS.qsv[i] : PRESETS.amf[i < 2 ? 0 : i < 4 ? 1 : 2];
+}
+
+const isHardware = (f: EncoderFamily): f is Hardware => f === "nvenc" || f === "amf" || f === "qsv";
+/** Codificadores H.264 de gráfica con los que la app sabe escribir los ajustes. */
+const H264: [Hardware, RegExp][] = [
+  ["nvenc", /nvenc.*h264|h264.*nvenc|^jim_nvenc$/],
+  ["amf", /^h264_texture_amf$/],
+  ["qsv", /^obs_qsv11(_v2)?$/],
+];
+
+/** Codificadores de gráfica que ofrece este OBS. Sin la lista (nunca se abrió), el que ya se usa o el de NVIDIA. */
+export function hardwareOf(available: string[], current: EncoderFamily | undefined): Hardware[] {
+  if (available.length === 0) return [current && isHardware(current) ? current : "nvenc"];
+  return H264.filter(([, re]) => available.some((e) => re.test(e))).map(([hw]) => hw);
+}
+
+/** ¿La gráfica codifica en AV1? Los que lo hacen con la CPU no sirven para jugar a la vez. */
+export const hasAv1 = (available: string[]): boolean => available.some((e) => /^(obs_nvenc_av1_tex|av1_texture_amf|obs_qsv11_av1)$/.test(e));
+
 /**
- * Valores aconsejados para emitir mientras se juega en VR: NVENC (deja la CPU libre) con un preset
+ * Valores aconsejados para emitir mientras se juega en VR: la gráfica (deja la CPU libre) con un preset
  * ligero, porque las gafas usan el mismo codificador. El vertical se ve pequeño: aún más ligero.
  */
-export function recommended(e: Encode): { encoder: "nvenc"; preset: string; bitrate: number } {
-  return { encoder: "nvenc", preset: e.target === "main" ? "p3" : "p2", bitrate: e.bitrate_kbps ?? (e.target === "main" ? 6000 : 3000) };
+export function recommended(e: Encode, hw: Hardware = "nvenc"): { encoder: Hardware; preset: string; bitrate: number } {
+  return { encoder: hw, preset: presetFor(hw, e.target === "main" ? "p3" : "p2"), bitrate: e.bitrate_kbps ?? (e.target === "main" ? 6000 : 3000) };
 }
 
 /** Preset que se muestra al abrir: el actual si es válido; si no, el aconsejado. */
-export function initialPreset(e: Encode, family: "nvenc" | "x264"): string {
+export function initialPreset(e: Encode, family: Editable): string {
   if (e.family === family && e.preset && PRESETS[family].includes(e.preset)) return e.preset;
-  return family === "nvenc" ? recommended(e).preset : "veryfast";
+  return family === "x264" ? "veryfast" : recommended(e, family).preset;
 }
 
-export const editableFamily = (f: EncoderFamily): "nvenc" | "x264" => (f === "x264" ? "x264" : "nvenc");
+/** Opciones del desplegable: lo que ofrece OBS, lo que ya se usa y la CPU. */
+export function editableFamilies(e: Encode, available: string[]): Editable[] {
+  const hw = hardwareOf(available, e.family);
+  const own = isHardware(e.family) && !hw.includes(e.family) ? [e.family] : [];
+  return [...own, ...hw, "x264"];
+}
 
 export interface SceneCost {
   scene: string;

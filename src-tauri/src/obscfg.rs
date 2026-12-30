@@ -10,6 +10,10 @@ use serde_json::Value;
 
 /// Presets de NVENC, del más ligero al de más calidad.
 pub const NVENC_PRESETS: [&str; 7] = ["p1", "p2", "p3", "p4", "p5", "p6", "p7"];
+/// Presets de AMD (AMF) para H.264, del más ligero al de más calidad.
+pub const AMF_PRESETS: [&str; 3] = ["speed", "balanced", "quality"];
+/// Presets de Intel (QuickSync): TU7 es el más ligero.
+pub const QSV_PRESETS: [&str; 7] = ["TU7", "TU6", "TU5", "TU4", "TU3", "TU2", "TU1"];
 /// Presets de x264 ofrecidos (los más lentos no sirven para un directo con juego).
 pub const X264_PRESETS: [&str; 5] = ["ultrafast", "superfast", "veryfast", "faster", "fast"];
 
@@ -17,14 +21,51 @@ pub const X264_PRESETS: [&str; 5] = ["ultrafast", "superfast", "veryfast", "fast
 #[serde(rename_all = "lowercase")]
 pub enum Family {
     Nvenc,
+    Amf,
+    Qsv,
     X264,
     Other,
+}
+
+impl Family {
+    pub fn presets(self) -> &'static [&'static str] {
+        match self {
+            Family::Nvenc => &NVENC_PRESETS,
+            Family::Amf => &AMF_PRESETS,
+            Family::Qsv => &QSV_PRESETS,
+            Family::X264 => &X264_PRESETS,
+            Family::Other => &[],
+        }
+    }
+
+    /// Codifica con la tarjeta gráfica.
+    pub fn hardware(self) -> bool {
+        matches!(self, Family::Nvenc | Family::Amf | Family::Qsv)
+    }
+
+    fn heavy(self, preset: &str) -> bool {
+        match self {
+            Family::Nvenc => matches!(preset, "p6" | "p7"),
+            Family::Amf => preset == "highQuality",
+            Family::Qsv => matches!(preset, "TU1" | "TU2"),
+            _ => false,
+        }
+    }
+
+    /// OBS convierte solo los nombres antiguos de QuickSync, y `highQuality` solo existe en AV1 de AMD.
+    fn odd(self, preset: &str) -> bool {
+        matches!(self, Family::Nvenc | Family::Amf) && !self.presets().contains(&preset) && !self.heavy(preset)
+    }
 }
 
 pub fn family(encoder: &str) -> Family {
     let e = encoder.to_ascii_lowercase();
     if e.contains("nvenc") {
         Family::Nvenc
+    } else if e.contains("amf") || e.starts_with("amd") {
+        Family::Amf
+    } else if e.contains("qsv") {
+        Family::Qsv
     } else if e.contains("x264") {
         Family::X264
     } else {
@@ -165,9 +206,15 @@ fn num(v: &Value, key: &str) -> Option<u32> {
     v.get(key)?.as_u64().and_then(|n| u32::try_from(n).ok())
 }
 
-/// El NVENC antiguo (`jim_*`) guarda el preset en `preset2`.
+/// El NVENC antiguo (`jim_*`) guarda el preset en `preset2`; QuickSync, en `target_usage`.
 pub fn preset_key(encoder: &str) -> &'static str {
-    if encoder.starts_with("jim_") { "preset2" } else { "preset" }
+    if encoder.starts_with("jim_") {
+        "preset2"
+    } else if family(encoder) == Family::Qsv {
+        "target_usage"
+    } else {
+        "preset"
+    }
 }
 
 fn encode(target: &str, name: &str, encoder: &str, settings: &Value, sends: u32, editable: bool) -> Encode {
@@ -181,7 +228,8 @@ fn encode(target: &str, name: &str, encoder: &str, settings: &Value, sends: u32,
         tune: text(settings, "tune"),
         profile: text(settings, "profile"),
         multipass: text(settings, "multipass").is_some_and(|m| m != "disabled"),
-        lookahead: settings.get("lookahead").and_then(Value::as_bool).unwrap_or(false),
+        // El análisis previo de AMD gasta gráfica igual que el anticipado de NVIDIA.
+        lookahead: ["lookahead", "pre_analysis"].iter().any(|k| settings.get(k).and_then(Value::as_bool).unwrap_or(false)),
         sends,
         editable: editable && family(encoder) != Family::Other,
     }
@@ -218,7 +266,13 @@ pub fn encodes(c: &Configs) -> Vec<Encode> {
         // Modo simple: OBS usa sus propios ajustes; se enseña, pero no se cambia desde aquí.
         let enc = ini_get(c.ini, "SimpleOutput", "StreamEncoder").unwrap_or_default();
         let mut e = encode("main", "", enc, &Value::Null, 1 + shared, false);
-        e.preset = ini_get(c.ini, "SimpleOutput", "NVENCPreset2").map(str::to_string);
+        let key = match e.family {
+            Family::Amf => "AMDPreset",
+            Family::Qsv => "QSVPreset",
+            Family::X264 => "Preset",
+            _ => "NVENCPreset2",
+        };
+        e.preset = ini_get(c.ini, "SimpleOutput", key).map(str::to_string);
         e.bitrate_kbps = ini_get(c.ini, "SimpleOutput", "VBitrate").and_then(|v| v.parse().ok());
         out.push(e);
     }
@@ -517,7 +571,7 @@ fn join<'a>(names: impl IntoIterator<Item = &'a String>) -> String {
 pub fn analyze(encs: &[Encode], ini: &str, log: Option<&LogFacts>, scene: Option<&SceneReport>) -> Vec<Finding> {
     let mut out = Vec::new();
     let mut add = |id, level, value: String| out.push(Finding { id, level, value });
-    let nvenc: Vec<&Encode> = encs.iter().filter(|e| e.family == Family::Nvenc).collect();
+    let hardware: Vec<&Encode> = encs.iter().filter(|e| e.family.hardware()).collect();
 
     if let Some(l) = log {
         if let Some(p) = l.render_lag_pct.filter(|p| *p > 1.0) {
@@ -541,13 +595,13 @@ pub fn analyze(encs: &[Encode], ini: &str, log: Option<&LogFacts>, scene: Option
             add("browser_errors", Level::Warn, join(noisy));
         }
     }
-    for e in &nvenc {
+    for e in &hardware {
         let who = if e.target == "main" { "main" } else if e.target == "vertical" { "vertical" } else { "multi" };
         if let Some(p) = &e.preset {
-            if !NVENC_PRESETS.contains(&p.as_str()) {
+            if e.family.odd(p) {
                 let id = match who { "main" => "preset_odd_main", "vertical" => "preset_odd_vertical", _ => "preset_odd_multi" };
                 add(id, Level::Warn, p.clone());
-            } else if p == "p6" || p == "p7" {
+            } else if e.family.heavy(p) {
                 add("preset_heavy", Level::Warn, p.clone());
             }
         }
@@ -555,8 +609,8 @@ pub fn analyze(encs: &[Encode], ini: &str, log: Option<&LogFacts>, scene: Option
             add("encoder_extras", Level::Info, String::new());
         }
     }
-    if nvenc.len() >= 2 {
-        add("nvenc_count", if nvenc.len() >= 3 { Level::Warn } else { Level::Info }, nvenc.len().to_string());
+    if hardware.len() >= 2 {
+        add("nvenc_count", if hardware.len() >= 3 { Level::Warn } else { Level::Info }, hardware.len().to_string());
     }
     if ini_get(ini, "AdvOut", "RecEncoder").is_some_and(|r| r != "none" && !r.is_empty())
         && ini_get(ini, "Output", "Mode") == Some("Advanced")
@@ -731,6 +785,30 @@ mod tests {
     fn sample_encodes() -> Vec<Encode> {
         let (s, v, m) = sample();
         encodes(&Configs { profile: "P", ini: INI, stream: Some(&s), vertical: Some(&v), multi: Some(&m) })
+    }
+
+    #[test]
+    fn knows_amd_and_intel_encoders() {
+        for (id, f) in [
+            ("h264_texture_amf", Family::Amf),
+            ("amd_hevc", Family::Amf),
+            ("obs_qsv11_v2", Family::Qsv),
+            ("qsv", Family::Qsv),
+            ("obs_nvenc_h264_tex", Family::Nvenc),
+            ("ffmpeg_svt_av1", Family::Other),
+        ] {
+            assert_eq!(family(id), f, "{id}");
+        }
+        let one = |id: &str, s: Value| encode("main", "", id, &s, 1, true);
+        let amd = one("h264_texture_amf", serde_json::json!({"preset": "quality", "bitrate": 6000, "pre_analysis": true}));
+        assert_eq!((amd.preset.as_deref(), amd.lookahead, amd.editable), (Some("quality"), true, true));
+        let intel = one("obs_qsv11_v2", serde_json::json!({"target_usage": "TU1", "bitrate": 6000}));
+        assert_eq!(intel.preset.as_deref(), Some("TU1"));
+        let ids = |e: Encode| analyze(&[e], "", None, None).iter().map(|f| f.id).collect::<Vec<_>>();
+        assert_eq!(ids(amd), ["encoder_extras"]);
+        assert_eq!(ids(intel), ["preset_heavy"]);
+        assert_eq!(ids(one("h264_texture_amf", serde_json::json!({"preset": "p4"}))), ["preset_odd_main"]);
+        assert!(ids(one("obs_qsv11_v2", serde_json::json!({"target_usage": "balanced"}))).is_empty());
     }
 
     #[test]

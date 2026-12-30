@@ -25,8 +25,10 @@ pub struct ProcUsage {
 pub struct GpuGlobal {
     pub vram_used_mb: f32,
     pub vram_total_mb: f32,
-    pub temp_c: f32,
-    pub encoder_pct: f32,
+    /// `None` en AMD e Intel: Windows no la da.
+    pub temp_c: Option<f32>,
+    /// `None` si Windows no enseña el motor de codificar.
+    pub encoder_pct: Option<f32>,
     pub gpu_pct: f32,
 }
 

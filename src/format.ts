@@ -1,27 +1,30 @@
 import type { Encode, ObsSetup } from "./ipc";
-import { t } from "./i18n";
+import { lang, locale, t } from "./i18n";
 
 export type Unit = "%" | "MB" | "fps" | "ms";
 export type AlertMetric = "vram" | "encoder" | "cpu" | "ram" | "obsDropped" | "obsRenderLag" | "reprojection";
 export type AlertLevel = "ok" | "alert" | "na";
 
 // "always": el español no agrupa los miles de 4 cifras por defecto (7600), y aquí se quiere 7.600.
-const nf = new Intl.NumberFormat("es-ES", {
+const nf = new Intl.NumberFormat(locale, {
   maximumFractionDigits: 0,
   useGrouping: "always",
 } as unknown as Intl.NumberFormatOptions);
-const nf1 = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 1, minimumFractionDigits: 1 });
+const nf1 = new Intl.NumberFormat(locale, { maximumFractionDigits: 1, minimumFractionDigits: 1 });
 
-/** Valor con unidad en formato es-ES; sin dato devuelve el texto de "dato no disponible". */
+/** En español el % va separado del número; en inglés, pegado. */
+export const withPct = (n: string | number): string => (lang === "es" ? `${n} %` : `${n}%`);
+
+/** Valor con unidad en el formato del idioma; sin dato devuelve el texto de "dato no disponible". */
 export function formatMetric(v: number | null | undefined, unit: Unit): string {
   if (v === null || v === undefined || Number.isNaN(v)) return t("metric.na");
-  return `${nf.format(v)} ${unit}`;
+  return unit === "%" ? withPct(nf.format(v)) : `${nf.format(v)} ${unit}`;
 }
 
 /** Porcentaje con un decimal (para frames perdidos o reproyección, que suelen ser pequeños). */
 export function formatPct1(v: number | null | undefined): string {
   if (v === null || v === undefined || Number.isNaN(v)) return t("metric.na");
-  return `${nf1.format(v)} %`;
+  return withPct(nf1.format(v));
 }
 
 /** Milisegundos con un decimal. */
@@ -30,7 +33,7 @@ export function formatMs(v: number | null | undefined): string {
   return `${nf1.format(v)} ms`;
 }
 
-/** Valor de evidencia del backend ("94.2") con decimales en español ("94,2"). */
+/** Valor de evidencia del backend ("94.2") con los decimales del idioma ("94,2" en español). */
 export function formatEvidence(raw: string): string {
   const v = Number(raw);
   return raw.trim() !== "" && Number.isFinite(v) ? nf1.format(v) : raw;
@@ -60,7 +63,7 @@ export function formatDuration(s: number): string {
   return parts.length > 0 ? parts.join(" ") : "0 s";
 }
 
-/** Sustituye marcadores `{nombre}` del texto de es.json. */
+/** Sustituye marcadores `{nombre}` del texto. */
 export function tf(key: string, vars: Record<string, string | number>): string {
   return Object.entries(vars).reduce(
     (text, [k, v]) => text.split(`{${k}}`).join(String(v)),
@@ -68,11 +71,11 @@ export function tf(key: string, vars: Record<string, string | number>): string {
   );
 }
 
-/** Fecha ISO a formato local es-ES; si no se puede leer, "dato no disponible". */
+/** Fecha ISO al formato del idioma; si no se puede leer, "dato no disponible". */
 export function formatDate(iso: string | null | undefined): string {
   if (!iso) return t("metric.na");
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? t("metric.na") : d.toLocaleString("es-ES");
+  return Number.isNaN(d.getTime()) ? t("metric.na") : d.toLocaleString(locale);
 }
 
 const targetName = (e: Encode) => (e.target.startsWith("multi:") ? e.name : t("obsc.target." + e.target));

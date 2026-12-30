@@ -1,5 +1,5 @@
 import { formatDate, tf } from "./format";
-import { t } from "./i18n";
+import { locale, t } from "./i18n";
 import type { CfgKind, Change, CrashFacts, DetectedConnection, ChangeOp, ModRef, ModState, SetupStep, SupportKind, Symptom, UniversalPick, VrSupport } from "./ipc";
 
 /** Clave de es.json con el tipo de soporte VR de un juego. */
@@ -194,7 +194,7 @@ export function logTimeText(raw: string | null): string {
   const m = STEAMVR_TIME.exec(raw);
   if (m) {
     const d = new Date(m[0]);
-    if (!Number.isNaN(d.getTime())) return d.toLocaleString("es-ES");
+    if (!Number.isNaN(d.getTime())) return d.toLocaleString(locale);
   }
   return raw;
 }

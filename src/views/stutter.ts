@@ -1,13 +1,13 @@
 import { h, replace } from "../dom";
-import { formatDate, formatMs, tf } from "../format";
-import { t } from "../i18n";
+import { formatDate, formatMs, tf, withPct } from "../format";
+import { locale, t } from "../i18n";
 import { errorText, stutterStart, stutterStatus, stutterStop, stutterWindow, type StutterFluency, type StutterHitch, type StutterOptions, type StutterReport } from "../ipc";
 
 const EVERY_MS = 5000;
 const FIRST_HITCHES = 8;
 const PRESETS = ["conservative", "balanced", "competitive", "forensic"] as const;
 
-const time = (iso: string) => new Date(iso).toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+const time = (iso: string) => new Date(iso).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 const cause = (id: string, who: string | null) => t("stut.c_" + id) + (who ? ` (${who})` : "");
 const fps = (v: number | null) => (v == null ? t("metric.na") : `${Math.round(v)} FPS`);
 const seconds = (ms: number) => `${(ms / 1000).toFixed(1).replace(".", ",")} s`;
@@ -108,7 +108,7 @@ export function mountStutter(box: HTMLElement): { refresh(): Promise<void> } {
       h("summary", null, title),
       x.sure_pct > 0 ? h("p", null, tf("stut.sure", { pct: Math.round(x.sure_pct) })) : null,
       h("p", null, t("stut.t_" + x.cause)),
-      x.others.length > 0 ? h("p", { class: "sub" }, tf("stut.others", { list: x.others.map(([id, pct]) => `${t("stut.c_" + id)} (${Math.round(pct)} %)`).join("; ") })) : null,
+      x.others.length > 0 ? h("p", { class: "sub" }, tf("stut.others", { list: x.others.map(([id, pct]) => `${t("stut.c_" + id)} (${withPct(Math.round(pct))})`).join("; ") })) : null,
       x.evidence.length > 0 ? h("p", { class: "sub" }, t("stut.evidence")) : null,
       ...x.evidence.map((e) =>
         h("div", { class: "sub" }, [e.event, e.module, formatMs(e.ms), tf(e.at_ms <= 0 ? "stut.before" : "stut.after", { ms: formatMs(Math.abs(e.at_ms)) })].filter(Boolean).join(" · ")),

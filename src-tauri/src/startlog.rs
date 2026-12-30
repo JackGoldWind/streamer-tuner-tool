@@ -59,7 +59,7 @@ pub fn install_panic_hook() {
         let name = thread.name().unwrap_or("?").to_string();
         note(&format!("FALLO en «{name}»: {info}"));
         if name == "main" {
-            alert(&format!("La app ha fallado y se va a cerrar.\n\nEl motivo está en:\n{}", path().display()));
+            alert(&format!("La app ha fallado y se va a cerrar. El motivo está en:\nThe app has failed and will close. The reason is in:\n\n{}", path().display()));
         }
     }));
 }

@@ -27,8 +27,8 @@ impl Source<GpuGlobal> for NvmlSource {
         Some(GpuGlobal {
             vram_used_mb: (mem.used as f64 / 1_048_576.0) as f32,
             vram_total_mb: (mem.total as f64 / 1_048_576.0) as f32,
-            temp_c: temp as f32,
-            encoder_pct: enc.utilization as f32,
+            temp_c: Some(temp as f32),
+            encoder_pct: Some(enc.utilization as f32),
             gpu_pct: util.gpu as f32,
         })
     }

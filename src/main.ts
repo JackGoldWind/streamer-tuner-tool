@@ -1,6 +1,6 @@
 import "./style.css";
 import { h, replace } from "./dom";
-import { t } from "./i18n";
+import { lang, t } from "./i18n";
 import icon from "./icon.png";
 import {
   appVersion,
@@ -21,11 +21,13 @@ import { mountObs } from "./views/obs";
 import { mountLiveAlerts } from "./views/live-alerts";
 import { mountPc } from "./views/pc";
 import { mountPrecheck } from "./views/precheck";
+import { mountSettings } from "./views/settings";
 import { mountStutter } from "./views/stutter";
 import { mountTools } from "./views/tools";
 import { mountVrSearch } from "./views/vrsearch";
 
 document.title = t("app.title");
+document.documentElement.lang = lang;
 const app = document.getElementById("app");
 
 if (app) {
@@ -71,14 +73,16 @@ if (app) {
   }
   const link = (name: Parameters<typeof openLink>[0], css = "link") => h("button", { class: css, onclick: () => void openLink(name).catch(() => undefined) }, t("foot." + name));
   const banner = h("div", { class: "live-alerts", role: "alert" });
+  const [notice, settings] = [h("div", { role: "status" }), h("div", { class: "settings" })];
   const version = h("span", { class: "sub" });
   void appVersion().then((v) => replace(version, `${t("app.title")} ${v}`), () => undefined);
   app.append(
     h("h1", null, h("img", { src: icon, alt: "", width: "28", height: "28" }), t("app.title")),
     nav,
     banner,
+    notice,
     ...TABS.map(([id]) => panels[id]),
-    h("footer", null, version, link("releases"), link("repo"), link("issues"), link("kofi", "btn kofi")),
+    h("footer", null, version, link("releases"), link("repo"), link("issues"), link("kofi", "btn kofi"), settings),
   );
 
   const [preBox, goalsBox, toolsBox] = [h("div", { class: "card" }), h("div", { class: "card" }), h("div", { class: "card" })];
@@ -103,6 +107,7 @@ if (app) {
   obs = mountObs(panels.obs);
   const baseline = mountBaseline(panels.baseline);
   const games = mountGames(panels.games, () => select("baseline"));
+  mountSettings(settings, notice);
   select("home");
 
   void onSnapshot((s) => {

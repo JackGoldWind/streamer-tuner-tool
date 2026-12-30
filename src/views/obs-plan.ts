@@ -2,6 +2,7 @@ import { h, replace } from "../dom";
 import { formatEvidence, tf } from "../format";
 import { t } from "../i18n";
 import type { ObsReport, StreamPlan } from "../ipc";
+import { hardwareOf, hasAv1, presetFor } from "../obs-logic";
 import { HEIGHTS, makePlan, type Answers, type Platform, type Priority } from "../stream-plan";
 
 const KEY = "obs-plan";
@@ -140,15 +141,21 @@ export function mountPlan(box: HTMLElement, apply: (p: StreamPlan) => void): (r:
     const kbps = (v: number | null | undefined) => (v == null ? na : `${v} kbps`);
     const line = (label: string, now: string, next: string) =>
       h("tr", null, h("th", null, label), h("td", null, now), h("td", { class: now === next ? "" : "found" }, next));
-    const canApply = main?.editable === true && r.video !== null && (r.available.length === 0 || r.available.some((e) => e.includes("nvenc")));
+    const hw = hardwareOf(r.available, main?.family)[0];
+    const canApply = main?.editable === true && r.video !== null && hw !== undefined;
+    const preset = (nvenc: string) => presetFor(hw ?? "nvenc", nvenc);
+    // AV1 solo compensa si todo va a YouTube: las demás plataformas piden H.264.
+    const av1 = a.platforms.length === 1 && a.platforms[0] === "youtube" && hasAv1(r.available) && !main?.encoder.includes("av1");
     const go = () =>
+      hw &&
       apply({
+        encoder: hw,
         height: p.height,
         fps: p.fps,
-        preset: p.preset,
+        preset: preset(p.preset),
         bitrate_kbps: p.bitrate,
         tune: p.tune,
-        vertical: p.vertical && { preset: p.vertical.preset, bitrate_kbps: p.vertical.bitrate },
+        vertical: p.vertical && { preset: preset(p.vertical.preset), bitrate_kbps: p.vertical.bitrate },
       });
     replace(
       result,
@@ -162,13 +169,13 @@ export function mountPlan(box: HTMLElement, apply: (p: StreamPlan) => void): (r:
           null,
           line(t("plan.r_video"), r.video ? `${r.video.output[1]}p · ${r.video.fps ?? na} FPS` : na, `${p.height}p · ${p.fps} FPS`),
           line(t("obsc.bitrate"), kbps(main?.bitrate_kbps), kbps(p.bitrate)),
-          line(t("obsc.preset"), main?.preset ?? na, p.preset),
-          p.vertical ? line(t("plan.r_vertical"), `${vert?.preset ?? na} · ${kbps(vert?.bitrate_kbps)}`, `${p.vertical.preset} · ${kbps(p.vertical.bitrate)}`) : null,
+          line(t("obsc.preset"), main?.preset ?? na, preset(p.preset)),
+          p.vertical ? line(t("plan.r_vertical"), `${vert?.preset ?? na} · ${kbps(vert?.bitrate_kbps)}`, `${preset(p.vertical.preset)} · ${kbps(p.vertical.bitrate)}`) : null,
         ),
       ),
       h("p", null, tf("plan.upload_need", { v: formatEvidence(p.totalMbps.toFixed(1)), need: p.needMbps })),
       h("p", { class: "sub" }, t("plan.free_quality")),
-      h("ul", { class: "env" }, ...p.notes.map((n) => h("li", null, tf("plan.n_" + n.id, n.vars ?? {})))),
+      h("ul", { class: "env" }, ...[...p.notes, ...(av1 ? [{ id: "av1", vars: undefined }] : [])].map((n) => h("li", null, tf("plan.n_" + n.id, n.vars ?? {})))),
       canApply ? null : h("p", { class: "sub" }, t("plan.cannot_apply")),
       r.obs_running ? h("p", { class: "alert-text" }, t("obsc.close_obs")) : null,
       h("button", { class: "btn", onclick: go, disabled: !canApply || r.obs_running || !p.fits }, t("plan.apply")),

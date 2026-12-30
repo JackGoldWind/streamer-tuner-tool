@@ -75,9 +75,10 @@ pub fn obs_failures(days: u32) -> Vec<ObsFailure> {
     all
 }
 
-/// Horas de los errores graves del controlador de NVIDIA, agrupadas: uno escribe decenas de eventos.
+/// Horas de los errores graves del controlador de la gráfica, agrupadas: uno escribe decenas de eventos.
+/// `Display` 4101 es el aviso de Windows de que se reinició el controlador, sea de la marca que sea.
 pub fn gpu_errors(days: u32) -> Option<Vec<NaiveDateTime>> {
-    let q = format!("*[System[Provider[@Name='nvlddmkm'] and (EventID=13 or EventID=14 or EventID=153) and {}]]", since(days));
+    let q = format!("*[System[((Provider[@Name='nvlddmkm'] and (EventID=13 or EventID=14 or EventID=153)) or (Provider[@Name='Display'] and EventID=4101)) and {}]]", since(days));
     Some(group(query("System", &q)?.iter().filter_map(|x| time_of(x)).collect()))
 }
 

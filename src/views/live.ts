@@ -280,6 +280,7 @@ export function mountLive(root: HTMLElement): { onSnapshot(s: Snapshot): void } 
           ),
           tile("tile.reprojection", formatPct1(reproj), alertLevel("reprojection", reproj), "reprojection"),
         ),
+        g && g.temp_c === null ? h("p", { class: "sub" }, t("live.gpu_note")) : null,
         h("div", { class: "tiles" }, verticalCard(s.obs?.vertical, vInfo)),
         h(
           "table",

@@ -9,6 +9,7 @@
 **Reglas:** cada consejo sale de algo medido; ningún cambio se hace sin permiso ni sin copia; no se envían datos.
 
 ### Hecho
+- Interfaz en inglés, gráficas AMD e Intel y aviso opcional de versión nueva (0.14).
 - Revisión antes de transmitir y avisos durante el directo (0.13).
 - Informe de cada directo: qué falló, a qué hora, por qué y si mejoró (0.12).
 - Metas de FPS con perfiles propios y por juego.
@@ -19,12 +20,8 @@
 - Historial de directos y estado del PC.
 - VR: conexión, mods y diagnóstico.
 
-### 0.14 — Para más gente
-- Interfaz en inglés.
-- Gráficas AMD e Intel: uso, VRAM y codificadores AMF, QuickSync y AV1.
-- Aviso de versión nueva, opcional.
-
 ### Más adelante
+- Buscar el mejor ajuste también con AMD e Intel.
 - Leer los FPS sin depender de RivaTuner.
 - Unir los tirones de Stuttometer al informe del directo.
 - Probar la subida real contra el servidor del directo.
@@ -32,6 +29,7 @@
 - Pruebas automáticas en cada cambio publicado.
 
 ### Falta comprobar con uso real
+- Gráficas AMD e Intel.
 - El informe y los avisos con un directo de verdad.
 - Causa de los tirones durante una partida.
 - Tiempo por fuente en un OBS con muchas escenas.
@@ -44,6 +42,7 @@
 **Rules:** every suggestion comes from something measured; nothing changes without permission and a backup; no data is sent.
 
 ### Done
+- English interface, AMD and Intel graphics, and optional new-version notice (0.14).
 - Check before going live and warnings while live (0.13).
 - Report for each stream: what went wrong, when, why and whether it improved (0.12).
 - FPS goals with custom and per-game profiles.
@@ -54,12 +53,8 @@
 - Stream history and PC status.
 - VR: connection, mods and diagnosis.
 
-### 0.14 — For more people
-- English interface.
-- AMD and Intel GPUs: usage, VRAM and the AMF, QuickSync and AV1 encoders.
-- Optional new-version notice.
-
 ### Later
+- Best-setting search for AMD and Intel too.
 - Read FPS without RivaTuner.
 - Add Stuttometer's stutters to the stream report.
 - Test real upload against the streaming server.
@@ -67,6 +62,7 @@
 - Automatic tests on every published change.
 
 ### Still to be checked in real use
+- AMD and Intel graphics.
 - The report and the warnings with a real stream.
 - Stutter causes during a real game.
 - Per-source time in an OBS with many scenes.

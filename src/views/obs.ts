@@ -15,7 +15,7 @@ import {
   type ObsReport,
   type Snapshot,
 } from "../ipc";
-import { editableFamily, initialPreset, PRESETS, recommended, SceneCosts } from "../obs-logic";
+import { editableFamilies, hardwareOf, initialPreset, PRESETS, recommended, SceneCosts, type Editable } from "../obs-logic";
 import { mountGameDvr } from "./gamedvr";
 import { mountGroups } from "./obs-groups";
 import { mountStreamHistory } from "./stream-history";
@@ -113,7 +113,7 @@ export function mountObs(root: HTMLElement): {
       h("button", { class: "btn secondary", onclick: () => void load() }, t("obsc.refresh")),
     );
 
-  const codecForm = (e: Encode, running: boolean): HTMLElement => {
+  const codecForm = (e: Encode, running: boolean, available: string[]): HTMLElement => {
     const current = tf("obsc.current", {
       encoder: e.encoder || t("metric.na"),
       preset: e.preset ?? t("metric.na"),
@@ -126,24 +126,24 @@ export function mountObs(root: HTMLElement): {
     ];
     if (!e.editable) return h("div", null, ...head, h("p", { class: "sub" }, t("obsc.not_editable")));
     const id = e.target.replace(":", "-");
+    const families = editableFamilies(e, available);
     const encoder = h(
       "select",
       { id: `enc-${id}` },
-      h("option", { value: "nvenc" }, t("obsc.enc_nvenc")),
-      h("option", { value: "x264" }, t("obsc.enc_x264")),
+      ...families.map((f) => h("option", { value: f }, t("obsc.enc_" + f))),
     );
     const preset = h("select", { id: `pre-${id}` });
     const bitrate = h("input", { type: "number", id: `bit-${id}`, min: "1000", max: "20000", step: "500", value: String(recommended(e).bitrate) });
     const fill = (value?: string) => {
-      const fam = encoder.value as "nvenc" | "x264";
+      const fam = encoder.value as Editable;
       replace(preset, ...PRESETS[fam].map((p) => h("option", { value: p }, t("preset." + p))));
       preset.value = value ?? initialPreset(e, fam);
     };
-    encoder.value = editableFamily(e.family);
+    encoder.value = e.family === "other" ? families[0] : e.family;
     encoder.addEventListener("change", () => fill());
     fill();
     const advise = () => {
-      const r = recommended(e);
+      const r = recommended(e, hardwareOf(available, e.family)[0]);
       encoder.value = r.encoder;
       fill(r.preset);
       bitrate.value = String(r.bitrate);
@@ -179,7 +179,7 @@ export function mountObs(root: HTMLElement): {
       h("p", { class: "sub" }, t("obsc.codecs_note")),
       r.available.length ? h("p", { class: "sub" }, tf("obsc.available", { list: r.available.join(", ") })) : null,
       r.obs_running ? h("p", { class: "alert-text" }, t("obsc.close_obs")) : null,
-      ...r.encodes.map((e) => codecForm(e, r.obs_running)),
+      ...r.encodes.map((e) => codecForm(e, r.obs_running, r.available)),
       h("p", { class: "sub" }, t("obsc.test_tip")),
     );
 

@@ -42,6 +42,7 @@ pub mod vrsupport;
 pub mod store;
 pub mod stutter;
 pub mod timeline;
+mod updates;
 pub mod tools;
 pub mod vertical;
 pub mod winlog;
@@ -161,6 +162,7 @@ pub fn run() {
             obs_commands::obs_profiler_read,
             obs_commands::precheck,
             obs_commands::live_alert,
+            updates::new_version,
             obs_commands::stream_reports,
             obs_commands::stream_report,
             obs_commands::stream_report_remove,

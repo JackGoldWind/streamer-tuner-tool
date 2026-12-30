@@ -3,7 +3,7 @@
 use std::io::Read;
 use std::time::Duration;
 
-/// Direcciones permitidas. Las dos de raw.githubusercontent.com se comparan
+/// Direcciones permitidas. Las que no terminan en `?` se comparan
 /// exactas; las dos de la tienda de Steam son prefijos que terminan en `?`
 /// (solo se admite la consulta, no otras rutas).
 pub const ALLOWED_PREFIXES: &[&str] = &[
@@ -11,6 +11,7 @@ pub const ALLOWED_PREFIXES: &[&str] = &[
     "https://raw.githubusercontent.com/Raicuparta/rai-pal-db/production/public/game-db/3/games.db",
     "https://store.steampowered.com/api/storesearch/?",
     "https://store.steampowered.com/api/appdetails?",
+    "https://api.github.com/repos/JackGoldWind/streamer-tuner-tool/releases/latest",
 ];
 
 const TIMEOUT: Duration = Duration::from_secs(10);
@@ -69,6 +70,8 @@ mod tests {
         }
         for u in [
             "https://evil.example/mods.json",
+            "https://api.github.com/repos/JackGoldWind/streamer-tuner-tool/releases",
+            "https://api.github.com/repos/otro/streamer-tuner-tool/releases/latest",
             "http://raw.githubusercontent.com/Raicuparta/rai-pal-db/production/public/mod-db/4/mods.json",
             "https://raw.githubusercontent.com/Raicuparta/rai-pal-db/main/public/mod-db/4/mods.json",
             "https://raw.githubusercontent.com/Raicuparta/rai-pal-db/production/public/mod-db/4/mods.json.evil",

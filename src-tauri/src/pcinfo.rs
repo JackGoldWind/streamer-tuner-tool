@@ -135,6 +135,13 @@ pub fn read(hags: Option<bool>) -> PcReport {
             p.pcie = d.current_pcie_link_width().ok().zip(d.max_pcie_link_width().ok());
         }
     }
+    if p.gpu.is_none() {
+        if let Some(a) = crate::sources::gpu::main_adapter() {
+            p.vram_gb = Some(a.total_mb() / 1024.0);
+            p.driver = a.driver;
+            p.gpu = Some(a.name);
+        }
+    }
     p.disks = sysinfo::Disks::new_with_refreshed_list().as_ref().map_or(&[][..], |d| &d[..])
         .iter()
         .filter(|d| !d.is_removable() && d.total_space() > 0)

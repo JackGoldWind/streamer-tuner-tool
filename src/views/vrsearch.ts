@@ -1,5 +1,5 @@
 import { h, replace, type Child } from "../dom";
-import { formatDate, tf } from "../format";
+import { formatDate, tf, withPct } from "../format";
 import { costLabelKey } from "../headset-logic";
 import { t } from "../i18n";
 import {
@@ -215,7 +215,7 @@ function crashFacts(c: CrashFacts | null): HTMLElement {
       { class: "env" },
       h("li", null, tf("crash.module", { dato: c.module ?? na })),
       h("li", null, tf("crash.method", { dato: c.managed_frame ?? na })),
-      h("li", null, tf("crash.memory", { dato: c.memory_used_pct === null ? na : `${c.memory_used_pct} %` })),
+      h("li", null, tf("crash.memory", { dato: c.memory_used_pct === null ? na : withPct(c.memory_used_pct) })),
       h("li", null, tf("crash.date", { dato: formatDate(c.happened_at) })),
     ),
     c.newer_than_log

@@ -4,7 +4,6 @@ use crate::roles::classify;
 use std::collections::HashMap;
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 use windows::core::w;
-use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, IDXGIFactory1};
 use windows::Win32::System::Performance::{
     PdhAddEnglishCounterW, PdhCloseQuery, PdhCollectQueryData, PdhGetFormattedCounterArrayW,
     PdhOpenQueryW, PDH_FMT_COUNTERVALUE_ITEM_W, PDH_FMT_DOUBLE, PDH_HCOUNTER, PDH_HQUERY,
@@ -23,38 +22,30 @@ fn parse_pid(name: &str) -> Option<u32> {
     name.strip_prefix("pid_")?.split('_').next()?.parse().ok()
 }
 
-/// LUID `(alta, baja)` de una instancia `..._luid_0xAAAA_0xBBBB_...`.
-fn parse_luid(name: &str) -> Option<(u32, u32)> {
-    let mut parts = name.split("_luid_0x").nth(1)?.split("_0x");
+/// LUID `(alta, baja)` de una instancia `..._luid_0xAAAA_0xBBBB_...`; los contadores por gráfica empiezan en `luid_`.
+pub(super) fn parse_luid(name: &str) -> Option<(u32, u32)> {
+    let mut parts = name.split("luid_0x").nth(1)?.split("_0x");
     let high = u32::from_str_radix(parts.next()?, 16).ok()?;
     let low = u32::from_str_radix(parts.next()?.split('_').next()?, 16).ok()?;
     Some((high, low))
 }
 
-/// LUID de la primera GPU NVIDIA (VendorId 0x10DE) según DXGI.
-fn nvidia_luid() -> Option<(u32, u32)> {
-    unsafe {
-        let factory: IDXGIFactory1 = CreateDXGIFactory1().ok()?;
-        let mut i = 0;
-        while let Ok(adapter) = factory.EnumAdapters1(i) {
-            let desc = adapter.GetDesc1().ok()?;
-            if desc.VendorId == 0x10DE {
-                return Some((desc.AdapterLuid.HighPart as u32, desc.AdapterLuid.LowPart));
-            }
-            i += 1;
-        }
-        None
-    }
+/// Tipo de motor. NVIDIA lo llama `VideoEncode`; AMD tiene uno para codificar y descodificar, `Video Codec`.
+pub(super) fn engine_kind(name: &str) -> Option<EngineKind> {
+    let kind = name.rsplit_once("_engtype_")?.1.replace(' ', "").to_ascii_lowercase();
+    Some(if kind == "3d" {
+        EngineKind::ThreeD
+    } else if kind.starts_with("videoencode") || kind.starts_with("videocodec") {
+        EngineKind::VideoEncode
+    } else {
+        EngineKind::Other
+    })
 }
 
 /// Parsea instancias como `pid_1234_luid_..._phys_0_eng_0_engtype_3D`.
 pub fn parse_engine_instance(name: &str) -> Option<(u32, EngineKind)> {
     let pid = parse_pid(name)?;
-    let kind = match name.rsplit_once("_engtype_")?.1 {
-        "3D" => EngineKind::ThreeD,
-        "VideoEncode" => EngineKind::VideoEncode,
-        _ => EngineKind::Other,
-    };
+    let kind = engine_kind(name)?;
     Some((pid, kind))
 }
 
@@ -90,7 +81,7 @@ impl PdhSource {
     /// `None` si Windows no ofrece los contadores de GPU (Windows < 10 1709, etc.).
     pub fn new() -> Option<Self> {
         unsafe {
-            let luid = nvidia_luid()?;
+            let luid = super::gpu::main_adapter()?.luid;
             let mut query = PDH_HQUERY::default();
             if PdhOpenQueryW(None, 0, &mut query) != 0 {
                 return None;
@@ -129,48 +120,48 @@ impl PdhSource {
             })
         }
     }
+}
 
-    /// `None` si el contador no se pudo leer; reintenta si la lista de instancias crece.
-    fn read_array(counter: PDH_HCOUNTER) -> Option<Vec<(String, f64)>> {
-        unsafe {
-            let mut size = 0u32;
-            let mut count = 0u32;
-            let mut status =
-                PdhGetFormattedCounterArrayW(counter, PDH_FMT_DOUBLE, &mut size, &mut count, None);
-            // u64 como respaldo para garantizar la alineación de las estructuras.
-            let mut buf: Vec<u64> = Vec::new();
-            for _ in 0..4 {
-                if status != PDH_MORE_DATA {
-                    break;
-                }
-                buf = vec![0u64; (size as usize).div_ceil(8) + 8];
-                let items = buf.as_mut_ptr() as *mut PDH_FMT_COUNTERVALUE_ITEM_W;
-                status = PdhGetFormattedCounterArrayW(
-                    counter,
-                    PDH_FMT_DOUBLE,
-                    &mut size,
-                    &mut count,
-                    Some(items),
-                );
+/// `None` si el contador no se pudo leer; reintenta si la lista de instancias crece.
+pub(super) fn read_array(counter: PDH_HCOUNTER) -> Option<Vec<(String, f64)>> {
+    unsafe {
+        let mut size = 0u32;
+        let mut count = 0u32;
+        let mut status =
+            PdhGetFormattedCounterArrayW(counter, PDH_FMT_DOUBLE, &mut size, &mut count, None);
+        // u64 como respaldo para garantizar la alineación de las estructuras.
+        let mut buf: Vec<u64> = Vec::new();
+        for _ in 0..4 {
+            if status != PDH_MORE_DATA {
+                break;
             }
-            if status != 0 || !items_fit(count, &buf) {
-                return None;
-            }
-            let items = buf.as_ptr() as *const PDH_FMT_COUNTERVALUE_ITEM_W;
-            Some(
-                (0..count as usize)
-                    .filter_map(|i| {
-                        let item = &*items.add(i);
-                        // 0 = valid data, 1 = new data
-                        if item.FmtValue.CStatus > 1 || item.szName.is_null() {
-                            return None;
-                        }
-                        let name = item.szName.to_string().ok()?;
-                        Some((name, item.FmtValue.Anonymous.doubleValue))
-                    })
-                    .collect(),
-            )
+            buf = vec![0u64; (size as usize).div_ceil(8) + 8];
+            let items = buf.as_mut_ptr() as *mut PDH_FMT_COUNTERVALUE_ITEM_W;
+            status = PdhGetFormattedCounterArrayW(
+                counter,
+                PDH_FMT_DOUBLE,
+                &mut size,
+                &mut count,
+                Some(items),
+            );
         }
+        if status != 0 || !items_fit(count, &buf) {
+            return None;
+        }
+        let items = buf.as_ptr() as *const PDH_FMT_COUNTERVALUE_ITEM_W;
+        Some(
+            (0..count as usize)
+                .filter_map(|i| {
+                    let item = &*items.add(i);
+                    // 0 = valid data, 1 = new data
+                    if item.FmtValue.CStatus > 1 || item.szName.is_null() {
+                        return None;
+                    }
+                    let name = item.szName.to_string().ok()?;
+                    Some((name, item.FmtValue.Anonymous.doubleValue))
+                })
+                .collect(),
+        )
     }
 }
 
@@ -219,8 +210,8 @@ impl Source<Vec<ProcUsage>> for PdhSource {
                 return None;
             }
         }
-        let engine = Self::read_array(self.engine)?;
-        let memory = Self::read_array(self.memory)?;
+        let engine = read_array(self.engine)?;
+        let memory = read_array(self.memory)?;
         let per_pid = accumulate(&engine, &memory, self.luid);
 
         // CPU y RAM solo de los procesos que aparecen en los contadores de GPU.
@@ -315,8 +306,9 @@ mod tests {
     }
 
     #[test]
-    fn parse_luid_works() {
+    pub(super) fn parse_luid_works() {
         assert_eq!(parse_luid("pid_1_luid_0x00000000_0x0000D1B4_phys_0"), Some((0, 0xD1B4)));
+        assert_eq!(parse_luid("luid_0x00000000_0x00012EAC_phys_0"), Some((0, 0x12EAC)));
         assert_eq!(parse_luid("_Total"), None);
     }
 

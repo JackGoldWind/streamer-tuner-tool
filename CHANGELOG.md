@@ -1,5 +1,27 @@
 # Novedades · Changelog
 
+## 0.14.0 — 2026-12-30
+
+**Español**
+
+- **La app también en inglés.** Se elige sola según el idioma de Windows y puedes cambiarla abajo del todo, en «Idioma».
+- **Gráficas AMD e Intel.** Muestra uso, VRAM, codificador, modelo y versión del controlador, con los datos que da Windows. La temperatura no está disponible en estas marcas.
+- **Codificadores de AMD (AMF) e Intel (QuickSync).** La app los reconoce en OBS, avisa si el preset no es el adecuado y aconseja y aplica uno propio de cada marca, con copia de seguridad.
+- **AV1.** Si tu gráfica lo codifica y transmites solo a YouTube, te lo dice. No lo cambia por su cuenta.
+- **Aviso de versión nueva**, opcional y apagado al principio. Si lo activas, pregunta a GitHub una vez al día. No envía datos tuyos ni instala nada.
+- Los fallos del controlador de la gráfica se cuentan también en AMD e Intel.
+- Conviene saber: no tengo una gráfica AMD ni Intel para probarla. La lectura de Windows se comparó con la de NVIDIA en una RTX 3070 Ti y la VRAM coincide; los ajustes de AMF y QuickSync se probaron con archivos de ejemplo, no con un directo. «Buscar el mejor ajuste para mí» sigue siendo solo para NVIDIA. Si usas AMD o Intel, cuéntame cómo te va en Issues.
+
+**English**
+
+- **The app is now in English too.** It follows your Windows language, and you can change it at the very bottom, under “Language”.
+- **AMD and Intel graphics.** Shows usage, VRAM, encoder, model and driver version, using the data Windows provides. Temperature isn't available for these brands.
+- **AMD (AMF) and Intel (QuickSync) encoders.** The app recognises them in OBS, warns you if the preset is a poor fit, and suggests and applies one made for each brand, with a backup.
+- **AV1.** If your graphics card can encode it and you stream only to YouTube, the app tells you. It never switches on its own.
+- **New-version notice**, optional and off by default. If you turn it on, it asks GitHub once a day. It sends none of your data and installs nothing.
+- Graphics driver failures are now counted on AMD and Intel too.
+- Good to know: I don't have an AMD or Intel card to test with. The Windows readings were compared with NVIDIA's own on an RTX 3070 Ti and VRAM matches; the AMF and QuickSync settings were tested with sample files, not with a stream. “Find the best setting for me” is still NVIDIA only. If you use AMD or Intel, tell me how it goes in Issues.
+
 ## 0.13.0 — 2026-12-30
 
 **Español**

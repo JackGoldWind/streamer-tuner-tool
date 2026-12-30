@@ -19,8 +19,10 @@ export interface ProcUsage {
 export interface GpuGlobal {
   vram_used_mb: number;
   vram_total_mb: number;
-  temp_c: number;
-  encoder_pct: number;
+  /** `null` en AMD e Intel. */
+  temp_c: number | null;
+  /** `null` si Windows no enseña el motor de codificar. */
+  encoder_pct: number | null;
   gpu_pct: number;
 }
 export interface ObsStats {
@@ -455,7 +457,7 @@ export const startBaseline = () => invoke<void>("start_baseline");
 export const startTest = (gameExe: string, pid: number | null, mode: Mode, durationS: number) =>
   invoke<void>("start_test", { gameExe, pid, mode, durationS });
 export const sessionProgress = () => invoke<SessionProgress>("session_progress");
-export type EncoderFamily = "nvenc" | "x264" | "other";
+export type EncoderFamily = "nvenc" | "amf" | "qsv" | "x264" | "other";
 export interface Encode {
   target: string;
   name: string;
@@ -515,6 +517,7 @@ export interface CodecChange {
   bitrate_kbps: number;
 }
 export interface StreamPlan {
+  encoder: "nvenc" | "amf" | "qsv";
   height: number;
   fps: number;
   preset: string;
@@ -680,6 +683,8 @@ export interface Tool {
 }
 /** `null` la primera vez: aún no hay con qué comparar. */
 export const toolsReport = () => invoke<Tool[] | null>("tools_report");
+/** Versión publicada más nueva que esta, o `null`. */
+export const newVersion = () => invoke<string | null>("new_version");
 export const openLink = (name: "kofi" | "repo" | "releases" | "issues") => invoke<void>("open_link", { name });
 export interface StutterHitch {
   at: string;

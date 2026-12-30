@@ -33,7 +33,7 @@
 - Windows 10 u 11 de 64 bits.
 - OBS Studio con el servidor WebSocket activado (Herramientas → Ajustes del servidor WebSocket).
 - [RivaTuner (RTSS)](https://www.guru3d.com/download/rtss-rivatuner-statistics-server-download/) abierto, para leer los FPS del juego.
-- Una gráfica NVIDIA para ver todos los datos. Con AMD o Intel faltan algunos y aún no está probado.
+- Gráfica NVIDIA, AMD o Intel. Con NVIDIA se ven todos los datos; con AMD e Intel falta la temperatura y aún no está probado en un PC real.
 
 ## Instalar
 
@@ -46,7 +46,7 @@
 ## Privacidad
 
 - No tiene cuentas, publicidad ni estadísticas de uso.
-- Solo se conecta a internet para buscar juegos y mods de VR (Steam y la base de datos de Rai Pal), y para abrir enlaces que pulses.
+- Solo se conecta a internet para buscar juegos y mods de VR (Steam y la base de datos de Rai Pal), para abrir enlaces que pulses y, solo si lo activas, para preguntar a GitHub si hay versión nueva.
 - Los informes de tus directos se guardan solo en tu PC.
 - La prueba del micrófono solo lee el volumen que marca OBS. No graba tu voz.
 - Tus claves de directo nunca se muestran ni se envían.
@@ -76,7 +76,11 @@ No tiene relación con OBS, NVIDIA, Meta, Valve ni Aitum.
 
 # English
 
-> The app interface is in Spanish for now. An English version is planned for 0.14 ([roadmap](PLAN.md)).
+> The app is in English and Spanish. It follows your Windows language; change it at the bottom of the window.
+
+![Live tab](docs/capturas/live-en.jpg)
+
+<sub>Sample data</sub>
 
 ## What it does
 
@@ -95,20 +99,20 @@ No tiene relación con OBS, NVIDIA, Meta, Valve ni Aitum.
 - 64-bit Windows 10 or 11.
 - OBS Studio with the WebSocket server enabled (Tools → WebSocket Server Settings).
 - [RivaTuner (RTSS)](https://www.guru3d.com/download/rtss-rivatuner-statistics-server-download/) running, to read the game's FPS.
-- An NVIDIA GPU to see all the data. AMD and Intel lack some of it and are untested.
+- An NVIDIA, AMD or Intel GPU. NVIDIA shows all the data; AMD and Intel lack temperature and are not yet tested on a real PC.
 
 ## Install
 
 1. Download the `.exe` from the [latest release](https://github.com/JackGoldWind/streamer-tuner-tool/releases/latest).
 2. Run it. Windows may warn about an “unknown publisher” because the app is not signed. Make sure you downloaded it from this page before continuing.
-3. Pick your game in «En vivo» (Live) and your goal in «Inicio» (Home).
-4. Click «Revisar antes de transmitir» (Check before going live).
-5. Leave the app open while you stream. The report appears in «Directos» (Streams).
+3. Pick your game in “Live” and your goal in “Home”.
+4. Click “Check before streaming”.
+5. Leave the app open while you stream. The report appears in “Streams”.
 
 ## Privacy
 
 - No accounts, ads or usage statistics.
-- It only goes online to look up VR games and mods (Steam and the Rai Pal database) and to open links you click.
+- It only goes online to look up VR games and mods (Steam and the Rai Pal database), to open links you click and, only if you turn it on, to ask GitHub whether there is a new version.
 - Your stream reports are stored only on your PC.
 - The microphone test only reads the level shown by OBS. It does not record your voice.
 - Your stream keys are never shown or sent.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Encode, Snapshot, SourceCost } from "./ipc";
-import { costLevel, initialPreset, recommended, SceneCosts, sortCosts } from "./obs-logic";
+import { costLevel, editableFamilies, hardwareOf, hasAv1, initialPreset, PRESETS, presetFor, recommended, SceneCosts, sortCosts } from "./obs-logic";
 
 const enc = (over: Partial<Encode> = {}): Encode => ({
   target: "main",
@@ -25,6 +25,28 @@ describe("presets", () => {
   it("el consejo no toca el bitrate del usuario", () => {
     expect(recommended(enc())).toEqual({ encoder: "nvenc", preset: "p3", bitrate: 8000 });
     expect(recommended(enc({ target: "vertical", bitrate_kbps: null })).bitrate).toBe(3000);
+  });
+});
+
+describe("AMD e Intel", () => {
+  it("ofrece lo que tiene ese OBS", () => {
+    expect(hardwareOf(["obs_x264", "h264_texture_amf", "h265_texture_amf"], "x264")).toEqual(["amf"]);
+    expect(hardwareOf(["obs_x264", "obs_qsv11_v2", "obs_nvenc_h264_tex"], "nvenc")).toEqual(["nvenc", "qsv"]);
+    // Solo software, o solo códecs que Twitch y Kick no aceptan.
+    expect(hardwareOf(["obs_x264", "ffmpeg_svt_av1", "obs_nvenc_hevc_tex", "obs_qsv11_soft_v2"], "x264")).toEqual([]);
+    expect(hardwareOf([], "amf")).toEqual(["amf"]);
+    expect(hardwareOf([], "x264")).toEqual(["nvenc"]);
+    expect(editableFamilies(enc({ family: "amf" }), ["obs_x264"])).toEqual(["amf", "x264"]);
+  });
+  it("traduce el preset a uno que esa marca entiende", () => {
+    for (const p of PRESETS.nvenc) for (const hw of ["amf", "qsv"] as const) expect(PRESETS[hw]).toContain(presetFor(hw, p));
+    expect([presetFor("amf", "p2"), presetFor("amf", "p3"), presetFor("amf", "p5"), presetFor("qsv", "p1"), presetFor("nvenc", "p3")]).toEqual(["speed", "balanced", "quality", "TU7", "p3"]);
+    expect(recommended(enc({ target: "vertical" }), "qsv").preset).toBe("TU6");
+    expect(initialPreset(enc({ family: "amf", preset: "quality" }), "amf")).toBe("quality");
+  });
+  it("AV1 solo si lo hace la gráfica", () => {
+    expect(hasAv1(["ffmpeg_svt_av1", "obs_qsv11_av1_soft"])).toBe(false);
+    expect(hasAv1(["av1_texture_amf"])).toBe(true);
   });
 });
 

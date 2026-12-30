@@ -1,3 +1,4 @@
+pub mod gpu;
 pub mod nvml;
 pub mod obs;
 pub mod pdh;

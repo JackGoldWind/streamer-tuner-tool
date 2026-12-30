@@ -278,7 +278,7 @@ pub fn summarize(mode: Mode, snaps: &[Snapshot]) -> SessionSummary {
         .filter(|g| g.vram_total_mb > 0.0)
         .map(|g| g.vram_used_mb / g.vram_total_mb * 100.0)
         .collect();
-    let enc: Vec<f32> = snaps.iter().filter_map(|s| s.gpu.as_ref()).map(|g| g.encoder_pct).collect();
+    let enc: Vec<f32> = snaps.iter().filter_map(|s| s.gpu.as_ref()).filter_map(|g| g.encoder_pct).collect();
 
     let pairs = || {
         snaps.windows(2).filter_map(|w| match (&w[0].obs, &w[1].obs) {
@@ -445,7 +445,7 @@ mod tests {
     }
 
     fn gpu(used: f32, total: f32, enc: f32) -> GpuGlobal {
-        GpuGlobal { vram_used_mb: used, vram_total_mb: total, temp_c: 60.0, encoder_pct: enc, gpu_pct: 50.0 }
+        GpuGlobal { vram_used_mb: used, vram_total_mb: total, temp_c: Some(60.0), encoder_pct: Some(enc), gpu_pct: 50.0 }
     }
 
     fn proc(role: Role, enc: f32) -> ProcUsage {
