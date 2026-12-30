@@ -235,7 +235,7 @@ pub fn detect_installs(
     (obs, ws, vd, meta, svr)
 }
 
-fn gpu_info() -> (String, f32) {
+pub(crate) fn gpu_info() -> (String, f32) {
     if let Ok(nvml) = nvml_wrapper::Nvml::init() {
         if let Ok(dev) = nvml.device_by_index(0) {
             let vram = dev.memory_info().map(|m| (m.total as f64 / 1_048_576.0) as f32).unwrap_or(0.0);

@@ -21,6 +21,7 @@ import { mountGroups } from "./obs-groups";
 import { mountStreamHistory } from "./stream-history";
 import { mountMeasure } from "./obs-measure";
 import { mountProfile } from "./obs-profile";
+import { mountCommunity } from "./community";
 import { mountPlan } from "./obs-plan";
 import { mountSaved } from "./obs-saved";
 import { mountTrial } from "./obs-trial";
@@ -61,6 +62,8 @@ export function mountObs(root: HTMLElement): {
   const measure = mountMeasure(measureBox);
   const dvr = mountGameDvr(dvrBox);
   const plan = mountPlan(planBox, (p) => void run(() => obsApplyPlan(p), t("plan.applied")));
+  const comBox = h("div", { class: "card" });
+  const others = mountCommunity(comBox, (p) => void run(() => obsApplyPlan(p), t("plan.applied")));
   const savedBox = h("div", { class: "card" });
   const tuneBox = h("div", { class: "card" });
   const saved = mountSaved(savedBox, (job, done) => run(job, done));
@@ -286,6 +289,7 @@ export function mountObs(root: HTMLElement): {
       renderBackups(list, r.obs_running);
       renderSources(r);
       plan(r);
+      void others(r);
       trial.setReport(r);
       groups.setReport(r);
       tune.refresh(r);
@@ -301,7 +305,7 @@ export function mountObs(root: HTMLElement): {
         h("p", null, t("obsc.unreadable")),
         h("button", { class: "btn secondary", onclick: () => void load() }, t("obsc.refresh")),
       );
-      for (const b of [savedBox, tuneBox, planBox, codecBox, backupBox, sourceBox]) b.hidden = true;
+      for (const b of [savedBox, tuneBox, planBox, codecBox, backupBox, sourceBox, comBox]) b.hidden = true;
     }
   };
 
@@ -322,6 +326,7 @@ export function mountObs(root: HTMLElement): {
     step(3),
     savedBox,
     tuneBox,
+    comBox,
     planBox,
     codecBox,
     dvrBox,

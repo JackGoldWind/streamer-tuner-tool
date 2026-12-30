@@ -22,6 +22,7 @@ import { mountLiveAlerts } from "./views/live-alerts";
 import { mountPc } from "./views/pc";
 import { mountPrecheck } from "./views/precheck";
 import { mountSettings } from "./views/settings";
+import { mountShare } from "./views/share";
 import { mountStutter } from "./views/stutter";
 import { mountTools } from "./views/tools";
 import { mountVrSearch } from "./views/vrsearch";
@@ -74,6 +75,7 @@ if (app) {
   const link = (name: Parameters<typeof openLink>[0], css = "link") => h("button", { class: css, onclick: () => void openLink(name).catch(() => undefined) }, t("foot." + name));
   const banner = h("div", { class: "live-alerts", role: "alert" });
   const [notice, settings] = [h("div", { role: "status" }), h("div", { class: "settings" })];
+  const [shareAsk, shareFoot] = [h("div", { class: "card" }), h("div", { class: "settings" })];
   const version = h("span", { class: "sub" });
   void appVersion().then((v) => replace(version, `${t("app.title")} ${v}`), () => undefined);
   app.append(
@@ -82,13 +84,13 @@ if (app) {
     banner,
     notice,
     ...TABS.map(([id]) => panels[id]),
-    h("footer", null, version, link("releases"), link("repo"), link("issues"), link("kofi", "btn kofi"), settings),
+    h("footer", null, version, link("releases"), link("repo"), link("issues"), link("kofi", "btn kofi"), settings, shareFoot),
   );
 
   const [preBox, goalsBox, toolsBox] = [h("div", { class: "card" }), h("div", { class: "card" }), h("div", { class: "card" })];
   const [checkBox, alertsBox] = [h("div"), h("div")];
   preBox.append(checkBox, alertsBox);
-  panels.home.append(preBox, goalsBox, toolsBox);
+  panels.home.append(shareAsk, preBox, goalsBox, toolsBox);
   const goals = mountGoals(goalsBox, (tab) => select(tab));
   const tools = mountTools(toolsBox);
   const pre = mountPrecheck(checkBox, { go: (tab) => select(tab), goal: () => ({ profile: goals.profile(), state: goals.state() }), tools: () => tools.heavy() });
@@ -108,6 +110,7 @@ if (app) {
   const baseline = mountBaseline(panels.baseline);
   const games = mountGames(panels.games, () => select("baseline"));
   mountSettings(settings, notice);
+  mountShare(shareAsk, shareFoot);
   select("home");
 
   void onSnapshot((s) => {

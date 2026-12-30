@@ -1,0 +1,20 @@
+name = "streamer-tuner-resultados"
+main = "receptor.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[observability]
+enabled = false
+
+[triggers]
+crons = ["17 */6 * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "streamer-tuner-resultados"
+database_id = "bac8b882-109d-4def-abcc-a35e82ef7a9e"
+
+[[ratelimits]]
+name = "LIMIT"
+namespace_id = "1001"
+simple = { limit = 20, period = 60 }

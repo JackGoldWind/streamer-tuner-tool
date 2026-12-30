@@ -1,4 +1,5 @@
-//! Único punto de salida a la red: solo GET a direcciones de una lista fija.
+//! Único punto de salida a la red: GET a direcciones de una lista fija y, con permiso del usuario,
+//! el envío de resultados al receptor de la app.
 
 use std::io::Read;
 use std::time::Duration;
@@ -12,7 +13,12 @@ pub const ALLOWED_PREFIXES: &[&str] = &[
     "https://store.steampowered.com/api/storesearch/?",
     "https://store.steampowered.com/api/appdetails?",
     "https://api.github.com/repos/JackGoldWind/streamer-tuner-tool/releases/latest",
+    "https://raw.githubusercontent.com/JackGoldWind/streamer-tuner-tool/datos/resultados.json",
 ];
+
+/// Dirección del receptor, fija al compilar. Vacía: en esta versión no se comparte nada.
+const SHARE_URL: &str = include_str!("../../servidor/direccion.txt");
+
 
 const TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_BYTES: u64 = 64 * 1024 * 1024;
@@ -54,6 +60,57 @@ pub fn get_bytes(url: &str) -> Result<Vec<u8>, String> {
     Ok(buf)
 }
 
+/// `None` si no hay receptor o la dirección no es segura.
+pub fn share_url() -> Option<&'static str> {
+    // Las pruebas en vivo usan el receptor de este PC (`node servidor/local.mjs`).
+    if cfg!(test) {
+        return Some(option_env!("SHARE_TEST_URL").unwrap_or("http://127.0.0.1:8787"));
+    }
+    Some(SHARE_URL.trim()).filter(|u| u.starts_with("https://") && !u.ends_with('/'))
+}
+
+fn share_agent() -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .timeout_global(Some(TIMEOUT))
+        .max_redirects(0)
+        .https_only(!cfg!(test))
+        .http_status_as_error(false)
+        .build()
+        .into()
+}
+
+/// 400 y 413 no se arreglan reintentando; lo demás, sí.
+fn share_result(resp: Result<ureq::http::Response<ureq::Body>, ureq::Error>) -> Result<(), String> {
+    match resp.map(|r| r.status().as_u16()) {
+        Ok(204) => Ok(()),
+        Ok(400 | 413) => Err("rejected".into()),
+        _ => Err("network".into()),
+    }
+}
+
+pub fn share_post(token: &str, body: &[u8]) -> Result<(), String> {
+    let url = share_url().ok_or("not_allowed")?;
+    share_result(
+        share_agent()
+            .post(format!("{url}/v1/results"))
+            .header("Authorization", format!("Bearer {token}"))
+            .header("Content-Type", "application/json")
+            .send(body),
+    )
+}
+
+pub fn share_delete(token: &str) -> Result<(), String> {
+    let url = share_url().ok_or("not_allowed")?;
+    share_result(share_agent().delete(format!("{url}/v1/results")).header("Authorization", format!("Bearer {token}")).call())
+}
+
+#[cfg(test)]
+pub fn share_get_summary() -> Result<Vec<u8>, String> {
+    let url = share_url().ok_or("not_allowed")?;
+    let mut r = share_agent().get(format!("{url}/v1/summary")).call().map_err(|e| e.to_string())?;
+    r.body_mut().read_to_vec().map_err(|e| e.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -82,6 +139,12 @@ mod tests {
         ] {
             assert!(!allowed(u), "{u}");
         }
+    }
+
+    #[test]
+    fn receiver_is_empty_or_https() {
+        let u = SHARE_URL.trim();
+        assert!(u.is_empty() || (u.starts_with("https://") && !u.ends_with('/') && !u.contains(char::is_whitespace)), "{u}");
     }
 
     #[test]

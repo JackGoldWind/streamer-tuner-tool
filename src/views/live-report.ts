@@ -5,6 +5,7 @@ import { locale, t } from "../i18n";
 import { obsHistory, streamReport, streamReportRemove, streamReports, type LiveReport, type StreamReport, type StreamReports } from "../ipc";
 import { analyse, clock, compare, pointFps, sameStream, type Analysis, type Episode, type TotalKey } from "../live-report";
 import { toolName } from "../tools";
+import { qualityPicker } from "./share";
 import { outputsTable } from "./stream-history";
 
 const NS = "http://www.w3.org/2000/svg";
@@ -158,7 +159,7 @@ export function mountLiveReport(box: HTMLElement): { refresh(): Promise<void> } 
     const head = heads[i];
     // Solo se compara con el mismo juego: otro gasta distinto.
     const prev = heads.slice(i + 1).find((x) => x.game === head.game);
-    const [r, before] = await Promise.all([streamReport(head.id).catch(() => null), prev ? streamReport(prev.id).catch(() => null) : null]);
+    const [r, before, graphics] = await Promise.all([streamReport(head.id).catch(() => null), prev ? streamReport(prev.id).catch(() => null) : null, qualityPicker(head.game)]);
     if (mine !== turn) return;
     if (!r) return replace(body, h("p", { class: "alert-text" }, t("rep.unreadable")));
     const goal = goalFor(r.game);
@@ -175,6 +176,7 @@ export function mountLiveReport(box: HTMLElement): { refresh(): Promise<void> } 
       body,
       h("p", { class: "sub" }, [toolName(r.game ?? t("rep.no_game")), formatDuration(r.duration_s), tf("rep.goal_now", { goal: goal.fps })].join(" · ")),
       verdict(a, goal),
+      graphics,
       chart(r, a, goal) ?? h("p", { class: "sub" }, t("rep.no_fps_help")),
       problems(a.episodes, r.started),
       log && log.outputs.some((o) => o.frames > 0) ? h("div", null, h("h3", null, t("rep.platforms")), outputsTable(log)) : null,

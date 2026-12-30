@@ -1,5 +1,27 @@
 # Novedades · Changelog
 
+## 0.15.0 — 2026-12-30
+
+**Español**
+
+- **«Equipos como el tuyo»**, en la pestaña OBS: elige un juego y verás con qué resolución, FPS y preset transmiten otras personas con tu misma gráfica, a cuántas les va estable y a cuántos FPS les va el juego. Puedes usar esos ajustes con un botón, con copia de seguridad.
+- **Compartir resultados, solo si aceptas.** La app lo pregunta una vez. Si dices que sí, envía sola el resultado de tus pruebas y directos, también los que ya tenías guardados. Antes puedes ver exactamente qué se envía.
+- **Qué se envía:** juego, gráfica, procesador, memoria, gafas de VR, ajustes del directo y resultado. **Qué no:** tu nombre, tu canal, tus claves, tus archivos ni la fecha y hora del directo.
+- **Puedes dejar de compartir o borrar todo lo que enviaste** cuando quieras, abajo del todo.
+- Solo se publican datos que coinciden en al menos 3 equipos. Están a la vista en la rama `datos` de este repositorio.
+- Puedes decir con qué gráficos juegas (bajos, medios, altos o ultra) en el informe de cada directo, para que los FPS se comparen bien.
+- Conviene saber: al principio habrá pocos datos o ninguno. La lista crece con cada persona que comparta.
+
+**English**
+
+- **“PCs like yours”**, in the OBS tab: pick a game to see which resolution, FPS and preset other people with your graphics card stream at, how many of them run stable and what FPS their game gets. You can use those settings with one button, with a backup.
+- **Sharing results, only if you agree.** The app asks once. If you say yes, it automatically sends the results of your tests and streams, including the ones already saved. You can see exactly what is sent beforehand.
+- **What is sent:** game, graphics card, processor, memory, VR headset, stream settings and result. **What isn't:** your name, channel, keys, files or the date and time of the stream.
+- **You can stop sharing or delete everything you sent** at any time, at the very bottom.
+- Only data matching at least 3 PCs is published. It is public in this repository's `datos` branch.
+- You can say which graphics settings you play at (low, medium, high or ultra) in each stream report, so FPS are compared fairly.
+- Good to know: there will be little or no data at first. The list grows with every person who shares.
+
 ## 0.14.0 — 2026-12-30
 
 **Español**

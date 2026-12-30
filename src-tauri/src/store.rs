@@ -81,6 +81,10 @@ impl Store {
             .join("VRStreamTuner")
     }
 
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
     fn baseline_path(&self) -> PathBuf {
         self.root.join("baseline.json")
     }

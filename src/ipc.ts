@@ -765,6 +765,68 @@ export interface StreamReports {
   recording_s: number | null;
   list: Pick<LiveReport, "id" | "started" | "duration_s" | "game">[];
 }
+/** Lo que les funciona a varios equipos, publicado en GitHub. */
+export interface CommunityRow {
+  game: string;
+  gpu: string;
+  vr: boolean;
+  height: number;
+  fps: number;
+  vertical: boolean;
+  pcs: number;
+  stable: number;
+  game_fps: number | null;
+  bitrate: number | null;
+  family: EncoderFamily | null;
+  preset: string | null;
+  quality: string | null;
+}
+export interface Community {
+  gpu: string;
+  updated: string;
+  pcs: number;
+  rows: CommunityRow[];
+}
+/** Todo lo que sale del PC al compartir. */
+export interface ShareRecord {
+  rid: string;
+  game: string;
+  gpu: string;
+  vram_gb: number | null;
+  cpu: string | null;
+  ram_gb: number | null;
+  headset: string | null;
+  vr: boolean;
+  height: number;
+  fps: number;
+  family: EncoderFamily;
+  preset: string | null;
+  bitrate: number | null;
+  vertical: boolean;
+  quality: string | null;
+  game_fps: number | null;
+  game_low: number | null;
+  lag: number;
+  skipped: number;
+  vram_pct: number | null;
+  gpu_pct: number | null;
+  minutes: number;
+}
+export interface ShareStatus {
+  available: boolean;
+  /** `null`: aún no se ha preguntado. */
+  enabled: boolean | null;
+  sent: number;
+  /** Por programa, en minúsculas. */
+  quality: Record<string, string>;
+}
+export const community = () => invoke<Community>("community");
+export const shareStatus = () => invoke<ShareStatus>("share_status");
+export const sharePreview = () => invoke<ShareRecord[]>("share_preview");
+export const shareSet = (on: boolean) => invoke<void>("share_set", { on });
+export const shareQuality = (game: string, quality: string | null) => invoke<void>("share_quality", { game, quality });
+export const shareRun = () => invoke<number>("share_run");
+export const shareForget = () => invoke<void>("share_forget");
 export const streamReports = () => invoke<StreamReports>("stream_reports");
 export const streamReport = (id: string) => invoke<LiveReport>("stream_report", { id });
 export const streamReportRemove = (id: string) => invoke<void>("stream_report_remove", { id });

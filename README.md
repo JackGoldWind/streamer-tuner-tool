@@ -45,8 +45,9 @@
 
 ## Privacidad
 
-- No tiene cuentas, publicidad ni estadísticas de uso.
-- Solo se conecta a internet para buscar juegos y mods de VR (Steam y la base de datos de Rai Pal), para abrir enlaces que pulses y, solo si lo activas, para preguntar a GitHub si hay versión nueva.
+- No tiene cuentas ni publicidad.
+- **Compartir resultados es voluntario** y está apagado hasta que aceptas. Si aceptas, envía el juego, tu gráfica, procesador, memoria y gafas, los ajustes del directo y cómo fue. Nunca tu nombre, canal, claves ni archivos. Puedes ver antes qué se envía y borrarlo después. Los datos los recibe un servidor en Cloudflare, con el código en [`servidor/`](servidor/), que añade el día en que llegan; tu dirección de internet se usa solo para frenar abusos y no se guarda. Se publican en la rama [`datos`](../../tree/datos) solo los ajustes con al menos 3 equipos.
+- Solo se conecta a internet para buscar juegos y mods de VR (Steam y la base de datos de Rai Pal), para abrir enlaces que pulses y, solo si lo activas, para preguntar a GitHub si hay versión nueva, compartir resultados y ver los de otros.
 - Los informes de tus directos se guardan solo en tu PC.
 - La prueba del micrófono solo lee el volumen que marca OBS. No graba tu voz.
 - Tus claves de directo nunca se muestran ni se envían.
@@ -111,8 +112,9 @@ No tiene relación con OBS, NVIDIA, Meta, Valve ni Aitum.
 
 ## Privacy
 
-- No accounts, ads or usage statistics.
-- It only goes online to look up VR games and mods (Steam and the Rai Pal database), to open links you click and, only if you turn it on, to ask GitHub whether there is a new version.
+- No accounts or ads.
+- **Sharing results is voluntary** and off until you agree. If you do, it sends the game, your graphics card, processor, memory and headset, the stream settings and how it went. Never your name, channel, keys or files. You can see what is sent beforehand and delete it later. The data goes to a server on Cloudflare, with its code in [`servidor/`](servidor/), which adds the day it arrives; your internet address is only used to stop abuse and isn't stored. Only settings with at least 3 PCs are published, in the [`datos`](../../tree/datos) branch.
+- It only goes online to look up VR games and mods (Steam and the Rai Pal database), to open links you click and, only if you turn it on, to ask GitHub whether there is a new version, share results and see those of others.
 - Your stream reports are stored only on your PC.
 - The microphone test only reads the level shown by OBS. It does not record your voice.
 - Your stream keys are never shown or sent.

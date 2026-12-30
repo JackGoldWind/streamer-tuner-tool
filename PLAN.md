@@ -9,6 +9,7 @@
 **Reglas:** cada consejo sale de algo medido; ningún cambio se hace sin permiso ni sin copia; no se envían datos.
 
 ### Hecho
+- Resultados compartidos con permiso y «Equipos como el tuyo» (0.15).
 - Interfaz en inglés, gráficas AMD e Intel y aviso opcional de versión nueva (0.14).
 - Revisión antes de transmitir y avisos durante el directo (0.13).
 - Informe de cada directo: qué falló, a qué hora, por qué y si mejoró (0.12).
@@ -29,6 +30,7 @@
 - Pruebas automáticas en cada cambio publicado.
 
 ### Falta comprobar con uso real
+- Resultados compartidos con muchos equipos.
 - Gráficas AMD e Intel.
 - El informe y los avisos con un directo de verdad.
 - Causa de los tirones durante una partida.
@@ -42,6 +44,7 @@
 **Rules:** every suggestion comes from something measured; nothing changes without permission and a backup; no data is sent.
 
 ### Done
+- Shared results with permission and “PCs like yours” (0.15).
 - English interface, AMD and Intel graphics, and optional new-version notice (0.14).
 - Check before going live and warnings while live (0.13).
 - Report for each stream: what went wrong, when, why and whether it improved (0.12).
@@ -62,6 +65,7 @@
 - Automatic tests on every published change.
 
 ### Still to be checked in real use
+- Shared results with many PCs.
 - AMD and Intel graphics.
 - The report and the warnings with a real stream.
 - Stutter causes during a real game.
