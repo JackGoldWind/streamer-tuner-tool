@@ -21,6 +21,7 @@ pub mod obsprofiler;
 pub mod obssaved;
 pub mod obstune;
 pub mod pcinfo;
+pub mod precheck;
 pub mod procs;
 pub mod raipal;
 pub mod roles;
@@ -57,6 +58,7 @@ pub fn run() {
     startlog::block_hooks();
     startlog::note(&format!("inicio, versión {}", env!("CARGO_PKG_VERSION")));
     let built = tauri::Builder::default()
+        .plugin(tauri_plugin_notification::init())
         // La ventana nace oculta y sale cuando ya tiene contenido: nunca se ve en blanco.
         .on_page_load(|webview, payload| {
             if payload.event() == tauri::webview::PageLoadEvent::Finished {
@@ -156,6 +158,8 @@ pub fn run() {
             obs_commands::pc_report,
             obs_commands::obs_profiler_setup,
             obs_commands::obs_profiler_read,
+            obs_commands::precheck,
+            obs_commands::live_alert,
             obs_commands::stream_reports,
             obs_commands::stream_report,
             obs_commands::stream_report_remove,

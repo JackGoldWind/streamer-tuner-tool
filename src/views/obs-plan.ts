@@ -33,6 +33,9 @@ export function usePriority(priority: Priority, vr: boolean): void {
   remember();
 }
 
+/** Subida que puso el usuario, en Mbps; `null` si no la sabe. */
+export const uploadMbps = (): number | null => answers.upload;
+
 /** Preguntas sobre cómo se quiere transmitir y ajustes aconsejados. */
 export function mountPlan(box: HTMLElement, apply: (p: StreamPlan) => void): (r: ObsReport) => void {
   let report: ObsReport | null = null;

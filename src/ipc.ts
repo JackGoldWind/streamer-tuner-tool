@@ -591,6 +591,15 @@ export const obsSourceVisible = (scene: string, itemId: number, visible: boolean
   invoke<void>("obs_source_visible", { scene, itemId, visible });
 export const onObsMeasure = (fn: (p: MeasureProgress) => void) =>
   listen<MeasureProgress>("obs_measure", (e) => fn(e.payload));
+/** `peak_db` es `null` si el micrófono no está en la escena actual. */
+export interface Precheck {
+  mics: { name: string; muted: boolean; peak_db: number | null }[];
+  /** Disco donde graba OBS. */
+  disk: { name: string; free_gb: number } | null;
+}
+/** Tarda unos segundos: escucha el micrófono. */
+export const runPrecheck = () => invoke<Precheck>("precheck");
+export const liveAlert = (title: string, body: string, toast: boolean) => invoke<void>("live_alert", { title, body, toast });
 export const gameDvrState = () => invoke<DvrState>("game_dvr_state");
 export const gameDvrSet = (off: boolean) => invoke<DvrState>("game_dvr_set", { off });
 export interface StreamOutput {

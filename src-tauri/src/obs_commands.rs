@@ -12,6 +12,7 @@ use crate::obssaved::SavedInfo;
 use crate::obstune::{self, Rung};
 use crate::obsprofiler::{self, Profile};
 use crate::pcinfo::{self, PcReport};
+use crate::precheck::{self, Precheck};
 use crate::sampler::Sampler;
 use crate::stutter::{StutterOptions, StutterState, StutterStatus};
 use crate::timeline::{Head, LiveReport, Timeline};
@@ -49,6 +50,27 @@ pub async fn obs_history() -> Result<Vec<StreamReport>, String> {
 #[tauri::command]
 pub async fn pc_report() -> Result<PcReport, String> {
     blocking(|| pcinfo::read(obscfg::obs_root().and_then(|r| obscfg::last_hags(&r)))).await
+}
+
+/// Micrófonos y disco de grabación, para la revisión previa. Tarda unos segundos: escucha el micrófono.
+#[tauri::command]
+pub async fn precheck(app: AppHandle) -> Result<Precheck, String> {
+    let cfg = app.state::<SessionState>().store.load_obs_settings();
+    blocking(move || precheck::run(&cfg)).await?.map_err(String::from)
+}
+
+/// Llama la atención sin robar el foco: parpadea en la barra de tareas y, si se pide, notificación.
+#[tauri::command]
+pub fn live_alert(title: String, body: String, toast: bool, app: AppHandle) -> Result<(), String> {
+    use tauri_plugin_notification::NotificationExt;
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.request_user_attention(Some(tauri::UserAttentionType::Informational));
+    }
+    if toast {
+        let cut = |s: String| s.chars().take(200).collect::<String>();
+        app.notification().builder().title(cut(title)).body(cut(body)).show().map_err(|_| "failed".to_string())?;
+    }
+    Ok(())
 }
 
 #[derive(serde::Serialize)]

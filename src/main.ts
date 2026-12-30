@@ -18,7 +18,9 @@ import { mountHeadset } from "./views/headset";
 import { mountLive } from "./views/live";
 import { mountLiveReport } from "./views/live-report";
 import { mountObs } from "./views/obs";
+import { mountLiveAlerts } from "./views/live-alerts";
 import { mountPc } from "./views/pc";
+import { mountPrecheck } from "./views/precheck";
 import { mountStutter } from "./views/stutter";
 import { mountTools } from "./views/tools";
 import { mountVrSearch } from "./views/vrsearch";
@@ -68,19 +70,25 @@ if (app) {
     nav.appendChild(buttons[id]);
   }
   const link = (name: Parameters<typeof openLink>[0], css = "link") => h("button", { class: css, onclick: () => void openLink(name).catch(() => undefined) }, t("foot." + name));
+  const banner = h("div", { class: "live-alerts", role: "alert" });
   const version = h("span", { class: "sub" });
   void appVersion().then((v) => replace(version, `${t("app.title")} ${v}`), () => undefined);
   app.append(
     h("h1", null, h("img", { src: icon, alt: "", width: "28", height: "28" }), t("app.title")),
     nav,
+    banner,
     ...TABS.map(([id]) => panels[id]),
     h("footer", null, version, link("releases"), link("repo"), link("issues"), link("kofi", "btn kofi")),
   );
 
-  const [goalsBox, toolsBox] = [h("div", { class: "card" }), h("div", { class: "card" })];
-  panels.home.append(goalsBox, toolsBox);
+  const [preBox, goalsBox, toolsBox] = [h("div", { class: "card" }), h("div", { class: "card" }), h("div", { class: "card" })];
+  const [checkBox, alertsBox] = [h("div"), h("div")];
+  preBox.append(checkBox, alertsBox);
+  panels.home.append(preBox, goalsBox, toolsBox);
   const goals = mountGoals(goalsBox, (tab) => select(tab));
   const tools = mountTools(toolsBox);
+  const pre = mountPrecheck(checkBox, { go: (tab) => select(tab), goal: () => ({ profile: goals.profile(), state: goals.state() }), tools: () => tools.heavy() });
+  const alerts = mountLiveAlerts(banner, alertsBox, () => goals.profile());
 
   const [liveBox, stutterBox, pcBox] = [h("div"), h("div", { class: "card" }), h("div", { class: "card" })];
   panels.live.append(liveBox, stutterBox, pcBox);
@@ -99,6 +107,8 @@ if (app) {
 
   void onSnapshot((s) => {
     goals.onSnapshot(s);
+    pre.onSnapshot(s);
+    alerts.onSnapshot(s);
     tools.onSnapshot(s);
     live.onSnapshot(s);
     games.onSnapshot(s);

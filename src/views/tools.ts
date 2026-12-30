@@ -9,7 +9,7 @@ const GPU_READS = 30;
 const FINE_SHOWN = 8;
 
 /** Programas abiertos: cuáles quitan recursos al juego o al directo y qué ajustar. */
-export function mountTools(box: HTMLElement): { onSnapshot(s: Snapshot): void; refresh(): Promise<void> } {
+export function mountTools(box: HTMLElement): { onSnapshot(s: Snapshot): void; refresh(): Promise<void>; heavy(): Promise<ToolRow[] | null> } {
   let reads: ProcUsage[][] = [];
   const body = h("div");
   replace(box, h("h2", null, t("tool.title")), h("p", { class: "sub" }, t("tool.intro")), body);
@@ -27,6 +27,11 @@ export function mountTools(box: HTMLElement): { onSnapshot(s: Snapshot): void; r
       .join(" · ");
 
   let busy = false;
+  /** Programas que conviene ajustar ahora; `null` si no se han podido leer. */
+  const heavy = async () => {
+    const [list, game] = await Promise.all([toolsReport().catch(() => null), getGame().catch(() => null)]);
+    return list && review(list, averageGpu(reads), game).filter((r) => r.over.length > 0);
+  };
   const refresh = async () => {
     if (busy) return;
     busy = true;
@@ -63,6 +68,7 @@ export function mountTools(box: HTMLElement): { onSnapshot(s: Snapshot): void; r
 
   return {
     refresh,
+    heavy,
     onSnapshot(s) {
       reads.push(s.procs);
       reads = reads.slice(-GPU_READS);

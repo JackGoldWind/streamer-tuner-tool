@@ -1,6 +1,6 @@
 import { h, replace } from "../dom";
 import { tf } from "../format";
-import { allProfiles, BUILT_IN, currentProfile, evenPacing, FPS_RANGE, judge, parseStore, validFps, type GoalStore, type Profile, type Sample } from "../goals";
+import { allProfiles, BUILT_IN, currentProfile, evenPacing, FPS_RANGE, judge, parseStore, validFps, type GoalStore, type Profile, type Sample, type Verdict } from "../goals";
 import { t } from "../i18n";
 import { getGame, type Snapshot } from "../ipc";
 import { ObsWindow, renderCounts, skippedCounts } from "../obs-window";
@@ -13,7 +13,7 @@ const WINDOW_S = 60;
 const label = (p: Profile) => `${p.name || t("goal.n_" + p.id)} · ${p.fps} FPS`;
 
 /** Meta de FPS y si se está cumpliendo ahora mismo. `go` lleva a otra pestaña. */
-export function mountGoals(box: HTMLElement, go: (tab: "live" | "obs") => void): { onSnapshot(s: Snapshot): void; refresh(): Promise<void> } {
+export function mountGoals(box: HTMLElement, go: (tab: "live" | "obs") => void): { onSnapshot(s: Snapshot): void; refresh(): Promise<void>; profile(): Profile; state(): Verdict["state"] } {
   let store: GoalStore = parseStore(localStorage.getItem(KEY));
   let game: string | null = null;
   let samples: Sample[] = [];
@@ -115,9 +115,10 @@ export function mountGoals(box: HTMLElement, go: (tab: "live" | "obs") => void):
     );
   };
 
+  const verdictNow = () => judge(samples, now().fps, { lag: obsWindow.pct(renderCounts), skipped: obsWindow.pct(skippedCounts) });
   const renderVerdict = () => {
     const p = now();
-    const v = judge(samples, p.fps, { lag: obsWindow.pct(renderCounts), skipped: obsWindow.pct(skippedCounts) });
+    const v = verdictNow();
     const known = v.state !== "no_fps" && v.state !== "wait";
     const css = v.state === "ok" ? "ok" : known ? "alert" : "";
     replace(
@@ -155,6 +156,8 @@ export function mountGoals(box: HTMLElement, go: (tab: "live" | "obs") => void):
   let ticks = 0;
   return {
     refresh,
+    profile: now,
+    state: () => verdictNow().state,
     onSnapshot(s) {
       const g = s.gpu;
       samples.push({

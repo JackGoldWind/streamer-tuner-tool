@@ -128,3 +128,10 @@ footer .kofi { margin-left: auto; }
 .tl-key.bad { background: var(--alert); }
 .tl-readout { min-height: 20px; font-variant-numeric: tabular-nums; }
 .tl-key.goal-line { height: 0; border-top: 2px dashed var(--dim); border-radius: 0; vertical-align: middle; }
+.chip.bad { color: var(--alert); }
+.goal.warn { border-color: var(--warn); }
+.rec .link { display: inline; }
+.talk { font-size: 18px; font-weight: 600; }
+.live-alerts { position: sticky; top: 0; z-index: 5; }
+.live-alert { display: flex; gap: 14px; justify-content: space-between; align-items: baseline; background: #3a1d20; border-left: 4px solid var(--alert); padding: 10px 14px; margin-bottom: 8px; }
+.live-alert .link { flex: none; color: var(--text); }

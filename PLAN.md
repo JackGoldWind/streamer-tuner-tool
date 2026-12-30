@@ -9,6 +9,7 @@
 **Reglas:** cada consejo sale de algo medido; ningún cambio se hace sin permiso ni sin copia; no se envían datos.
 
 ### Hecho
+- Revisión antes de transmitir y avisos durante el directo (0.13).
 - Informe de cada directo: qué falló, a qué hora, por qué y si mejoró (0.12).
 - Metas de FPS con perfiles propios y por juego.
 - Revisión de los programas abiertos.
@@ -17,10 +18,6 @@
 - Causa de los tirones, en un juego o en todo el PC.
 - Historial de directos y estado del PC.
 - VR: conexión, mods y diagnóstico.
-
-### 0.13 — Antes de empezar y durante el directo
-- Revisión previa con un botón: OBS, micrófono, espacio en disco, subida, programas que sobran y meta de FPS.
-- Aviso discreto si algo empeora durante el directo.
 
 ### 0.14 — Para más gente
 - Interfaz en inglés.
@@ -35,7 +32,7 @@
 - Pruebas automáticas en cada cambio publicado.
 
 ### Falta comprobar con uso real
-- El informe con un directo de verdad.
+- El informe y los avisos con un directo de verdad.
 - Causa de los tirones durante una partida.
 - Tiempo por fuente en un OBS con muchas escenas.
 - Metas de FPS en VR con gafas distintas de Quest 2.
@@ -47,6 +44,7 @@
 **Rules:** every suggestion comes from something measured; nothing changes without permission and a backup; no data is sent.
 
 ### Done
+- Check before going live and warnings while live (0.13).
 - Report for each stream: what went wrong, when, why and whether it improved (0.12).
 - FPS goals with custom and per-game profiles.
 - Review of open programs.
@@ -55,10 +53,6 @@
 - Cause of stutters, in one game or across the PC.
 - Stream history and PC status.
 - VR: connection, mods and diagnosis.
-
-### 0.13 — Before and during the stream
-- One-button check before going live: OBS, microphone, disk space, upload, unneeded programs and FPS goal.
-- A discreet warning if something gets worse while live.
 
 ### 0.14 — For more people
 - English interface.
@@ -73,7 +67,7 @@
 - Automatic tests on every published change.
 
 ### Still to be checked in real use
-- The report with a real stream.
+- The report and the warnings with a real stream.
 - Stutter causes during a real game.
 - Per-source time in an OBS with many scenes.
 - VR FPS goals with headsets other than Quest 2.

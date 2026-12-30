@@ -184,7 +184,7 @@ async fn sleep_or_stop(d: Duration, stop: &AtomicBool) {
 
 /// Contraseña del almacén de credenciales de Windows; sin entrada, sin contraseña.
 /// Nunca se registra ni se imprime.
-fn read_password() -> Option<String> {
+pub(crate) fn read_password() -> Option<String> {
     keyring::Entry::new(KEYRING_SERVICE, KEYRING_USER)
         .ok()?
         .get_password()

@@ -1,5 +1,25 @@
 # Novedades · Changelog
 
+## 0.13.0 — 2026-12-30
+
+**Español**
+
+- **Revisión antes de transmitir**, en Inicio: un botón que comprueba OBS, micrófono, disco de grabación, subida, programas abiertos y meta de FPS. Primero lo que hay que arreglar.
+- El **micrófono** se prueba de verdad: di algo y la app te dice si está silenciado, si no llega sonido, si satura o si no está en la escena.
+- La **subida** suma todas las plataformas y el vertical, y la compara con la que escribiste en el asistente de OBS.
+- **Avisos durante el directo** si algo empeora y no se arregla solo: conexión, retraso de OBS, codificador, calor, VRAM, FPS bajo tu meta u OBS sin responder.
+- Tú eliges cómo avisar: franja en la app y parpadeo en la barra de tareas, también notificación de Windows, o nada. Hay un botón para probarlo.
+- Conviene saber: la lectura del micrófono y del disco está probada con un OBS real. Los avisos están probados con datos de ejemplo, aún no en un directo. La subida no se mide: se usa la que tú pones.
+
+**English**
+
+- **Check before going live**, on the Inicio (Home) tab: one button that checks OBS, microphone, recording disk, upload, open programs and FPS goal. What needs fixing comes first.
+- The **microphone** gets a real test: say something and the app tells you whether it is muted, silent, clipping or missing from the scene.
+- **Upload** adds up every platform plus the vertical stream, and compares it with the speed you entered in the OBS assistant.
+- **Warnings while live** when something gets worse and does not recover: connection, OBS render lag, encoder, heat, VRAM, FPS below your goal or OBS not responding.
+- You choose how to be warned: a banner in the app and a flashing taskbar icon, a Windows notification as well, or nothing. There is a button to try it.
+- Good to know: reading the microphone and disk was tested with a real OBS. The warnings were tested with sample data, not yet during a stream. Upload is not measured: it uses the speed you enter. The interface is still in Spanish only.
+
 ## 0.12.0 — 2026-12-30
 
 **Español**
