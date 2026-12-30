@@ -146,6 +146,51 @@ fn read_from(entries: &[AppEntry], pid: u32, now: u32) -> Option<(f32, f32)> {
     Some((fps, e.frame_time as f32 / 1000.0))
 }
 
+/// Programas que RTSS puede seguir y no son juegos. En minúsculas.
+const NOT_GAMES: [&str; 8] =
+    ["chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "opera.exe", "discord.exe", "vesktop.exe", "streamer-tuner-tool.exe"];
+
+fn exe_of(path: &str) -> &str {
+    path.rsplit(['\\', '/']).next().unwrap_or(path)
+}
+
+fn is_game(e: &AppEntry) -> bool {
+    let exe = exe_of(&e.name).to_lowercase();
+    crate::roles::classify(&exe, None) == crate::model::Role::Other && !NOT_GAMES.contains(&exe.as_str())
+}
+
+/// Juego en primer plano, para medir aunque no se haya elegido ninguno. Al cambiar de ventana
+/// sigue con el mismo juego mientras dé datos.
+#[derive(Default)]
+pub struct Foreground {
+    pid: Option<u32>,
+}
+
+impl Foreground {
+    fn pick(&mut self, entries: &[AppEntry], front: u32, now: u32) -> Option<(String, f32)> {
+        if entries.iter().any(|e| e.pid == front && is_game(e)) {
+            self.pid = Some(front);
+        }
+        let pid = self.pid?;
+        let (fps, _) = read_from(entries, pid, now)?;
+        let e = entries.iter().find(|e| e.pid == pid)?;
+        Some((exe_of(&e.name).to_string(), fps))
+    }
+
+    /// (exe, fps); `None` sin RTSS o sin juego.
+    pub fn read(&mut self) -> Option<(String, f32)> {
+        use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+        let entries = current_entries()?;
+        let mut front = 0u32;
+        // SAFETY: solo consultan la ventana activa y el reloj; `front` vive durante la llamada.
+        let now = unsafe {
+            GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut front));
+            GetTickCount()
+        };
+        self.pick(&entries, front, now)
+    }
+}
+
 impl Source<(f32, f32)> for RtssSource {
     /// (fps, frametime en ms) del juego; `None` sin RTSS, sin PID o sin entrada.
     fn read(&mut self) -> Option<(f32, f32)> {
@@ -164,6 +209,19 @@ impl Source<(f32, f32)> for RtssSource {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn follows_the_front_game_and_ignores_other_programs() {
+        let e = |pid, name: &str| AppEntry { pid, name: name.into(), time0: 0, time1: 1000, frames: 90, frame_time: 11_000 };
+        let list = [e(1, r"C:\\Juegos\\Dmc5.exe"), e(2, "obs64.exe"), e(3, "C:/x/Chrome.exe")];
+        let mut f = Foreground::default();
+        assert_eq!(f.pick(&list, 2, 1000), None);
+        assert_eq!(f.pick(&list, 3, 1000), None);
+        assert_eq!(f.pick(&list, 1, 1000), Some(("Dmc5.exe".into(), 90.0)));
+        // Al mirar OBS un momento, el juego sigue siendo el mismo.
+        assert_eq!(f.pick(&list, 2, 1000), Some(("Dmc5.exe".into(), 90.0)));
+        assert_eq!(f.pick(&list[1..], 2, 1000), None);
+    }
 
     fn build(entries: &[(u32, &str, u32, u32, u32, u32)]) -> Vec<u8> {
         let entry_size = 288usize;

@@ -14,6 +14,7 @@ use crate::obsprofiler::{self, Profile};
 use crate::pcinfo::{self, PcReport};
 use crate::sampler::Sampler;
 use crate::stutter::{StutterOptions, StutterState, StutterStatus};
+use crate::timeline::{Head, LiveReport, Timeline};
 use crate::tools::{Tool, ToolsState};
 use crate::winlog;
 
@@ -48,6 +49,39 @@ pub async fn obs_history() -> Result<Vec<StreamReport>, String> {
 #[tauri::command]
 pub async fn pc_report() -> Result<PcReport, String> {
     blocking(|| pcinfo::read(obscfg::obs_root().and_then(|r| obscfg::last_hags(&r)))).await
+}
+
+#[derive(serde::Serialize)]
+pub struct StreamReports {
+    /// Segundos que lleva el directo que se está grabando.
+    recording_s: Option<u32>,
+    list: Vec<Head>,
+}
+
+/// Directos medidos por la app, del más reciente al más antiguo.
+#[tauri::command]
+pub async fn stream_reports(app: AppHandle) -> Result<StreamReports, String> {
+    blocking(move || {
+        let t = app.state::<Timeline>();
+        StreamReports { recording_s: t.elapsed(), list: t.reports().list() }
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn stream_report(id: String, app: AppHandle) -> Result<LiveReport, String> {
+    blocking(move || app.state::<Timeline>().reports().load(&id)).await?.ok_or_else(|| "not_found".to_string())
+}
+
+#[tauri::command]
+pub async fn stream_report_remove(id: String, app: AppHandle) -> Result<(), String> {
+    blocking(move || {
+        let t = app.state::<Timeline>();
+        !t.is_current(&id) && t.reports().remove(&id)
+    })
+    .await?
+    .then_some(())
+    .ok_or_else(|| "failed".to_string())
 }
 
 /// Programas abiertos que gastan algo; `None` la primera vez, que solo toma la referencia.

@@ -172,7 +172,7 @@ impl Store {
 }
 
 /// Escribe en un archivo temporal vecino y lo renombra sobre el destino.
-fn write_json_atomic<T: Serialize>(path: &Path, value: &T) -> io::Result<()> {
+pub(crate) fn write_json_atomic<T: Serialize>(path: &Path, value: &T) -> io::Result<()> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir)?;
     }

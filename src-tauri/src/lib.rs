@@ -40,6 +40,7 @@ pub mod vrenv;
 pub mod vrsupport;
 pub mod store;
 pub mod stutter;
+pub mod timeline;
 pub mod tools;
 pub mod vertical;
 pub mod winlog;
@@ -85,6 +86,7 @@ pub fn run() {
                 },
                 sampler::TICK,
             );
+            app.manage(timeline::Timeline::start(store::Store::default_root(), sampler.subscribe()));
             app.manage(sampler);
             app.manage(commands::SessionState::new(store));
             app.manage(obsmeasure::MeasureState::default());
@@ -154,6 +156,9 @@ pub fn run() {
             obs_commands::pc_report,
             obs_commands::obs_profiler_setup,
             obs_commands::obs_profiler_read,
+            obs_commands::stream_reports,
+            obs_commands::stream_report,
+            obs_commands::stream_report_remove,
             obs_commands::tools_report,
             obs_commands::open_link,
             obs_commands::stutter_start,
@@ -186,7 +191,10 @@ pub fn run() {
                 // Si se estaba midiendo, la fuente oculta vuelve a verse antes de salir.
                 app.state::<obsmeasure::MeasureState>().stop_and_wait(std::time::Duration::from_secs(12));
             }
-            tauri::RunEvent::Exit => startlog::note("cierre normal"),
+            tauri::RunEvent::Exit => {
+                app.state::<timeline::Timeline>().flush();
+                startlog::note("cierre normal");
+            }
             _ => {}
         }),
         Err(e) => {

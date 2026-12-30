@@ -1,18 +1,25 @@
 <p align="center"><img src="src-tauri/icons/icon.png" width="112" alt=""></p>
 <h1 align="center">Streamer Tuner Tool</h1>
-<p align="center">Juega y transmite con fluidez: elige tu meta de FPS y descubre qué la frena.</p>
+<p align="center">Juega y transmite con fluidez: elige tu meta de FPS y descubre qué la frena.<br>
+<i>Play and stream smoothly: pick your FPS goal and find out what is holding you back.</i></p>
+<p align="center"><b><a href="#español">Español</a> · <a href="#english">English</a></b></p>
 <p align="center">
-  <a href="https://github.com/JackGoldWind/streamer-tuner-tool/releases/latest"><b>Descargar para Windows</b></a> ·
-  <a href="CHANGELOG.md">Novedades</a> ·
-  <a href="PLAN.md">Plan</a> ·
-  <a href="https://ko-fi.com/jackgoldwind">Apoyar en Ko‑fi</a>
+  <a href="https://github.com/JackGoldWind/streamer-tuner-tool/releases/latest"><b>Descargar / Download</b></a> ·
+  <a href="CHANGELOG.md">Novedades / Changelog</a> ·
+  <a href="PLAN.md">Plan / Roadmap</a> ·
+  <a href="https://ko-fi.com/jackgoldwind">Ko‑fi</a>
 </p>
 
-![Pestaña Inicio](docs/capturas/inicio.jpg)
+![Informe de un directo · Stream report](docs/capturas/directos.jpg)
+
+<sub>Datos de ejemplo · Sample data</sub>
+
+# Español
 
 ## Qué hace
 
 - **Metas de FPS.** Elige un perfil (60, 90, 120, 144, VR…) o crea el tuyo, también por juego. Te dice si lo cumples y qué lo impide: gráfica, VRAM, procesador, un límite puesto u OBS.
+- **Informe de cada directo.** Mientras transmites apunta FPS, OBS, gráfica y programas. Al terminar te dice qué falló, a qué hora y por qué, y lo compara con el directo anterior del mismo juego.
 - **Tus programas.** Revisa lo que tienes abierto (Discord, navegador, bots, alertas, fondos animados…) y aconseja qué ajustar.
 - **OBS.** Lee tu configuración, aconseja resolución, bitrate y codificador, y puede aplicarlos con copia de seguridad. Mide cuánto tarda cada fuente y resume tus últimos directos.
 - **Tirones.** Busca la causa de cada tirón en un juego o en todo el PC, con [Stuttometer](https://github.com/xdr0p/stuttometer).
@@ -31,11 +38,13 @@
 1. Descarga el archivo `.exe` de la [última versión](https://github.com/JackGoldWind/streamer-tuner-tool/releases/latest).
 2. Ábrelo. Windows puede avisar de «editor desconocido», porque la app no está firmada. Comprueba que la descargaste de esta página antes de continuar.
 3. Elige el juego en «En vivo» y tu meta en «Inicio».
+4. Deja la app abierta mientras transmites. El informe aparece en «Directos».
 
 ## Privacidad
 
 - No tiene cuentas, publicidad ni estadísticas de uso.
 - Solo se conecta a internet para buscar juegos y mods de VR (Steam y la base de datos de Rai Pal), y para abrir enlaces que pulses.
+- Los informes de tus directos se guardan solo en tu PC.
 - Tus claves de directo nunca se muestran ni se envían.
 - Los cambios en OBS se hacen solo cuando los pides y con copia de seguridad.
 - El permiso de administrador se pide solo para buscar tirones y para algún arreglo de VR.
@@ -55,8 +64,58 @@ Los fallos y las ideas van en [Issues](https://github.com/JackGoldWind/streamer-
 [su nota](vendor/stuttometer/LEEME-VR-STREAM-TUNER.md). Los datos de mods de VR vienen de Rai Pal, de Raicuparta.
 No tiene relación con OBS, NVIDIA, Meta, Valve ni Aitum.
 
+![Pestaña Inicio · Home tab](docs/capturas/inicio.jpg)
+
 ---
 
-**English:** Streamer Tuner Tool is a free Windows app that helps you hit an FPS goal while streaming. It checks the game,
-OBS, your open programs and VR, explains what is holding you back and suggests fixes. The interface is in Spanish for now;
-English is on the [roadmap](PLAN.md).
+# English
+
+> The app interface is in Spanish for now. An English version is planned for 0.14 ([roadmap](PLAN.md)).
+
+## What it does
+
+- **FPS goals.** Pick a profile (60, 90, 120, 144, VR…) or create your own, even per game. It tells you whether you reach it and what stops you: GPU, VRAM, CPU, a frame cap or OBS.
+- **A report for every stream.** While you stream it logs FPS, OBS, GPU and programs. Afterwards it tells you what went wrong, when and why, and compares it with your previous stream of the same game.
+- **Your programs.** Checks what you have open (Discord, browser, bots, alerts, animated wallpapers…) and suggests what to adjust.
+- **OBS.** Reads your settings, suggests resolution, bitrate and encoder, and can apply them with a backup. Measures how long each source takes and sums up your latest streams.
+- **Stutters.** Looks for the cause of each stutter, in one game or across the whole PC, with [Stuttometer](https://github.com/xdr0p/stuttometer).
+- **VR.** Headset connection, VR mods and settings. Mostly tested with Quest 2 and Steam Link.
+- **Vertical streaming.** Recognises Aitum Vertical and Aitum Multistream.
+
+## Requirements
+
+- 64-bit Windows 10 or 11.
+- OBS Studio with the WebSocket server enabled (Tools → WebSocket Server Settings).
+- [RivaTuner (RTSS)](https://www.guru3d.com/download/rtss-rivatuner-statistics-server-download/) running, to read the game's FPS.
+- An NVIDIA GPU to see all the data. AMD and Intel lack some of it and are untested.
+
+## Install
+
+1. Download the `.exe` from the [latest release](https://github.com/JackGoldWind/streamer-tuner-tool/releases/latest).
+2. Run it. Windows may warn about an “unknown publisher” because the app is not signed. Make sure you downloaded it from this page before continuing.
+3. Pick your game in «En vivo» (Live) and your goal in «Inicio» (Home).
+4. Leave the app open while you stream. The report appears in «Directos» (Streams).
+
+## Privacy
+
+- No accounts, ads or usage statistics.
+- It only goes online to look up VR games and mods (Steam and the Rai Pal database) and to open links you click.
+- Your stream reports are stored only on your PC.
+- Your stream keys are never shown or sent.
+- OBS changes happen only when you ask for them, with a backup.
+- Administrator permission is requested only to look for stutters and for some VR fixes.
+
+## Build
+
+You need Node.js and Rust. Double-click `COMPILAR.bat`; the installer ends up in `instalador`.
+
+## Support
+
+The app is free and complete for everyone. If it helps you, you can [buy me a Ko‑fi](https://ko-fi.com/jackgoldwind).
+Bugs and ideas go in [Issues](https://github.com/JackGoldWind/streamer-tuner-tool/issues), in Spanish or English.
+
+## License and credits
+
+[GPL‑3.0](LICENSE). Includes a copy of Stuttometer by xdr0p (GPL‑3.0), with the changes explained in
+[its note](vendor/stuttometer/LEEME-VR-STREAM-TUNER.md). VR mod data comes from Rai Pal, by Raicuparta.
+Not affiliated with OBS, NVIDIA, Meta, Valve or Aitum.

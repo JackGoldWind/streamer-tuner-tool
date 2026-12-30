@@ -112,3 +112,19 @@ h1 { display: flex; align-items: center; gap: 10px; }
 .goal-title { font-size: 20px; font-weight: 600; line-height: 1.3; }
 footer { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--line); }
 footer .kofi { margin-left: auto; }
+
+.tabs { flex-wrap: wrap; }
+.timeline { width: 100%; height: auto; display: block; margin-top: 10px; touch-action: pan-y; }
+.timeline text { fill: var(--dim); font-size: 14px; }
+.tl-grid { stroke: var(--line); stroke-width: 1; }
+.tl-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
+.tl-goal { stroke: var(--dim); stroke-width: 1.5; stroke-dasharray: 6 5; }
+.tl-cursor { stroke: var(--text); stroke-width: 1; pointer-events: none; }
+.tl-warn { fill: var(--warn); }
+.tl-bad { fill: var(--alert); }
+.tl-legend { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+.tl-key { display: inline-block; width: 14px; height: 8px; border-radius: 3px; margin-right: 6px; }
+.tl-key.warn { background: var(--warn); }
+.tl-key.bad { background: var(--alert); }
+.tl-readout { min-height: 20px; font-variant-numeric: tabular-nums; }
+.tl-key.goal-line { height: 0; border-top: 2px dashed var(--dim); border-radius: 0; vertical-align: middle; }

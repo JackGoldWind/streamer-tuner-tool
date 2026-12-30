@@ -11,39 +11,42 @@ function encoder(key: string, e: EncoderUsed | null): string | null {
   return `${t(key)}: ${parts.filter(Boolean).join(" · ")}`;
 }
 
+/** Resultado de cada plataforma, según OBS. */
+export function outputsTable(s: StreamReport): HTMLElement {
+  return h(
+    "table",
+    { class: "roles" },
+    h("thead", null, h("tr", null, ...["output", "lagged", "dropped", "cuts"].map((k) => h("th", null, t("hist." + k))))),
+    h(
+      "tbody",
+      null,
+      ...s.outputs.map((o) =>
+        h(
+          "tr",
+          null,
+          h("th", null, outputName({ id: o.id, name: o.name, enabled: true })),
+          // Sin cierre no hay recuento: un 0 % no sería verdad.
+          h("td", null, formatPct1(o.frames > 0 ? o.lagged_pct : null)),
+          h("td", null, formatPct1(o.frames > 0 ? o.dropped_pct : null)),
+          h("td", null, String(o.cuts)),
+        ),
+      ),
+    ),
+  );
+}
+
 function renderStream(s: StreamReport): HTMLElement {
   const found = tips(s);
   const state = s.end === "live" ? "live" : found.length > 0 ? "bad" : measured(s) ? "good" : "unknown";
   const chip = state === "good" ? "ok" : state === "bad" ? "warn" : "";
   const used = [encoder("hist.main", s.main), encoder("hist.vertical", s.vertical)].filter(Boolean).join("; ");
   const title = [formatDate(s.started), formatDuration(s.duration_s), s.game].filter(Boolean).join(" · ");
-  const table = () =>
-    h(
-      "table",
-      { class: "roles" },
-      h("thead", null, h("tr", null, ...["output", "lagged", "dropped", "cuts"].map((k) => h("th", null, t("hist." + k))))),
-      h(
-        "tbody",
-        null,
-        ...s.outputs.map((o) =>
-          h(
-            "tr",
-            null,
-            h("th", null, outputName({ id: o.id, name: o.name, enabled: true })),
-            // Sin cierre no hay recuento: un 0 % no sería verdad.
-            h("td", null, formatPct1(o.frames > 0 ? o.lagged_pct : null)),
-            h("td", null, formatPct1(o.frames > 0 ? o.dropped_pct : null)),
-            h("td", null, String(o.cuts)),
-          ),
-        ),
-      ),
-    );
   return h(
     "details",
     null,
     h("summary", null, h("span", { class: `chip ${chip}` }, t("hist." + state)), ` ${title}`),
     used ? h("p", { class: "sub" }, used) : null,
-    measured(s) ? table() : h("p", null, t(s.end === "live" ? "hist.wait" : "hist.no_data")),
+    measured(s) ? outputsTable(s) : h("p", null, t(s.end === "live" ? "hist.wait" : "hist.no_data")),
     s.skipped_pct === null ? null : h("p", null, tf("hist.skipped", { v: formatPct1(s.skipped_pct) })),
     ...found.map((id) => h("div", { class: "rec" }, h("span", { class: "chip warn" }, t("obsc.level_warn")), h("span", null, t("hist.tip_" + id)))),
   );

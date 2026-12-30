@@ -720,6 +720,38 @@ export const stutterStart = (options: StutterOptions) => invoke<void>("stutter_s
 export const stutterWindow = () => invoke<void>("stutter_window");
 export const stutterStop = () => invoke<void>("stutter_stop");
 export const stutterStatus = () => invoke<{ running: boolean; failed: boolean; report: StutterReport | null }>("stutter_status");
+/** Media de unos 10 s durante un directo. */
+export interface LivePoint {
+  t: number;
+  fps: number | null;
+  fps_min: number | null;
+  vr_fps: number | null;
+  gpu: number | null;
+  vram: number | null;
+  core: number | null;
+  temp: number | null;
+  encoder: number | null;
+  lag: number | null;
+  skipped: number | null;
+  dropped: number | null;
+  scene: string | null;
+  loads: { exe: string; gpu: number }[];
+}
+export interface LiveReport {
+  id: string;
+  started: string;
+  duration_s: number;
+  game: string | null;
+  setup: ObsSetup | null;
+  points: LivePoint[];
+}
+export interface StreamReports {
+  recording_s: number | null;
+  list: Pick<LiveReport, "id" | "started" | "duration_s" | "game">[];
+}
+export const streamReports = () => invoke<StreamReports>("stream_reports");
+export const streamReport = (id: string) => invoke<LiveReport>("stream_report", { id });
+export const streamReportRemove = (id: string) => invoke<void>("stream_report_remove", { id });
 export const obsHistory = () => invoke<StreamReport[]>("obs_history");
 export const pcReport = () => invoke<PcReport>("pc_report");
 export const obsReport = (scene: string | null) => invoke<ObsReport>("obs_report", { scene });

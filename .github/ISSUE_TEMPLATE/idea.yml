@@ -1,8 +1,8 @@
-name: Proponer una idea
-description: Algo que te ayudaría a transmitir mejor
+name: Proponer una idea · Suggest an idea
+description: Algo que te ayudaría a transmitir mejor · Something that would help you stream better
 labels: [enhancement]
 body:
   - type: textarea
     id: idea
-    attributes: { label: ¿Qué te gustaría y para qué lo usarías? }
+    attributes: { label: ¿Qué te gustaría y para qué lo usarías? · What would you like, and what for? }
     validations: { required: true }

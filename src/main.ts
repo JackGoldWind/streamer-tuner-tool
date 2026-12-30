@@ -16,6 +16,7 @@ import { mountGames } from "./views/games";
 import { mountGoals } from "./views/goals";
 import { mountHeadset } from "./views/headset";
 import { mountLive } from "./views/live";
+import { mountLiveReport } from "./views/live-report";
 import { mountObs } from "./views/obs";
 import { mountPc } from "./views/pc";
 import { mountStutter } from "./views/stutter";
@@ -29,6 +30,7 @@ if (app) {
   const TABS = [
     ["home", "tab.home"],
     ["live", "tab.live"],
+    ["streams", "tab.streams"],
     ["headset", "tab.headset"],
     ["vrsearch", "tab.vrsearch"],
     ["obs", "tab.obs"],
@@ -51,6 +53,7 @@ if (app) {
       void pc.refresh();
       void stutter.refresh();
     }
+    if (id === "streams") void report.refresh();
     if (id === "obs" && panels.obs.hidden) obs?.refresh();
     for (const [tid] of TABS) {
       panels[tid].hidden = tid !== id;
@@ -84,6 +87,9 @@ if (app) {
   const live = mountLive(liveBox);
   const pc = mountPc(pcBox);
   const stutter = mountStutter(stutterBox);
+  const reportBox = h("div", { class: "card" });
+  panels.streams.append(reportBox);
+  const report = mountLiveReport(reportBox);
   headset = mountHeadset(panels.headset);
   mountVrSearch(panels.vrsearch);
   obs = mountObs(panels.obs);

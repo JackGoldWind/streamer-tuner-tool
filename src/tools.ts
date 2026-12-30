@@ -63,6 +63,10 @@ const HIDDEN = new Set([
   "streamer-tuner-tool.exe", "stuttometer.exe", "stuttometer_gui.exe",
 ]);
 
+export const isHidden = (exe: string) => HIDDEN.has(exe.toLowerCase());
+/** Nombre conocido, o el del archivo sin «.exe». */
+export const toolName = (exe: string) => CATALOG[exe.toLowerCase()]?.name ?? exe.replace(/\.exe$/i, "");
+
 /** Desde aquí un programa quita recursos que el juego o OBS notan. */
 export const LIMITS = { gpu: 5, encoder: 1, vram: 700, cpu: 5, ram: 3000 } as const;
 export type Resource = keyof typeof LIMITS;

@@ -1,20 +1,20 @@
-name: Avisar de un fallo
-description: Algo no funciona o da un consejo equivocado
+name: Avisar de un fallo · Report a bug
+description: Algo no funciona o da un consejo equivocado · Something is broken or gives wrong advice
 labels: [bug]
 body:
   - type: textarea
     id: que
     attributes:
-      label: ¿Qué ha pasado?
-      description: No pegues claves de directo ni registros completos de OBS; pueden contener datos privados.
+      label: ¿Qué ha pasado? · What happened?
+      description: No pegues claves de directo ni registros completos de OBS; pueden contener datos privados. · Do not paste stream keys or full OBS logs; they may contain private data.
     validations: { required: true }
   - type: input
     id: version
-    attributes: { label: Versión de la app, placeholder: 0.11.0 }
+    attributes: { label: Versión de la app · App version, placeholder: 0.12.0 }
     validations: { required: true }
   - type: input
     id: pc
-    attributes: { label: Gráfica y procesador }
+    attributes: { label: Gráfica y procesador · GPU and CPU }
   - type: input
     id: obs
-    attributes: { label: Versión de OBS }
+    attributes: { label: Versión de OBS · OBS version }
