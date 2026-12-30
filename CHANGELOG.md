@@ -9,6 +9,7 @@
 - La **subida** suma todas las plataformas y el vertical, y la compara con la que escribiste en el asistente de OBS.
 - **Avisos durante el directo** si algo empeora y no se arregla solo: conexión, retraso de OBS, codificador, calor, VRAM, FPS bajo tu meta u OBS sin responder.
 - Tú eliges cómo avisar: franja en la app y parpadeo en la barra de tareas, también notificación de Windows, o nada. Hay un botón para probarlo.
+- **Cierre más seguro**: si la ventana se atasca al cerrar, la app guarda el informe del directo y sale sola en unos segundos.
 - Conviene saber: la lectura del micrófono y del disco está probada con un OBS real. Los avisos están probados con datos de ejemplo, aún no en un directo. La subida no se mide: se usa la que tú pones.
 
 **English**
@@ -18,6 +19,7 @@
 - **Upload** adds up every platform plus the vertical stream, and compares it with the speed you entered in the OBS assistant.
 - **Warnings while live** when something gets worse and does not recover: connection, OBS render lag, encoder, heat, VRAM, FPS below your goal or OBS not responding.
 - You choose how to be warned: a banner in the app and a flashing taskbar icon, a Windows notification as well, or nothing. There is a button to try it.
+- **Safer exit**: if the window gets stuck while closing, the app saves the stream report and exits on its own within seconds.
 - Good to know: reading the microphone and disk was tested with a real OBS. The warnings were tested with sample data, not yet during a stream. Upload is not measured: it uses the speed you enter. The interface is still in Spanish only.
 
 ## 0.12.0 — 2026-12-30

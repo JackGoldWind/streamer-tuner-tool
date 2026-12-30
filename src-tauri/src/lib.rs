@@ -67,6 +67,7 @@ pub fn run() {
             }
         })
         .setup(|app| {
+            watch_close(app.handle());
             let shown = app.handle().clone();
             std::thread::spawn(move || {
                 std::thread::sleep(LOAD_LIMIT);
@@ -192,6 +193,7 @@ pub fn run() {
         Ok(app) => app.run(|app, event| match event {
             tauri::RunEvent::ExitRequested { code, .. } => {
                 startlog::note(&format!("se pide cerrar ({code:?})"));
+                finish_closing(app.clone());
                 // Si se estaba midiendo, la fuente oculta vuelve a verse antes de salir.
                 app.state::<obsmeasure::MeasureState>().stop_and_wait(std::time::Duration::from_secs(12));
             }
@@ -206,4 +208,43 @@ pub fn run() {
             startlog::alert(&format!("No se pudo abrir la app.\n\n{e}"));
         }
     }
+}
+
+/// Escucha el cierre directamente de Windows, sin pasar por el bucle de ventanas.
+fn watch_close(app: &tauri::AppHandle) {
+    use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+    use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
+    use windows::Win32::UI::WindowsAndMessaging::WM_CLOSE;
+    static APP: std::sync::OnceLock<tauri::AppHandle> = std::sync::OnceLock::new();
+    unsafe extern "system" fn on_message(h: HWND, msg: u32, w: WPARAM, l: LPARAM, _: usize, _: usize) -> LRESULT {
+        if msg == WM_CLOSE {
+            if let Some(app) = APP.get() {
+                finish_closing(app.clone());
+            }
+        }
+        unsafe { DefSubclassProc(h, msg, w, l) }
+    }
+    let _ = APP.set(app.clone());
+    let Some(hwnd) = app.get_webview_window("main").and_then(|w| w.hwnd().ok()) else { return };
+    if !unsafe { SetWindowSubclass(HWND(hwnd.0), Some(on_message), 1, 0) }.as_bool() {
+        startlog::note("no se pudo vigilar el cierre");
+    }
+}
+
+/// A veces el bucle de ventanas se queda dormido con el cierre a medias y la app no termina:
+/// se le despierta y, si ni así sale, se guarda lo que haya y se sale desde aquí.
+fn finish_closing(app: tauri::AppHandle) {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        std::thread::spawn(move || {
+            for _ in 0..6 {
+                std::thread::sleep(std::time::Duration::from_millis(500));
+                let _ = app.run_on_main_thread(|| {});
+            }
+            app.state::<obsmeasure::MeasureState>().stop_and_wait(std::time::Duration::from_secs(12));
+            app.state::<timeline::Timeline>().flush();
+            startlog::note("cierre forzado: la ventana no respondía");
+            std::process::exit(0);
+        });
+    });
 }
