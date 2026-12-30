@@ -1,0 +1,9 @@
+Wed Dec 09 2026 14:05:00.521 [Info] - AppInfoManager.ProcessConnected END
+Wed Dec 09 2026 14:05:00.521 [Info] - We don't yet have an input context. This should be okay, but noted.
+Wed Dec 09 2026 14:05:00.523 [Info] - [Input] App likely not using input.
+Wed Dec 09 2026 14:05:00.523 [Error] - [Input] LoadActionManifest failed. Could not find action manifest for app '59540: vrwebhelper_bindingcallouts' with key 'openvr.component.vrwebhelper'
+Wed Dec 09 2026 14:05:00.523 [Info] - Using existing HMD vrlink.VRLINKHMDQUEST2
+Wed Dec 09 2026 14:05:00.523 [Info] - Processing message VRMsg_Connect from 59540: vrwebhelper_bindingcallouts took 0.0289 seconds
+Wed Dec 09 2026 14:05:00.531 [Info] - vrlink: SendUpdatedFramerateRequest: Best client match 72.00 Hz (host wants 72.00 Hz, from vrcompositor)
+Wed Dec 09 2026 14:05:00.531 [Info] - vrlink: SendUpdatedFramerateRequest: Client already configured for 72.004608
+Wed Dec 09 2026 14:05:00.541 [Info] - SetApplicationPid appkey=system.vrwebhelper.bindingcallouts pid=59540, external transition

@@ -1,0 +1,7 @@
+{
+  "mod_id": "uevr",
+  "before": ["guide.before.controllers_on"],
+  "presets": [],
+  "verify": [],
+  "remove": []
+}

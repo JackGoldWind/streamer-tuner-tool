@@ -1,0 +1,7 @@
+{
+  "mod_id": "stanley-vr",
+  "before": ["guide.before.controllers_on", "guide.before.steamvr_first"],
+  "presets": [],
+  "verify": ["guide.verify.bepinex_line"],
+  "remove": ["guide.remove.raimanager"]
+}

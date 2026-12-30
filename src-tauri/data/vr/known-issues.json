@@ -1,0 +1,197 @@
+[
+  {
+    "id": "universal_instead_of_specific",
+    "symptoms": [
+      "UpsideDown",
+      "NoControls",
+      "BlackInHeadset"
+    ],
+    "conditions": [
+      "universal_loaded",
+      "specific_exists"
+    ],
+    "weight": 100,
+    "explain_key": "issue.universal_instead_of_specific.explain",
+    "solution_key": "issue.universal_instead_of_specific.solution"
+  },
+  {
+    "id": "several_streamers",
+    "symptoms": [
+      "UpsideDown",
+      "NoControls",
+      "BlackInHeadset",
+      "Stutter"
+    ],
+    "conditions": [
+      "several_streamers"
+    ],
+    "weight": 80,
+    "explain_key": "issue.several_streamers.explain",
+    "solution_key": "issue.several_streamers.solution"
+  },
+  {
+    "id": "controllers_unknown",
+    "symptoms": [
+      "NoControls"
+    ],
+    "conditions": [
+      "controllers_unknown"
+    ],
+    "weight": 70,
+    "explain_key": "issue.controllers_unknown.explain",
+    "solution_key": "issue.controllers_unknown.solution"
+  },
+  {
+    "id": "universal_no_motion_controls",
+    "symptoms": [
+      "NoControls"
+    ],
+    "conditions": [
+      "universal_loaded",
+      "universal_without_controls"
+    ],
+    "weight": 60,
+    "explain_key": "issue.universal_no_motion_controls.explain",
+    "solution_key": "issue.universal_no_motion_controls.solution"
+  },
+  {
+    "id": "openxr_mismatch",
+    "symptoms": [
+      "BlackInHeadset",
+      "NoVr"
+    ],
+    "conditions": [
+      "openxr_mismatch"
+    ],
+    "weight": 50,
+    "explain_key": "issue.openxr_mismatch.explain",
+    "solution_key": "issue.openxr_mismatch.solution"
+  },
+  {
+    "id": "needs_steamvr",
+    "symptoms": [
+      "NoVr",
+      "BlackInHeadset"
+    ],
+    "conditions": [
+      "mod_needs_steamvr",
+      "steamvr_not_running"
+    ],
+    "weight": 50,
+    "explain_key": "issue.needs_steamvr.explain",
+    "solution_key": "issue.needs_steamvr.solution"
+  },
+  {
+    "id": "no_mod_loaded",
+    "symptoms": [
+      "NoVr"
+    ],
+    "conditions": [
+      "not_native",
+      "no_mod_loaded"
+    ],
+    "weight": 40,
+    "explain_key": "issue.no_mod_loaded.explain",
+    "solution_key": "issue.no_mod_loaded.solution"
+  },
+  {
+    "id": "mod_unsupported_connection",
+    "symptoms": [
+      "UpsideDown",
+      "NoControls",
+      "BlackInHeadset",
+      "NoVr",
+      "Crash"
+    ],
+    "conditions": [
+      "connection_unsupported"
+    ],
+    "weight": 95,
+    "explain_key": "issue.mod_unsupported_connection.explain",
+    "solution_key": "issue.mod_unsupported_connection.solution"
+  },
+  {
+    "id": "mod_installed_from_temp",
+    "symptoms": [
+      "NoControls",
+      "NoVr",
+      "BlackInHeadset",
+      "UpsideDown"
+    ],
+    "conditions": [
+      "loader_in_temp"
+    ],
+    "weight": 98,
+    "explain_key": "issue.mod_installed_from_temp.explain",
+    "solution_key": "issue.mod_installed_from_temp.solution"
+  },
+  {
+    "id": "mod_target_missing",
+    "symptoms": [
+      "NoControls",
+      "NoVr",
+      "BlackInHeadset",
+      "UpsideDown"
+    ],
+    "conditions": [
+      "loader_target_missing"
+    ],
+    "weight": 90,
+    "explain_key": "issue.mod_target_missing.explain",
+    "solution_key": "issue.mod_target_missing.solution"
+  },
+  {
+    "id": "mod_not_loading",
+    "symptoms": [
+      "NoControls",
+      "NoVr",
+      "BlackInHeadset",
+      "UpsideDown"
+    ],
+    "conditions": [
+      "loader_not_loaded"
+    ],
+    "weight": 85,
+    "explain_key": "issue.mod_not_loading.explain",
+    "solution_key": "issue.mod_not_loading.solution"
+  },
+  {
+    "id": "crash_controller_reconnect",
+    "symptoms": [
+      "Crash"
+    ],
+    "conditions": [
+      "crash_recent",
+      "crash_after_controller_reconnect"
+    ],
+    "weight": 80,
+    "explain_key": "issue.crash_controller_reconnect.explain",
+    "solution_key": "issue.crash_controller_reconnect.solution"
+  },
+  {
+    "id": "crash_steamvr",
+    "symptoms": [
+      "Crash"
+    ],
+    "conditions": [
+      "crash_recent",
+      "crash_in_steamvr"
+    ],
+    "weight": 70,
+    "explain_key": "issue.crash_steamvr.explain",
+    "solution_key": "issue.crash_steamvr.solution"
+  },
+  {
+    "id": "crash_low_memory",
+    "symptoms": [
+      "Crash"
+    ],
+    "conditions": [
+      "crash_recent",
+      "crash_low_memory"
+    ],
+    "weight": 60,
+    "explain_key": "issue.crash_low_memory.explain",
+    "solution_key": "issue.crash_low_memory.solution"
+  }
+]

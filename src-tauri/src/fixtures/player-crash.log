@@ -1,0 +1,30 @@
+Input device connected: Oculus Quest2 (Left Controller)
+Fallback handler could not load library C:/X/The Stanley Parable Ultra Deluxe_Data/Mono/libdl.so
+Device disconnecting: Oculus Quest2 Left Controller
+Device disconnecting: Oculus Quest2 Right Controller
+Device disconnecting: Oculus Quest2
+(Filename: ./Runtime/XR/XRInputDevices.cpp Line: 120)
+
+Device connecting: Oculus Quest2
+Device connecting: Oculus Quest2 Left Controller
+Device connecting: Oculus Quest2 Right Controller
+Unable to submit eye texture
+(Filename: ./Runtime/GfxDevice/GfxDeviceWorker.cpp Line: 355)
+
+Unable to submit eye texture
+Found device with name: Oculus Quest2
+Crash!!!
+SymInit: Symbol-SearchPath: 'C:/X/The Stanley Parable Ultra Deluxe_Data/Mono', symOptions: 530, UserName: 'X'
+OS-Version: 10.0.26200 () 0x0.10.0
+C:\X\UnityPlayer.dll caused an Access Violation (0xc0000005)
+  in module UnityPlayer.dll at 0033:d7ca310e.
+
+========== OUTPUTTING STACK TRACE ==================
+
+0x00007FFFD7CA310E (UnityPlayer) UnityMain
+0x00007FFFD7CD185C (UnityPlayer) UnityMain
+0x000001E1F7CE662A (Mono JIT Code) (wrapper managed-to-native) UnityEngine.XR.InputTracking:GetNodeStates_Internal (System.Collections.Generic.List`1<UnityEngine.XR.XRNodeState>)
+0x000001E1F7CE649B (Mono JIT Code) UnityEngine.XR.InputTracking:GetNodeStates (System.Collections.Generic.List`1<UnityEngine.XR.XRNodeState>)
+0x000001E1F7CE614B (Mono JIT Code) UnityEngine.SpatialTracking.PoseDataSource:GetNodePoseData (UnityEngine.XR.XRNode,UnityEngine.SpatialTracking.PoseData&)
+
+========== END OF STACKTRACE ===========

@@ -1,0 +1,1 @@
+{"canvas":[{"width":720,"height":1280,"stream_encoder":"obs_nvenc_h264_tex","streaming_video_bitrate":3000,"record_encoder":"","record_video_bitrate":8000,"backtrack":false,"backtrack_seconds":193,"stream_key":"CLAVE-FALSA-NO-LEER","stream_server":"rtmp://servidor-falso"}]}

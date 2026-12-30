@@ -1,0 +1,425 @@
+import { h, replace } from "../dom";
+import { formatDate, formatDuration, formatEvidence, formatMetric, formatMs, formatPct1, tf } from "../format";
+import { verticalComparison } from "../headset-logic";
+import { t } from "../i18n";
+import {
+  cancelSession,
+  errorText,
+  finishSession,
+  getBaseline,
+  listSessions,
+  listWindowedProcesses,
+  MODES,
+  obsState,
+  sessionOwner,
+  sessionProgress,
+  startTest,
+  type Baseline,
+  type GameSession,
+  type Mode,
+  type ProcUsage,
+  type SeriesStats,
+  type Snapshot,
+} from "../ipc";
+import { createProgress } from "../progress";
+import { keepSelection } from "../select";
+import { missingObsData, obsOutputs, obsWasIdle, streamVerdict, warnObsBeforeTest, warnObsIdle } from "../session-checks";
+import { mountGameVrCard } from "./vrsearch";
+
+const MANUAL = "__manual__";
+/** Sin límite: hasta que el usuario la pare. */
+const NO_LIMIT = 0;
+/** Duraciones de prueba ofrecidas, en segundos. */
+const DURATIONS = [NO_LIMIT, 150, 300, 600, 1200, 1800, 3600];
+
+const outputsText = (ids: string[]) => (ids.length > 0 ? ids.map((id) => t("obs.out." + id)).join(", ") : t("obs.out.none"));
+
+function seriesText(s: SeriesStats | null | undefined, unit: "%" | "fps"): string {
+  if (!s) return t("metric.na");
+  return `${t("stat.avg")} ${formatMetric(s.avg, unit)} · ${t("stat.p95")} ${formatMetric(s.p95, unit)} · ${t("stat.max")} ${formatMetric(s.max, unit)}`;
+}
+
+function line(labelKey: string, value: string): HTMLElement {
+  return h("li", null, h("span", { class: "label" }, `${t(labelKey)}: `), value);
+}
+
+export function recommendationText(r: GameSession["recommendations"][number]): string {
+  return `${t(r.action_key)} ${tf("ev." + r.id, { valor: formatEvidence(r.evidence) })}`;
+}
+
+/** Línea de texto suelto (sin etiqueta) dentro de una lista. */
+function plainLine(text: string): HTMLElement {
+  return h("li", null, text);
+}
+
+/** Tabla del consumo medio por papel durante la prueba. */
+function roleTable(rows: ProcUsage[]): HTMLElement {
+  if (rows.length === 0) return h("p", { class: "sub" }, t("metric.na"));
+  return h(
+    "table",
+    { class: "roles" },
+    h(
+      "thead",
+      null,
+      h(
+        "tr",
+        null,
+        h("th", null, t("col.role")),
+        h("th", null, t("col.gpu3d")),
+        h("th", null, t("col.encoder")),
+        h("th", null, t("col.vram")),
+        h("th", null, t("col.cpu")),
+        h("th", null, t("col.ram")),
+      ),
+    ),
+    h(
+      "tbody",
+      null,
+      ...rows.map((r) =>
+        h(
+          "tr",
+          null,
+          h("th", null, `${t("role." + r.role)} (${r.exe})`),
+          h("td", null, formatMetric(r.gpu_3d_pct, "%")),
+          h("td", null, formatMetric(r.gpu_encode_pct, "%")),
+          h("td", null, formatMetric(r.vram_mb, "MB")),
+          h("td", null, formatMetric(r.cpu_pct, "%")),
+          h("td", null, formatMetric(r.ram_mb, "MB")),
+        ),
+      ),
+    ),
+  );
+}
+
+/** "solo X → en la prueba Y" con las cifras por proceso de OBS. */
+function obsCompare(labelKey: string, alone: number, during: number | undefined): HTMLElement {
+  return line(
+    labelKey,
+    tf("result.obs_cmp", { solo: formatMetric(alone, "%"), prueba: formatMetric(during, "%") }),
+  );
+}
+
+/** Pasos para encontrar y corregir el render lag (plegado). */
+function lagGuide(): HTMLElement {
+  return h(
+    "details",
+    { class: "card" },
+    h("summary", null, t("lag.title")),
+    h("p", { class: "sub" }, t("lag.what")),
+    h("ol", null, ...[1, 2, 3, 4, 5, 6, 7].map((n) => h("li", null, t(`lag.step${n}`)))),
+    h("p", { class: "sub" }, t("lag.note")),
+  );
+}
+
+function resultCard(gs: GameSession, baseline: Baseline | null, goBaseline: () => void): HTMLElement {
+  const s = gs.summary;
+  const d = s.detail ?? {};
+  const verdict = streamVerdict(gs);
+  const obsDuring = (s.role_usage ?? []).find((r) => r.role === "Obs");
+  const vertical = plainLine(t("cmp.vertical_" + verticalComparison(baseline?.vertical_active, s.vertical_active)));
+  const margin = baseline
+    ? h(
+        "div",
+        null,
+        h("h3", null, t("result.margin")),
+        h("p", { class: "sub" }, t("result.margin_note")),
+        h(
+          "ul",
+          { class: "env" },
+          obsCompare("result.obs_encoder_cmp", baseline.obs_usage.gpu_encode_pct, obsDuring?.gpu_encode_pct),
+          obsCompare("result.obs_3d_cmp", baseline.obs_usage.gpu_3d_pct, obsDuring?.gpu_3d_pct),
+          line("result.gpu_encoder_p95", formatMetric(s.encoder_pct?.p95, "%")),
+          line("result.gpu_vram_p95", formatMetric(s.vram_pct?.p95, "%")),
+          vertical,
+        ),
+      )
+    : h(
+        "div",
+        null,
+        h("h3", null, t("result.margin")),
+        h("p", { class: "sub" }, t("result.no_baseline") + " "),
+        h("button", { class: "btn secondary", onclick: goBaseline }, t("result.go_baseline")),
+      );
+
+  const recs = gs.recommendations.length
+    ? gs.recommendations.map((r) =>
+        h("div", { class: "rec" }, h("span", { class: "tag" }, t("rec.tag")), h("span", null, recommendationText(r))),
+      )
+    : [h("p", { class: "sub" }, t("result.no_recs"))];
+
+  return h(
+    "div",
+    { class: "card result" },
+    h(
+      "h2",
+      null,
+      `${gs.game_exe} · ${t("mode." + gs.mode)}`,
+      gs.incomplete ? h("span", { class: "chip warn" }, t("result.incomplete")) : null,
+      missingObsData(gs) ? h("span", { class: "chip warn" }, t("result.no_obs_data")) : null,
+      obsWasIdle(gs) ? h("span", { class: "chip warn" }, t("result.obs_idle")) : null,
+    ),
+    h("p", { class: "sub" }, `${formatDate(gs.started_at)} · ${tf("result.duration", { t: formatDuration(gs.duration_s) })}`),
+    verdict
+      ? h("p", null, h("span", { class: `chip ${verdict.startsWith("ok") ? "ok" : "warn"}` }, t("verdict." + verdict)))
+      : null,
+    h("h3", null, t("result.usage")),
+    h(
+      "ul",
+      { class: "env" },
+      line("result.vram", seriesText(s.vram_pct, "%")),
+      line("result.encoder", seriesText(s.encoder_pct, "%")),
+      line("result.gpu", seriesText(d.gpu_pct, "%")),
+      line("result.cpu", seriesText(d.cpu_pct, "%")),
+      line("result.cpu_core", seriesText(d.cpu_core_pct, "%")),
+      line("result.ram", seriesText(d.ram_pct, "%")),
+      line("result.frametime", formatMs(d.game_frametime_ms?.avg)),
+      line("result.game_fps", seriesText(s.game_fps, "fps")),
+      line("result.obs_outputs", s.obs_outputs ? outputsText(s.obs_outputs) : t("metric.na")),
+      line("result.obs_dropped", formatPct1(s.obs_dropped_pct)),
+      line("result.obs_skipped", formatPct1(s.obs_skipped_pct)),
+      line("result.obs_render_lag", formatPct1(s.obs_render_lag_pct)),
+      d.lag
+        ? plainLine(
+            tf("result.lag_where", {
+              n: formatDuration(d.lag.seconds),
+              t: formatDuration(d.lag.worst_at_s),
+              pct: formatPct1(d.lag.worst_pct),
+            }),
+          )
+        : null,
+      line("result.obs_real_fps", d.obs_fps_avg == null ? t("metric.na") : tf("result.obs_real_fps_v", { avg: formatMetric(d.obs_fps_avg, "fps"), min: formatMetric(d.obs_fps_min, "fps") })),
+      line("result.obs_render_ms", formatMs(d.obs_render_ms?.avg)),
+      line("result.obs_fps", formatMetric(s.obs_output_fps, "fps")),
+      line("result.vr_streamer", formatMetric(s.vr_streamer_encode_pct, "%")),
+      line("result.headset_fps", formatMetric(s.headset?.fps, "fps")),
+      line("result.reprojection", formatPct1(s.headset?.reprojected_pct)),
+      vertical.cloneNode(true) as HTMLElement,
+    ),
+    h("h3", null, t("result.roles")),
+    roleTable(s.role_usage ?? []),
+    margin,
+    h("h3", null, t("result.recs")),
+    ...recs,
+  );
+}
+
+export function mountGames(
+  root: HTMLElement,
+  goBaseline: () => void,
+): { onSnapshot(s: Snapshot): void; onDone(gs: GameSession): void; onError(code: string): void } {
+  const procSelect = h("select", { id: "game-proc" });
+  const manual = h("input", { type: "text", placeholder: t("games.manual_placeholder"), id: "game-manual" });
+  const modeSelect = h(
+    "select",
+    { id: "game-mode" },
+    ...MODES.map((m) => h("option", { value: m }, t("mode." + m))),
+  );
+  const durationSelect = h(
+    "select",
+    { id: "game-duration" },
+    ...DURATIONS.map((s) => h("option", { value: String(s) }, s === NO_LIMIT ? t("games.no_limit") : formatDuration(s))),
+  );
+  const obsNow = h("p", { class: "sub" });
+  /** Qué codifica OBS ahora; `null` sin lectura de OBS. */
+  let outputs: string[] | null = null;
+  const message = h("div", { class: "msg", role: "status" });
+  const resultBox = h("div");
+  const historyBox = h("div", { class: "card" });
+  const vrCard = mountGameVrCard();
+  let procs: Awaited<ReturnType<typeof listWindowedProcesses>> = [];
+
+  const startBtn = h("button", { class: "btn", onclick: () => void begin() }, t("games.start"));
+  const finish = () => {
+    void finishSession().catch((e) => say(errorText(e), true));
+  };
+  const progress = createProgress("test", "games.progress", () => {
+    if (!window.confirm(t("games.discard_confirm"))) return;
+    void cancelSession()
+      .then(() => {
+        progress.stop();
+        startBtn.disabled = false;
+        say(t("games.cancelled"));
+      })
+      .catch((e) => say(errorText(e), true));
+  }, finish);
+  const say = (text: string, error = false) =>
+    replace(message, text ? h("div", { class: error ? "alert-text" : "sub" }, text) : null);
+
+  /** Recarga la lista y mantiene el juego elegido si sigue en marcha. */
+  const loadProcs = async () => {
+    const prev = procSelect.value;
+    try {
+      procs = await listWindowedProcesses();
+    } catch {
+      procs = [];
+    }
+    const values = procs.map((p) => String(p.pid));
+    replace(
+      procSelect,
+      ...procs.map((p) => h("option", { value: String(p.pid) }, `${p.exe} — ${p.title}`)),
+      h("option", { value: MANUAL }, t("games.manual")),
+    );
+    procSelect.value = keepSelection(prev, [...values, MANUAL], values[0] ?? MANUAL);
+    syncManual();
+    void loadHistory();
+    void loadVrCard();
+  };
+  const syncManual = () => {
+    manual.hidden = procSelect.value !== MANUAL;
+  };
+  const chosen = (): { exe: string; pid: number | null } | null => {
+    if (procSelect.value === MANUAL) {
+      const exe = manual.value.trim();
+      return exe ? { exe, pid: null } : null;
+    }
+    const p = procs.find((x) => String(x.pid) === procSelect.value);
+    return p ? { exe: p.exe, pid: p.pid } : null;
+  };
+
+  const loadVrCard = () => vrCard.load(chosen()?.exe ?? null);
+
+  const showSession = async (gs: GameSession) => {
+    let b: Baseline | null = null;
+    try {
+      b = await getBaseline();
+    } catch {
+      b = null;
+    }
+    replace(resultBox, resultCard(gs, b, goBaseline));
+  };
+
+  const loadHistory = async () => {
+    const c = chosen();
+    if (!c) return replace(historyBox, h("h2", null, t("games.history")), h("p", { class: "sub" }, t("games.history_pick")));
+    let list: GameSession[] = [];
+    try {
+      list = await listSessions(c.exe);
+    } catch {
+      list = [];
+    }
+    replace(
+      historyBox,
+      h("h2", null, `${t("games.history")} · ${c.exe}`),
+      list.length === 0
+        ? h("p", { class: "sub" }, t("games.history_empty"))
+        : h(
+            "ul",
+            { class: "history" },
+            ...list.map((gs) =>
+              h(
+                "li",
+                null,
+                h(
+                  "button",
+                  { class: "link", onclick: () => void showSession(gs) },
+                  `${formatDate(gs.started_at)} · ${t("mode." + gs.mode)}`,
+                ),
+                gs.incomplete ? h("span", { class: "chip warn" }, t("result.incomplete")) : null,
+              ),
+            ),
+          ),
+    );
+  };
+
+  /** `force`: el usuario ya vio el aviso de OBS desconectado y quiere seguir. */
+  const begin = async (force = false) => {
+    const c = chosen();
+    if (!c) return say(t("games.pick_first"), true);
+    say("");
+    const mode = modeSelect.value as Mode;
+    if (!force) {
+      const obs = await obsState().catch(() => "not_configured" as const);
+      const warning = warnObsBeforeTest(mode, obs) ? "games.obs_warning" : warnObsIdle(mode, outputs) ? "games.obs_idle" : null;
+      if (warning) {
+        return replace(
+          message,
+          h("div", { class: "alert-text" }, t(warning)),
+          h("button", { class: "btn secondary", onclick: () => void begin(true) }, t("games.start_anyway")),
+        );
+      }
+    }
+    try {
+      await startTest(c.exe, c.pid, mode, Number(durationSelect.value));
+      sessionOwner.kind = "test";
+      startBtn.disabled = true;
+      replace(resultBox);
+      progress.start();
+    } catch (e) {
+      say(errorText(e), true);
+    }
+  };
+
+  procSelect.addEventListener("change", () => {
+    syncManual();
+    void loadHistory();
+    void loadVrCard();
+  });
+  manual.addEventListener("change", () => {
+    void loadHistory();
+    void loadVrCard();
+  });
+
+  replace(
+    root,
+    h(
+      "div",
+      { class: "card" },
+      h("h2", null, t("games.title")),
+      h(
+        "div",
+        { class: "form" },
+        h("label", { for: "game-proc" }, t("games.game"), procSelect),
+        manual,
+        h("button", { class: "btn secondary", onclick: () => void loadProcs() }, t("games.refresh")),
+        h("label", { for: "game-mode" }, t("games.mode"), modeSelect),
+        h("label", { for: "game-duration" }, t("games.duration"), durationSelect),
+      ),
+      h("p", { class: "sub" }, t("games.instructions")),
+      h("p", { class: "sub" }, t("games.replay_tip")),
+      obsNow,
+      startBtn,
+      message,
+    ),
+    progress.el,
+    lagGuide(),
+    vrCard.el,
+    resultBox,
+    historyBox,
+  );
+
+  void loadProcs();
+  void sessionProgress()
+    .then((p) => {
+      if (p.kind === "test") {
+        startBtn.disabled = true;
+        progress.start();
+      }
+    })
+    .catch(() => undefined);
+
+  const paintObs = () => {
+    obsNow.textContent = outputs ? tf("games.obs_now", { que: outputsText(outputs) }) : t("games.obs_none");
+  };
+  paintObs();
+
+  return {
+    onSnapshot(s) {
+      const next = s.obs ? obsOutputs(s.obs) : null;
+      if (JSON.stringify(next) === JSON.stringify(outputs)) return;
+      outputs = next;
+      paintObs();
+    },
+    onDone(gs) {
+      progress.stop();
+      startBtn.disabled = false;
+      say("");
+      void showSession(gs);
+      void loadHistory();
+    },
+    onError(code) {
+      progress.stop();
+      startBtn.disabled = false;
+      say(errorText(code), true);
+    },
+  };
+}

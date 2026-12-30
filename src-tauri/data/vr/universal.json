@@ -1,0 +1,4 @@
+[
+  { "kind": "Uuvr", "motion_controls": false, "needs_steamvr": true, "detect_names": ["uuvr"], "connections": [] },
+  { "kind": "Uevr", "motion_controls": null, "needs_steamvr": false, "detect_names": ["uevr"], "connections": [] }
+]

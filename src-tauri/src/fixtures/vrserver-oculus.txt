@@ -1,0 +1,3 @@
+Wed Dec 09 2026 11:20:10.101 [Info] - Starting vrserver
+Wed Dec 09 2026 11:20:12.340 [Info] - Using existing HMD oculus.1WMHH000X00000
+Wed Dec 09 2026 11:20:12.350 [Info] - Processing message VRMsg_Connect from 4242: vrmonitor took 0.0100 seconds

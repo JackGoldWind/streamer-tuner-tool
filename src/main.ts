@@ -1,0 +1,111 @@
+import "./style.css";
+import { h, replace } from "./dom";
+import { t } from "./i18n";
+import icon from "./icon.png";
+import {
+  appVersion,
+  isGameSession,
+  onSessionDone,
+  onSessionError,
+  onSnapshot,
+  openLink,
+  sessionOwner,
+} from "./ipc";
+import { mountBaseline } from "./views/baseline";
+import { mountGames } from "./views/games";
+import { mountGoals } from "./views/goals";
+import { mountHeadset } from "./views/headset";
+import { mountLive } from "./views/live";
+import { mountObs } from "./views/obs";
+import { mountPc } from "./views/pc";
+import { mountStutter } from "./views/stutter";
+import { mountTools } from "./views/tools";
+import { mountVrSearch } from "./views/vrsearch";
+
+document.title = t("app.title");
+const app = document.getElementById("app");
+
+if (app) {
+  const TABS = [
+    ["home", "tab.home"],
+    ["live", "tab.live"],
+    ["headset", "tab.headset"],
+    ["vrsearch", "tab.vrsearch"],
+    ["obs", "tab.obs"],
+    ["baseline", "tab.baseline"],
+    ["games", "tab.games"],
+  ] as const;
+  type TabId = (typeof TABS)[number][0];
+
+  const panels = {} as Record<TabId, HTMLElement>;
+  const buttons = {} as Record<TabId, HTMLElement>;
+  let headset: { refresh(): void } | null = null;
+  let obs: ReturnType<typeof mountObs> | null = null;
+  const select = (id: TabId) => {
+    if (id === "headset" && panels.headset.hidden) headset?.refresh();
+    if (id === "home") {
+      void goals.refresh();
+      void tools.refresh();
+    }
+    if (id === "live") {
+      void pc.refresh();
+      void stutter.refresh();
+    }
+    if (id === "obs" && panels.obs.hidden) obs?.refresh();
+    for (const [tid] of TABS) {
+      panels[tid].hidden = tid !== id;
+      buttons[tid].setAttribute("aria-selected", String(tid === id));
+    }
+  };
+
+  const nav = h("nav", { class: "tabs", role: "tablist" });
+  for (const [id, key] of TABS) {
+    buttons[id] = h("button", { role: "tab", class: "tab", onclick: () => select(id) }, t(key));
+    panels[id] = h("section", { role: "tabpanel", class: "panel" });
+    nav.appendChild(buttons[id]);
+  }
+  const link = (name: Parameters<typeof openLink>[0], css = "link") => h("button", { class: css, onclick: () => void openLink(name).catch(() => undefined) }, t("foot." + name));
+  const version = h("span", { class: "sub" });
+  void appVersion().then((v) => replace(version, `${t("app.title")} ${v}`), () => undefined);
+  app.append(
+    h("h1", null, h("img", { src: icon, alt: "", width: "28", height: "28" }), t("app.title")),
+    nav,
+    ...TABS.map(([id]) => panels[id]),
+    h("footer", null, version, link("releases"), link("repo"), link("issues"), link("kofi", "btn kofi")),
+  );
+
+  const [goalsBox, toolsBox] = [h("div", { class: "card" }), h("div", { class: "card" })];
+  panels.home.append(goalsBox, toolsBox);
+  const goals = mountGoals(goalsBox, (tab) => select(tab));
+  const tools = mountTools(toolsBox);
+
+  const [liveBox, stutterBox, pcBox] = [h("div"), h("div", { class: "card" }), h("div", { class: "card" })];
+  panels.live.append(liveBox, stutterBox, pcBox);
+  const live = mountLive(liveBox);
+  const pc = mountPc(pcBox);
+  const stutter = mountStutter(stutterBox);
+  headset = mountHeadset(panels.headset);
+  mountVrSearch(panels.vrsearch);
+  obs = mountObs(panels.obs);
+  const baseline = mountBaseline(panels.baseline);
+  const games = mountGames(panels.games, () => select("baseline"));
+  select("home");
+
+  void onSnapshot((s) => {
+    goals.onSnapshot(s);
+    tools.onSnapshot(s);
+    live.onSnapshot(s);
+    games.onSnapshot(s);
+    obs?.onSnapshot(s);
+  });
+  void onSessionDone((r) => {
+    if (!isGameSession(r)) return baseline.onDone(r);
+    games.onDone(r);
+    obs?.onTestDone();
+  });
+  void onSessionError((code) => {
+    if (sessionOwner.kind === "baseline") return baseline.onError(code);
+    games.onError(code);
+    obs?.onTestError(code);
+  });
+}

@@ -1,0 +1,7 @@
+Mono path[0] = 'J:/SteamLibrary/steamapps/common/The Stanley Parable Ultra Deluxe/The Stanley Parable Ultra Deluxe_Data/Managed'
+Mono config path = 'J:/SteamLibrary/steamapps/common/The Stanley Parable Ultra Deluxe/MonoBleedingEdge/etc'
+Initialize engine version: 2019.4.33f1 (c9b2b02eeeef)
+OpenVR initialized! 
+Unknown Controller, reverting to default xbox: None 
+Device 4 with name "OpenVR Controller(Oculus Quest2 (Left Controller)) - Left" does not match any supported profiles and will be considered an unknown controller. 
+Unknown Controller, reverting to default xbox: Unknown Device 

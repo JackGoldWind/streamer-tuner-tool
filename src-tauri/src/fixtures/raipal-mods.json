@@ -1,0 +1,346 @@
+{
+  "mods": [
+    {
+      "author": "Raicuparta",
+      "description": "Uses OpenVR. Start SteamVR before starting the game. Use the Configuration Manager mod to change UUVR settings for each game.",
+      "download": {
+        "id": "v0.4.0",
+        "releaseDate": "2026-10-09T09:49:03Z",
+        "url": "https://github.com/Raicuparta/uuvr/releases/download/v0.4.0/uuvr-mono-legacy.zip"
+      },
+      "engine": "Unity",
+      "engineVersionRange": {
+        "maximum": {
+          "major": 2019
+        }
+      },
+      "hash": "023b1877366a2aae9d265359cac4b8c451be02edc70b7c72a998aaea37e7532e",
+      "id": "uuvr-mono-legacy",
+      "install": {
+        "extract": [
+          {
+            "destination": "{{GameInstalledModsPath}}/bepinex/BepInEx/plugins/uuvr-mono-legacy",
+            "source": "plugins"
+          },
+          {
+            "destination": "{{GameInstalledModsPath}}/bepinex/BepInEx/patchers/uuvr-mono-legacy",
+            "source": "patchers"
+          }
+        ],
+        "installKind": "PerGame"
+      },
+      "optionalDependencies": [
+        {
+          "tag": "uuvr-config"
+        }
+      ],
+      "paths": [
+        {
+          "path": "{{GameInstalledModsPath}}/bepinex/BepInEx/plugins/uuvr-mono-legacy",
+          "type": "Folder"
+        },
+        {
+          "path": "{{GameInstalledModsPath}}/bepinex/BepInEx/patchers/uuvr-mono-legacy",
+          "type": "Folder"
+        },
+        {
+          "path": "{{GameInstalledModsPath}}/bepinex/BepInEx/config/raicuparta.uuvr-legacy.cfg",
+          "type": "File"
+        },
+        {
+          "path": "{{GameInstalledModsPath}}/bepinex/BepInEx/LogOutput.log",
+          "type": "File"
+        }
+      ],
+      "requiredDependencies": [
+        {
+          "tag": "bepinex"
+        }
+      ],
+      "tags": [
+        "uuvr"
+      ],
+      "title": "UUVR",
+      "unityBackend": "Mono",
+      "website": "https://github.com/Raicuparta/uuvr"
+    },
+    {
+      "author": "Raicuparta",
+      "description": "Uses OpenVR. Start SteamVR before starting the game. Use the Configuration Manager mod to change UUVR settings for each game.",
+      "download": {
+        "id": "v0.4.0",
+        "releaseDate": "2026-10-09T09:49:07Z",
+        "url": "https://github.com/Raicuparta/uuvr/releases/download/v0.4.0/uuvr-il2cpp-legacy.zip"
+      },
+      "engine": "Unity",
+      "engineVersionRange": {
+        "maximum": {
+          "major": 2019
+        }
+      },
+      "hash": "ef9294e769b36c294c4ce032a26901fac7d7a125b7a0199192771b5ebcd241c1",
+      "id": "uuvr-il2cpp-legacy",
+      "install": {
+        "extract": [
+          {
+            "destination": "{{GameInstalledModsPath}}/bepinex/BepInEx/plugins/uuvr-il2cpp-legacy",
+            "source": "plugins"
+          },
+          {
+            "destination": "{{GameInstalledModsPath}}/bepinex/BepInEx/patchers/uuvr-il2cpp-legacy",
+            "source": "patchers"
+          }
+        ],
+        "installKind": "PerGame"
+      },
+      "optionalDependencies": [
+        {
+          "tag": "uuvr-config"
+        }
+      ],
+      "paths": [
+        {
+          "path": "{{GameInstalledModsPath}}/bepinex/BepInEx/plugins/uuvr-il2cpp-legacy",
+          "type": "Folder"
+        },
+        {
+          "path": "{{GameInstalledModsPath}}/bepinex/BepInEx/patchers/uuvr-il2cpp-legacy",
+          "type": "Folder"
+        },
+        {
+          "path": "{{GameInstalledModsPath}}/bepinex/BepInEx/config/raicuparta.uuvr-legacy.cfg",
+          "type": "File"
+        },
+        {
+          "path": "{{GameInstalledModsPath}}/bepinex/BepInEx/LogOutput.log",
+          "type": "File"
+        }
+      ],
+      "requiredDependencies": [
+        {
+          "tag": "bepinex"
+        }
+      ],
+      "tags": [
+        "uuvr"
+      ],
+      "title": "UUVR",
+      "unityBackend": "Il2Cpp",
+      "website": "https://github.com/Raicuparta/uuvr"
+    },
+    {
+      "author": "Keton",
+      "description": "Simple injector/game launcher for UEVR",
+      "download": {
+        "id": "v0.4.1",
+        "releaseDate": "2024-06-23T19:37:03Z",
+        "url": "https://github.com/keton/chihuahua/releases/download/v0.4.1/chihuahua.zip"
+      },
+      "engine": "Unreal",
+      "gameOs": "Windows",
+      "hash": "1f0eaedef83594105a4c11cc0152be23d043b0cd7b14496a90891232a7296395",
+      "id": "chihuahua-uevr",
+      "install": {
+        "extract": [
+          {
+            "destination": "{{SharedModsPath}}/chihuahua-uevr",
+            "source": "."
+          }
+        ],
+        "installKind": "Shared"
+      },
+      "paths": [
+        {
+          "path": "{{SharedModsPath}}/chihuahua-uevr",
+          "type": "Folder"
+        }
+      ],
+      "runForGame": {
+        "args": [
+          "{{GameExecutablePath}}",
+          "--delay",
+          "20",
+          "--launch-cmd",
+          "{{GameStartCommand}}",
+          "--launch-args",
+          "{{GameStartCommandArgs}}"
+        ],
+        "os": "Windows",
+        "path": "{{SharedModsPath}}/chihuahua-uevr/chihuahua.exe"
+      },
+      "runStandalone": {
+        "os": "Windows",
+        "path": "{{SharedModsPath}}/chihuahua-uevr/chihuahua.exe"
+      },
+      "tags": [
+        "uevr"
+      ],
+      "title": "Chihuahua",
+      "website": "https://github.com/keton/chihuahua"
+    },
+    {
+      "author": "7DaysVR Team",
+      "description": "7 Days to Die VR mod with full motion controls.",
+      "gameIds": {
+        "Steam": [
+          "251570"
+        ]
+      },
+      "hash": "e9b1649efad6840ecdb6c51eec14320c7e763f8dc39eca1925796faa945ddaec",
+      "id": "7-days-to-die-vr",
+      "tags": [
+        "game-specific-vr"
+      ],
+      "title": "7 Days to Die VR",
+      "website": "https://docs.google.com/document/d/1gI9_EpF7ACiZu3bndAj1A5uGy0TKVUnfVfvTbHtWsPM/view?tab=t.0"
+    },
+    {
+      "architecture": "X64",
+      "author": "Raicuparta",
+      "description": "VR mod for Neon White, with full motion control support.",
+      "download": {
+        "id": "1.0.0",
+        "url": "https://github.com/Raicuparta/heaven-vr/releases/download/v1.0.0/heaven-vr.zip"
+      },
+      "engine": "Unity",
+      "gameIds": {
+        "Steam": [
+          "1533420"
+        ]
+      },
+      "hash": "6c31752b103b594aa550e699ddde01f4b4df1e11d2d094f10710dd12b2c2481b",
+      "id": "HeavenVr",
+      "install": {
+        "extract": [
+          {
+            "destination": "{{GameInstalledModsPath}}/bepinex/BepInEx/plugins/HeavenVr",
+            "source": "plugins/HeavenVr"
+          },
+          {
+            "destination": "{{GameExecutableFolderPath}}/Neon White_Data/Plugins/x86_64/LIV_Bridge.dll",
+            "source": "CopyToGame/Neon White_Data/Plugins/x86_64/LIV_Bridge.dll"
+          },
+          {
+            "destination": "{{GameExecutableFolderPath}}/Neon White_Data/Plugins/x86_64/openxr_loader.dll",
+            "source": "CopyToGame/Neon White_Data/Plugins/x86_64/openxr_loader.dll"
+          },
+          {
+            "destination": "{{GameExecutableFolderPath}}/Neon White_Data/Plugins/x86_64/UnityOpenXR.dll",
+            "source": "CopyToGame/Neon White_Data/Plugins/x86_64/UnityOpenXR.dll"
+          },
+          {
+            "destination": "{{GameExecutableFolderPath}}/Neon White_Data/UnitySubsystems/UnityOpenXR/UnitySubsystemsManifest.json",
+            "source": "CopyToGame/Neon White_Data/UnitySubsystems/UnityOpenXR/UnitySubsystemsManifest.json"
+          }
+        ],
+        "installKind": "PerGame"
+      },
+      "paths": [
+        {
+          "path": "{{GameInstalledModsPath}}/bepinex/BepInEx/plugins/HeavenVr",
+          "type": "Folder"
+        },
+        {
+          "path": "{{GameInstalledModsPath}}/bepinex/BepInEx/LogOutput.log",
+          "type": "File"
+        }
+      ],
+      "requiredDependencies": [
+        {
+          "tag": "bepinex"
+        }
+      ],
+      "tags": [
+        "game-specific-vr"
+      ],
+      "title": "HeavenVR",
+      "unityBackend": "Mono",
+      "website": "https://github.com/Raicuparta/heaven-vr"
+    },
+    {
+      "author": "Raicuparta",
+      "description": "Recommended UUVR config for Peak.",
+      "download": {
+        "id": "47bef102e0f2",
+        "url": "{{DatabaseUrlBase}}/config-db/1/uuvr/peak.cfg"
+      },
+      "gameIds": {
+        "NormalizedExecutable": [
+          "peak"
+        ],
+        "Steam": [
+          "3527290"
+        ]
+      },
+      "hash": "e795543849c3b115f84044bee948280544a160fe75e120945d95864fdb4e4053",
+      "id": "config-uuvr-peak",
+      "install": {
+        "copy": [
+          {
+            "destination": "{{GameInstalledModsPath}}/bepinex/BepInEx/config/raicuparta.uuvr-modern.cfg"
+          }
+        ],
+        "dependencyOnly": true,
+        "installKind": "PerGame"
+      },
+      "paths": [
+        {
+          "path": "{{GameInstalledModsPath}}/bepinex/BepInEx/config/raicuparta.uuvr-modern.cfg",
+          "type": "File"
+        }
+      ],
+      "tags": [
+        "uuvr-config"
+      ],
+      "title": "UUVR Config for Peak",
+      "website": "https://github.com/Raicuparta/uuvr"
+    },
+    {
+      "author": "praydog",
+      "description": "Recommended UEVR config for Abzû.",
+      "download": {
+        "id": "58dea3909a6b",
+        "url": "{{DatabaseUrlBase}}/config-db/1/uevr/abzu.zip"
+      },
+      "gameIds": {
+        "Gog": [
+          "1622602219"
+        ],
+        "NormalizedExecutable": [
+          "abzugamewin64shipping"
+        ],
+        "Steam": [
+          "384190",
+          "577450"
+        ]
+      },
+      "hash": "8452496d8f5b8aeebea1679ee739829b0d5acce33b879b3e78df2b2f880bb874",
+      "id": "config-uevr-abzu",
+      "install": {
+        "dependencyOnly": true,
+        "extract": [
+          {
+            "destination": "{{RoamingAppData}}/UnrealVRMod/{{GameExecutableNameWithoutExtension}}",
+            "source": "."
+          }
+        ],
+        "installKind": "PerGame"
+      },
+      "paths": [
+        {
+          "path": "{{RoamingAppData}}/UnrealVRMod/{{GameExecutableNameWithoutExtension}}",
+          "type": "Folder"
+        }
+      ],
+      "tags": [
+        "uevr-config"
+      ],
+      "title": "UEVR Config for Abzû",
+      "website": "https://github.com/praydog/UEVR"
+    },
+    {
+      "id": 5
+    }
+  ],
+  "tags": {}
+}

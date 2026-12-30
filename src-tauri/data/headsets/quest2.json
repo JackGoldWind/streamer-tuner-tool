@@ -1,0 +1,46 @@
+{
+  "id": "quest2",
+  "name_key": "headset.quest2",
+  "per_eye": [1832, 1920],
+  "refresh_hz": [72, 80, 90, 120],
+  "codecs": ["h264", "hevc"],
+  "modes": [
+    {
+      "mode": "VirtualDesktop",
+      "wireless": true,
+      "requires": ["virtual_desktop"],
+      "openxr": "VirtualDesktop",
+      "conflicts": ["oculusclient.exe"],
+      "steps": ["step.vd_open_headset", "step.vd_connect"],
+      "cost": "Paid",
+      "price_key": "price.virtual_desktop"
+    },
+    {
+      "mode": "LinkCable",
+      "wireless": false,
+      "requires": ["meta_link"],
+      "openxr": "Meta",
+      "conflicts": ["virtualdesktop.streamer.exe"],
+      "steps": ["step.link_usb3", "step.link_enable"],
+      "cost": "Free"
+    },
+    {
+      "mode": "AirLink",
+      "wireless": true,
+      "requires": ["meta_link"],
+      "openxr": "Meta",
+      "conflicts": ["virtualdesktop.streamer.exe"],
+      "steps": ["step.airlink_enable", "step.airlink_pair"],
+      "cost": "Free"
+    },
+    {
+      "mode": "SteamLink",
+      "wireless": true,
+      "requires": ["steamvr"],
+      "openxr": "SteamVr",
+      "conflicts": ["oculusclient.exe", "virtualdesktop.streamer.exe"],
+      "steps": ["step.steamlink_install", "step.steamlink_connect"],
+      "cost": "Free"
+    }
+  ]
+}

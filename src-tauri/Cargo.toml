@@ -1,0 +1,33 @@
+[package]
+name = "streamer-tuner-tool"
+version = "0.11.0"
+description = "Streamer Tuner Tool"
+license = "GPL-3.0-only"
+repository = "https://github.com/JackGoldWind/streamer-tuner-tool"
+edition = "2021"
+
+[lib]
+name = "streamer_tuner_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+windows = { version = "0.101.0", features = ["Win32_Foundation", "Win32_System_Performance", "Win32_Graphics_Dxgi", "Win32_System_Memory", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging", "Win32_System_Registry", "Win32_System_EventLog", "Win32_System_Power", "Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_Networking_WinSock", "Win32_UI_Shell"] }
+sysinfo = "0.40.5"
+nvml-wrapper = "0.13.0"
+obws = "0.15.0"
+tokio = { version = "1.54.1", features = ["rt", "time", "macros"] }
+keyring = "4.2.0"
+libloading = "0.9"
+chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
+ureq = "3"
+rusqlite = { version = "0.37", features = ["bundled"] }
+sha2 = "0.10"
+
+[dev-dependencies]
+tempfile = "3.27.0"

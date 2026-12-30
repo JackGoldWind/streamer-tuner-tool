@@ -1,0 +1,805 @@
+import { getVersion } from "@tauri-apps/api/app";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { t } from "./i18n";
+
+export type Role = "Obs" | "Game" | "VrStreamer" | "VrRuntime" | "Other";
+export type Mode = "FlatOff" | "FlatStream" | "VrOff" | "VrStream";
+export const MODES: Mode[] = ["FlatOff", "FlatStream", "VrOff", "VrStream"];
+
+export interface ProcUsage {
+  role: Role;
+  exe: string;
+  gpu_3d_pct: number;
+  gpu_encode_pct: number;
+  vram_mb: number;
+  cpu_pct: number;
+  ram_mb: number;
+}
+export interface GpuGlobal {
+  vram_used_mb: number;
+  vram_total_mb: number;
+  temp_c: number;
+  encoder_pct: number;
+  gpu_pct: number;
+}
+export interface ObsStats {
+  output_skipped_frames: number;
+  output_total_frames: number;
+  render_skipped_frames: number;
+  render_total_frames: number;
+  stream_dropped_frames: number | null;
+  stream_total_frames: number | null;
+  active_fps: number;
+  output_fps: number;
+  render_ms?: number | null;
+  streaming: boolean;
+  recording: boolean;
+  replay_buffer?: boolean | null;
+  encoder: string | null;
+  scene: string | null;
+  vertical?: VerticalStatus | null;
+  /** Nombres de las salidas de Aitum en marcha. */
+  multi?: string[];
+  vertical_streams?: string[];
+}
+export interface VerticalStatus {
+  streaming: boolean;
+  recording: boolean;
+  backtrack: boolean;
+  virtual_camera: boolean;
+}
+export interface HeadsetStats {
+  fps: number;
+  dropped_pct: number;
+  reprojected_pct: number;
+}
+export interface Snapshot {
+  t_ms: number;
+  procs: ProcUsage[];
+  gpu: GpuGlobal | null;
+  obs: ObsStats | null;
+  game_fps: number | null;
+  game_frametime_ms: number | null;
+  headset: HeadsetStats | null;
+  system?: SystemStats | null;
+}
+export interface SystemStats {
+  cpu_pct: number;
+  cpu_core_pct: number;
+  ram_used_mb: number;
+  ram_total_mb: number;
+}
+export interface SeriesStats {
+  avg: number;
+  p95: number;
+  max: number;
+  n: number;
+}
+export interface Recommendation {
+  id: string;
+  kind: string;
+  evidence: string;
+  action_key: string;
+}
+export interface SessionSummary {
+  mode: Mode;
+  vram_pct: SeriesStats | null;
+  encoder_pct: SeriesStats | null;
+  obs_dropped_pct: number | null;
+  obs_skipped_pct: number | null;
+  obs_render_lag_pct: number | null;
+  obs_output_fps: number | null;
+  obs_encoder: string | null;
+  vr_streamer_encode_pct: number | null;
+  game_fps: SeriesStats | null;
+  headset: HeadsetStats | null;
+  role_usage: ProcUsage[];
+  vertical_active?: boolean | null;
+  /** Qué codificaba OBS en la prueba; sin dato si no hubo lecturas. Vacío = parado. */
+  obs_outputs?: string[] | null;
+  detail?: Detail;
+}
+/** Vacío en pruebas guardadas antes de la 0.2.2. */
+export interface Detail {
+  cpu_pct?: SeriesStats | null;
+  cpu_core_pct?: SeriesStats | null;
+  ram_pct?: SeriesStats | null;
+  gpu_pct?: SeriesStats | null;
+  game_frametime_ms?: SeriesStats | null;
+  obs_fps_avg?: number | null;
+  obs_fps_min?: number | null;
+  obs_render_ms?: SeriesStats | null;
+  lag?: LagDetail | null;
+}
+export interface LagDetail {
+  seconds: number;
+  worst_at_s: number;
+  worst_pct: number;
+}
+export interface GameSession {
+  id: string;
+  game_exe: string;
+  mode: Mode;
+  started_at: string;
+  duration_s: number;
+  incomplete: boolean;
+  summary: SessionSummary;
+  recommendations: Recommendation[];
+  /** Ajustes de OBS en la prueba; falta en las anteriores a la 0.5.0. */
+  obs_setup?: ObsSetup | null;
+}
+export interface Baseline {
+  taken_at: string;
+  scene: string | null;
+  encoder: string | null;
+  obs_usage: ProcUsage;
+  samples: number;
+  vertical_active?: boolean | null;
+}
+export interface Environment {
+  gpu_name: string;
+  vram_total_mb: number;
+  obs_installed: boolean;
+  obs_websocket_config: boolean;
+  virtual_desktop_installed: boolean;
+  meta_link_installed: boolean;
+  steamvr_installed: boolean;
+  rtss_running: boolean;
+}
+export interface WindowedProcess {
+  pid: number;
+  exe: string;
+  title: string;
+}
+export type ObsState = "connected" | "not_running" | "auth_failed" | "not_configured";
+export interface SessionProgress {
+  kind: "baseline" | "test" | "idle";
+  elapsed_s: number;
+  total_s: number;
+}
+
+export type ConnectionMode = "VirtualDesktop" | "LinkCable" | "AirLink" | "SteamLink";
+export type RuntimeKind = "VirtualDesktop" | "Meta" | "SteamVr" | "Other";
+export type Cost = "Free" | "Paid" | "Unknown";
+export interface ModeSpec {
+  mode: ConnectionMode;
+  wireless: boolean;
+  requires: string[];
+  openxr: RuntimeKind;
+  conflicts: string[];
+  steps: string[];
+  cost: Cost;
+  price_key: string | null;
+}
+export interface HeadsetProfile {
+  id: string;
+  name_key: string;
+  per_eye: [number, number];
+  refresh_hz: number[];
+  codecs: string[];
+  modes: ModeSpec[];
+}
+export interface VrSettings {
+  headset: string | null;
+  mode: ConnectionMode | null;
+  openxr_undo: string | null;
+}
+export interface ModeAdvice {
+  mode: ConnectionMode | null;
+  reason_key: string;
+  cost: Cost;
+  free_alternative: ConnectionMode | null;
+}
+export type CheckStatus = "Ok" | "Fail" | "Manual";
+export type Fix =
+  | { type: "None"; value?: null }
+  | { type: "SetOpenXr"; value: string }
+  | { type: "CloseProgram"; value: string }
+  | { type: "Guided"; value: string };
+export interface Check {
+  id: string;
+  status: CheckStatus;
+  evidence: string | null;
+  fix: Fix;
+}
+export interface ConnectionReport {
+  advice: ModeAdvice;
+  mode: ConnectionMode | null;
+  checks: Check[];
+  env: { connection: DetectedConnection | null };
+}
+export interface VerticalConfig {
+  width: number;
+  height: number;
+  stream_encoder: string | null;
+  stream_bitrate_kbps: number | null;
+  record_encoder: string | null;
+  record_bitrate_kbps: number | null;
+  backtrack_enabled: boolean;
+  backtrack_seconds: number | null;
+}
+
+export type NativeVr = "VrOnly" | "VrSupported";
+export type SupportKind = "Native" | "SpecificMod" | "UniversalMod" | "Unknown";
+export type UniversalKind = "Uuvr" | "Uevr";
+export type Symptom = "UpsideDown" | "NoControls" | "BlackInHeadset" | "Stutter" | "NoVr" | "Crash";
+export interface ModRef {
+  id: string;
+  title: string;
+  author: string;
+  website: string;
+  source: "Own" | "RaiPal";
+  motion_controls: boolean | null;
+  cost: Cost;
+  price_key: string | null;
+  installable: boolean;
+  guide_steps: string[];
+}
+export interface UniversalPick {
+  kind: UniversalKind;
+  mods: ModRef[];
+  tested_config: boolean;
+}
+export interface EngineInfo {
+  engine: "GameMaker" | "Unity" | "Godot" | "Unreal";
+  version: [number, number, number] | null;
+}
+export interface VrSupport {
+  kind: SupportKind;
+  native: NativeVr | null;
+  specific: ModRef[];
+  universal: UniversalPick | null;
+  engine: EngineInfo | null;
+}
+export interface UniversalTraits {
+  kind: UniversalKind;
+  motion_controls: boolean | null;
+  needs_steamvr: boolean;
+  detect_names: string[];
+}
+export interface Loader {
+  target: string;
+  rai_pal: boolean;
+  enabled: boolean;
+  health: "Ok" | "TargetMissing" | "TargetInTemp";
+  in_temp: boolean;
+}
+export interface LoadedMod {
+  name: string;
+  version: string | null;
+}
+export interface LogFacts {
+  mods: LoadedMod[];
+  openvr: boolean;
+  openxr: boolean;
+  unknown_controllers: boolean;
+  modified: string | null;
+}
+export interface ModState {
+  loader: Loader | null;
+  plugins: string[];
+  log: LogFacts | null;
+}
+export interface VrDbStatus {
+  age_hours: number | null;
+  mods: number;
+  skipped: number;
+}
+export interface GameHit {
+  app_id: string | null;
+  name: string;
+  installed: boolean;
+  support: VrSupport;
+  universal_traits: UniversalTraits | null;
+}
+export interface SearchResult {
+  offline: boolean;
+  hits: GameHit[];
+}
+export type LiveConnection = "SteamLink" | "MetaLink" | "VirtualDesktop" | "Other";
+export interface DetectedConnection {
+  kind: LiveConnection;
+  driver: string;
+  hmd: string;
+  logged_at: string | null;
+  file_modified: string | null;
+}
+export interface ConnResult {
+  mode: ConnectionMode;
+  works: boolean;
+  at: string;
+}
+export interface GameConnection {
+  chosen: ConnectionMode | null;
+  results: ConnResult[];
+}
+export interface ConnOption {
+  mode: ConnectionMode;
+  cost: Cost;
+  price_key: string | null;
+  supported: boolean | null;
+  installed: boolean;
+  result: ConnResult | null;
+  proposed: boolean;
+  checks: Check[];
+}
+export interface ConnOptions {
+  game: GameConnection;
+  options: ConnOption[];
+  connection: DetectedConnection | null;
+}
+export interface CrashFacts {
+  module: string | null;
+  managed_frame: string | null;
+  controllers_reconnected: boolean;
+  eye_texture_error: boolean;
+  memory_used_pct: number | null;
+  happened_at: string | null;
+  newer_than_log: boolean;
+  /** Se conoce la fecha del último arranque del juego. */
+  log_date_known: boolean;
+}
+export type StepAction =
+  | { CloseProgram: { exe: string } }
+  | { SetOpenXr: { manifest: string } }
+  | { DisableRaiPalLoader: { dll: string } }
+  | { ApplyPreset: { preset_id: string } };
+export interface SetupStep {
+  id: string;
+  kind: { Auto: StepAction } | "Manual";
+  text_key: string;
+  evidence: string | null;
+  done: boolean | null;
+  substeps: string[];
+  suggested: ConnectionMode | null;
+}
+export type ChangeOp = { WriteCfg: { path: string } } | { Rename: { from: string; to: string } };
+export interface Change {
+  id: string;
+  game_exe: string;
+  step_id: string;
+  op: ChangeOp;
+  at: string;
+  after_sha256: string | null;
+  undone: boolean;
+}
+export type CfgKind = "Bool" | "Text" | { Int: { min: number | null; max: number | null } } | { Float: { min: number | null; max: number | null } } | { Choice: string[] };
+export interface CfgEntry {
+  section: string;
+  key: string;
+  value: string;
+  default: string | null;
+  description: string;
+  kind: CfgKind;
+  line: number;
+}
+export interface CfgFile {
+  name: string;
+  entries: CfgEntry[];
+  modified: string | null;
+}
+export interface GameVrReport {
+  steam: { app_id: string; name: string; install_dir: string } | null;
+  support: VrSupport;
+  state: ModState;
+  loaded_is_worse: boolean;
+  universal_traits: UniversalTraits | null;
+  loaded_detect_names: string[];
+  crash: CrashFacts | null;
+  connection: DetectedConnection | null;
+}
+export interface IssueMatch {
+  id: string;
+  explain_key: string;
+  solution_key: string;
+  weight: number;
+}
+export interface Diagnosis {
+  symptom: Symptom;
+  matches: IssueMatch[];
+  facts: string[];
+}
+
+export const listHeadsets = () => invoke<HeadsetProfile[]>("list_headsets");
+export const vrSettings = () => invoke<VrSettings>("vr_settings");
+export const setHeadset = (id: string) => invoke<VrSettings>("set_headset", { id });
+export const setMode = (mode: ConnectionMode) => invoke<VrSettings>("set_mode", { mode });
+/** `game`: si ese juego tiene su propia conexión elegida, se comprueba esa. */
+export const connectionReport = (game: string | null = null) => invoke<ConnectionReport>("connection_report", { game });
+export const applyOpenxr = (path: string) => invoke<void>("apply_openxr", { path });
+export const undoOpenxr = () => invoke<void>("undo_openxr");
+export const closeProgram = (exe: string, game: string | null = null) => invoke<void>("close_program", { exe, game });
+export const gameConnection = (exe: string) => invoke<GameConnection>("game_connection", { exe });
+export const connectionOptions = (exe: string) => invoke<ConnOptions>("connection_options", { exe });
+export const chooseConnection = (exe: string, mode: ConnectionMode) => invoke<void>("choose_connection", { exe, mode });
+export const markConnection = (exe: string, mode: ConnectionMode, works: boolean | null) =>
+  invoke<void>("mark_connection", { exe, mode, works });
+export const applyConnectionFix = (exe: string, mode: ConnectionMode, checkId: string) =>
+  invoke<void>("apply_connection_fix", { exe, mode, checkId });
+export const openConnectionProgram = (mode: ConnectionMode) => invoke<void>("open_connection_program", { mode });
+export const vrDbStatus = () => invoke<VrDbStatus>("vr_db_status");
+export const refreshVrDb = () => invoke<VrDbStatus>("refresh_vr_db");
+export const searchGames = (term: string) => invoke<SearchResult>("search_games", { term });
+export const gameVrReport = (exe: string) => invoke<GameVrReport>("game_vr_report", { exe });
+export const diagnoseGame = (exe: string, symptom: Symptom) =>
+  invoke<Diagnosis>("diagnose_game", { exe, symptom });
+export const setupReport = (exe: string) => invoke<SetupStep[]>("setup_report", { exe });
+export const applySetupStep = (exe: string, stepId: string) =>
+  invoke<SetupStep[]>("apply_setup_step", { exe, stepId });
+export const setupRemove = (exe: string) => invoke<string[]>("setup_remove", { exe });
+export const listChanges = (exe: string) => invoke<Change[]>("list_changes", { exe });
+export const undoChange = (id: string) => invoke<void>("undo_change", { id });
+export const modConfig = (exe: string) => invoke<CfgFile[]>("mod_config", { exe });
+export const setModConfig = (exe: string, file: string, section: string, key: string, value: string) =>
+  invoke<CfgFile[]>("set_mod_config", { exe, file, section, key, value });
+export const resetModConfig = (exe: string, file: string, section: string, key: string) =>
+  invoke<CfgFile[]>("reset_mod_config", { exe, file, section, key });
+export const openModPage = (url: string) => invoke<void>("open_mod_page", { url });
+export const liveConnection = () => invoke<DetectedConnection | null>("live_connection");
+export const verticalInfo = () => invoke<VerticalConfig | null>("vertical_info");
+
+export const detectEnvironment = () => invoke<Environment>("detect_environment");
+export const obsConnect = (host: string, port: number, password: string) =>
+  invoke<void>("obs_connect", { host, port, password });
+export const setGame = (exe: string | null, pid: number | null) =>
+  invoke<void>("set_game", { exe, pid });
+export const getGame = () => invoke<string | null>("get_game");
+export interface ObsSettings {
+  host: string;
+  port: number;
+}
+export const obsSettings = () => invoke<ObsSettings>("obs_settings");
+export const obsState = () => invoke<ObsState>("obs_state");
+export const startBaseline = () => invoke<void>("start_baseline");
+export const startTest = (gameExe: string, pid: number | null, mode: Mode, durationS: number) =>
+  invoke<void>("start_test", { gameExe, pid, mode, durationS });
+export const sessionProgress = () => invoke<SessionProgress>("session_progress");
+export type EncoderFamily = "nvenc" | "x264" | "other";
+export interface Encode {
+  target: string;
+  name: string;
+  encoder: string;
+  family: EncoderFamily;
+  preset: string | null;
+  bitrate_kbps: number | null;
+  tune?: string | null;
+  profile?: string | null;
+  multipass: boolean;
+  lookahead: boolean;
+  sends: number;
+  editable: boolean;
+}
+export interface Finding {
+  id: string;
+  level: "warn" | "info";
+  value: string;
+}
+export interface ObsSetup {
+  video: ObsReport["video"];
+  encodes: Encode[];
+}
+export interface OutputRef {
+  id: string;
+  name: string;
+  enabled: boolean;
+}
+export interface EncoderGroup {
+  target: string;
+  encoder: string;
+  preset: string | null;
+  bitrate_kbps: number | null;
+  outputs: OutputRef[];
+}
+export interface ObsReport {
+  video: { base: [number, number]; output: [number, number]; fps: number | null } | null;
+  profile: string;
+  obs_running: boolean;
+  encodes: Encode[];
+  groups: EncoderGroup[];
+  available: string[];
+  findings: Finding[];
+  scene: { scene: string; heavy: { name: string; kind: string; heavy_filters: number }[]; hidden_browsers: string[] } | null;
+  browsers: { processes: number; cpu_pct: number; ram_mb: number } | null;
+}
+export interface ObsBackup {
+  id: string;
+  name: string;
+  profile: string;
+  at: string;
+}
+export interface CodecChange {
+  target: string;
+  encoder: string;
+  preset: string;
+  bitrate_kbps: number;
+}
+export interface StreamPlan {
+  height: number;
+  fps: number;
+  preset: string;
+  bitrate_kbps: number;
+  tune: string;
+  vertical: { preset: string; bitrate_kbps: number } | null;
+}
+/** Lo que baja OBS al ocultar una fuente; `*_noise` es lo que varía la medida sola. */
+export interface SourceCost {
+  scene: string;
+  item_id: number;
+  name: string;
+  kind: string;
+  ms: number;
+  ms_noise: number;
+  gpu: number | null;
+  gpu_noise: number | null;
+  cpu: number | null;
+}
+export interface MeasureProgress {
+  /** "running", "done", "stopped" o un código de error. */
+  state: string;
+  done: number;
+  total: number;
+  current: string;
+  rows: SourceCost[];
+}
+export interface DvrState {
+  on: boolean;
+  background: boolean;
+  can_restore: boolean;
+}
+export interface SavedSettings {
+  /** Vacío: los predeterminados. */
+  game: string;
+  at: string;
+  setup: ObsSetup | null;
+  current: boolean;
+}
+export interface TuneRung {
+  height: number;
+  preset: string;
+}
+export interface TuneRow extends TuneRung {
+  lag: number | null;
+  skipped: number | null;
+  encoder: number | null;
+  game_fps: number | null;
+  reprojection: number | null;
+  /** `null`: va fluido. */
+  reason: string | null;
+}
+export interface TuneProgress {
+  /** "running", "restoring", "done", "stopped" o un código de error. */
+  state: string;
+  current: TuneRung | null;
+  rows: TuneRow[];
+  best: TuneRung | null;
+  restored: boolean;
+}
+export const obsSaved = () => invoke<SavedSettings[]>("obs_saved");
+export const obsSavedSet = (game: string) => invoke<void>("obs_saved_set", { game });
+export const obsSavedRemove = (game: string) => invoke<void>("obs_saved_remove", { game });
+export const obsSavedApply = (game: string) => invoke<void>("obs_saved_apply", { game });
+export const obsTuneStart = (rungs: TuneRung[], start: number, gameExe: string, pid: number) =>
+  invoke<void>("obs_tune_start", { rungs, start, gameExe, pid });
+export const obsTuneApply = (rung: TuneRung) => invoke<void>("obs_tune_apply", { rung });
+export const obsReplay = (vertical: boolean, on: boolean) => invoke<void>("obs_replay", { vertical, on });
+export const onObsTune = (fn: (p: TuneProgress) => void) => listen<TuneProgress>("obs_tune", (e) => fn(e.payload));
+export const obsApplyPlan = (plan: StreamPlan) => invoke<void>("obs_apply_plan", { plan });
+export const obsMeasureStart = () => invoke<void>("obs_measure_start");
+export const obsMeasureStop = () => invoke<void>("obs_measure_stop");
+export const obsSourceVisible = (scene: string, itemId: number, visible: boolean) =>
+  invoke<void>("obs_source_visible", { scene, itemId, visible });
+export const onObsMeasure = (fn: (p: MeasureProgress) => void) =>
+  listen<MeasureProgress>("obs_measure", (e) => fn(e.payload));
+export const gameDvrState = () => invoke<DvrState>("game_dvr_state");
+export const gameDvrSet = (off: boolean) => invoke<DvrState>("game_dvr_set", { off });
+export interface StreamOutput {
+  id: string;
+  name: string;
+  frames: number;
+  lagged_pct: number;
+  dropped_pct: number;
+  cuts: number;
+}
+export interface EncoderUsed {
+  preset: string | null;
+  bitrate_kbps: number | null;
+  width: number | null;
+  height: number | null;
+}
+export interface StreamReport {
+  started: string;
+  duration_s: number;
+  end: "ok" | "live" | "lost" | "hang" | "crash";
+  outputs: StreamOutput[];
+  skipped_pct: number | null;
+  main: EncoderUsed | null;
+  vertical: EncoderUsed | null;
+  game: string | null;
+}
+export interface PcAdvice {
+  id: string;
+  warn: boolean;
+  value: string;
+}
+export interface PcReport {
+  info: {
+    cpu: string | null;
+    cores: number | null;
+    threads: number | null;
+    ram_gb: number | null;
+    gpu: string | null;
+    vram_gb: number | null;
+    driver: string | null;
+    pcie: [number, number] | null;
+    game_mode: boolean | null;
+    hags: boolean | null;
+    plan: string | null;
+    disks: { name: string; free_gb: number; total_gb: number }[];
+    gpu_errors: number | null;
+    gpu_error_last: string | null;
+    obs_failures: number;
+  };
+  advice: PcAdvice[];
+}
+/** Tiempos en nanosegundos por frame. */
+export interface TimedSource {
+  uid: string;
+  name: string;
+  kind: "input" | "filter" | "transition" | "scene";
+  label: string;
+  parent: string | null;
+  active: boolean;
+  showing: boolean;
+  tick: number;
+  cpu: number;
+  gpu: number;
+  times: number;
+}
+export interface ObsProfile {
+  frame_ns: number;
+  sources: TimedSource[];
+}
+export const obsProfilerSetup = () => invoke<string>("obs_profiler_setup");
+export const obsProfilerRead = () => invoke<ObsProfile | null>("obs_profiler_read");
+export const appVersion = () => getVersion();
+export interface Tool {
+  exe: string;
+  count: number;
+  cpu_pct: number;
+  ram_mb: number;
+}
+/** `null` la primera vez: aún no hay con qué comparar. */
+export const toolsReport = () => invoke<Tool[] | null>("tools_report");
+export const openLink = (name: "kofi" | "repo" | "releases" | "issues") => invoke<void>("open_link", { name });
+export interface StutterHitch {
+  at: string;
+  kind: "stutter" | "judder" | "audio" | "desktop";
+  ms: number;
+  program: string | null;
+  cause: string;
+  who: string | null;
+  sure_pct: number;
+  others: [string, number][];
+  evidence: { event: string; module: string; ms: number; at_ms: number }[];
+}
+export interface StutterFluency {
+  frames: number;
+  fps: number;
+  low1: number | null;
+  low01: number | null;
+  worst_ms: number;
+  lost_ms: number;
+  minor: number;
+  every_s: number | null;
+}
+export interface StutterReport {
+  started: string;
+  general: boolean;
+  game: string | null;
+  stutters: number;
+  judder: number;
+  audio: number;
+  loading: number;
+  worst_ms: number;
+  fluency: StutterFluency | null;
+  programs: { name: string; count: number; total_ms: number }[];
+  background: { name: string; count: number; total_ms: number }[];
+  causes: { id: string; count: number; total_ms: number; worst_ms: number; who: string | null }[];
+  recent: StutterHitch[];
+  partial: boolean;
+}
+export interface StutterOptions {
+  general: boolean;
+  preset: "conservative" | "balanced" | "competitive" | "forensic";
+  audio: boolean;
+  judder: boolean;
+  loading: boolean;
+}
+export const stutterStart = (options: StutterOptions) => invoke<void>("stutter_start", { options });
+export const stutterWindow = () => invoke<void>("stutter_window");
+export const stutterStop = () => invoke<void>("stutter_stop");
+export const stutterStatus = () => invoke<{ running: boolean; failed: boolean; report: StutterReport | null }>("stutter_status");
+export const obsHistory = () => invoke<StreamReport[]>("obs_history");
+export const pcReport = () => invoke<PcReport>("pc_report");
+export const obsReport = (scene: string | null) => invoke<ObsReport>("obs_report", { scene });
+export const obsBackups = () => invoke<ObsBackup[]>("obs_backups");
+export const obsBackup = (name: string) => invoke<ObsBackup>("obs_backup", { name });
+export const obsApply = (change: CodecChange) => invoke<void>("obs_apply", { change });
+export const obsRestore = (id: string) => invoke<void>("obs_restore", { id });
+
+/** Termina la prueba y guarda lo medido; el resultado llega por `session_done`. */
+export const finishSession = () => invoke<void>("finish_session");
+export const cancelSession = () => invoke<void>("cancel_session");
+export const getBaseline = () => invoke<Baseline | null>("get_baseline");
+export const recentSessions = () => invoke<GameSession[]>("recent_sessions");
+export const listSessions = (gameExe: string) =>
+  invoke<GameSession[]>("list_sessions", { gameExe });
+export const listWindowedProcesses = () =>
+  invoke<WindowedProcess[]>("list_windowed_processes");
+
+export const onSnapshot = (fn: (s: Snapshot) => void) =>
+  listen<Snapshot>("snapshot", (e) => fn(e.payload));
+export const onSessionDone = (fn: (r: Baseline | GameSession) => void) =>
+  listen<Baseline | GameSession>("session_done", (e) => fn(e.payload));
+export const onSessionError = (fn: (code: string) => void) =>
+  listen<string>("session_error", (e) => fn(e.payload));
+
+export const isGameSession = (r: Baseline | GameSession): r is GameSession => "id" in r;
+
+/** Qué vista arrancó la sesión en curso, para llevarle los errores que llegan por evento. */
+export const sessionOwner: { kind: "baseline" | "test" | null } = { kind: null };
+
+const KNOWN_ERRORS = [
+  "obs_not_connected",
+  "session_running",
+  "game_not_running",
+  "baseline_too_short",
+  "no_obs_samples",
+  "obs_not_outputting",
+  "unknown_headset",
+  "no_headset",
+  "not_available",
+  "missing",
+  "cancelled",
+  "failed",
+  "nothing_to_undo",
+  "not_allowed",
+  "not_running",
+  "close_failed",
+  "term_short",
+  "network",
+  "game_running",
+  "changed_since",
+  "invalid_value",
+  "not_found",
+  "exists",
+  "io",
+  "ambiguous_game",
+  "missing_program",
+  "test_too_short",
+  "obs_open",
+  "obs_busy",
+  "obs_lost",
+  "scene_changed",
+  "canvas_changed",
+  "tune_pending",
+  "tune_profile",
+  "replay_setup",
+  "replay_failed",
+  "resize_blocked",
+  "no_vertical",
+  "vertical_failed",
+  "no_game",
+];
+
+/** Texto en español para un código de error; nunca devuelve el código ni el mensaje crudo. */
+export function errorText(raw: unknown): string {
+  const code = String(raw ?? "");
+  if (code.startsWith("save_failed")) return t("err.save_failed");
+  // Solo los dos nombres posibles: nada que venga de fuera se muestra tal cual.
+  const extra = /^exists:((?:winhttp|version)\.dll\.disabled)$/.exec(code);
+  if (extra) return t("err.exists_disabled").replaceAll("{archivo}", extra[1]);
+  if (code.startsWith("exists:")) return t("err.exists");
+  return KNOWN_ERRORS.includes(code) ? t("err." + code) : t("err.unknown");
+}

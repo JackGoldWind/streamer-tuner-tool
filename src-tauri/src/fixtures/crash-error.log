@@ -1,0 +1,42 @@
+﻿The Stanley Parable_ Ultra Deluxe by Crows Crows Crows [version: Unity 2019.4.33f1_c9b2b02eeeef]
+
+UnityPlayer.dll caused an Access Violation (0xc0000005)
+  in module UnityPlayer.dll at 0033:d7ca310e.
+
+Error occurred at 2026-12-09_134646.
+J:\SteamLibrary\steamapps\common\The Stanley Parable Ultra Deluxe\The Stanley Parable Ultra Deluxe.exe, run by X.
+
+86% physical memory in use.
+32419 MB physical memory [4252 MB free].
+1428 MB process peak paging file [1273 MB used].
+599 MB process peak working set [596 MB used].
+System Commit Total/Limit/Peak: 56000MB/77475MB/73950MB
+System Physical Total/Available: 32419MB/4252MB
+System Process Count: 562
+System Thread Count: 11733
+System Handle Count: 339001
+Disk space data for 'C:\Users\X\AppData\Local\Temp\Crows Crows Crows\The Stanley Parable_ Ultra Deluxe\Crashes\Crash_2026-12-09_204642091\': 102025658368 bytes free of 999135637504 total.
+
+Read from location 00000000000006B0 caused an access violation.
+
+Context:
+RDI:    0x000001dff0732278  RSI: 0x000001dfb0009e10  RAX:   0x0000000000000000
+RBX:    0x000001dff079cc80  RCX: 0x000001dff0732278  RDX:   0x0000000000000013
+RIP:    0x00007fffd7ca310e  RBP: 0x000000632e97ec80  SegCs: 0x0000000000000033
+EFlags: 0x0000000000010296  RSP: 0x000000632e97eb78  SegSs: 0x000000000000002b
+R8:     0x000000632e97ec38  R9:  0x0000000000000688  R10:   0x000001dff0732328
+R11:    0x0000000000000013  R12: 0x000000632e97f660  R13:   0x0000000000000002
+R14:    0x000001dfb0009e18  R15: 0x000001dfb00138a0
+
+
+Bytes at CS:EIP:
+41 83 7c 01 28 01 75 2b 4d 85 d2 74 26 41 3b 12 
+
+Mono DLL loaded successfully at 'J:\SteamLibrary\steamapps\common\The Stanley Parable Ultra Deluxe\MonoBleedingEdge\EmbedRuntime\mono-2.0-bdwgc.dll'.
+
+
+Stack Trace of Crashed Thread 74580:
+0x00007FFFD7CA310E (UnityPlayer) UnityMain
+0x00007FFFD7CA9981 (UnityPlayer) UnityMain
+0x00007FFFD7CAE452 (UnityPlayer) UnityMain
+0x00007FFFD7CA96CA (UnityPlayer) UnityMain

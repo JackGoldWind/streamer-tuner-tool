@@ -1,0 +1,20 @@
+[
+  {
+    "id": "stanley-vr",
+    "title": "StanleyVR",
+    "author": "Raicuparta",
+    "website": "https://raicuparta.itch.io/stanley-vr",
+    "game_ids": { "Steam": ["1703340"] },
+    "motion_controls": true,
+    "cost": "Free",
+    "price_key": "price.itch_free",
+    "guide_steps": [
+      "guide.stanley_uninstall_uuvr",
+      "guide.stanley_download",
+      "guide.stanley_raimanager",
+      "guide.one_streamer"
+    ],
+    "detect_names": ["stanleyvr", "stanley vr"],
+    "connections": ["LinkCable", "AirLink", "VirtualDesktop"]
+  }
+]

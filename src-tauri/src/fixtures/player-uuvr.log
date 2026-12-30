@@ -1,0 +1,8 @@
+Initialize engine version: 2021.3.16f1
+[Subsystems] Discovering subsystems at path C:/Games/Test/Test_Data/UnitySubsystems
+[Subsystems] 1 'displays' descriptors matched in UnitySubsystems/UnityOpenXR/UnitySubsystemsManifest.json
+[Subsystems] 1 'inputs' descriptors matched in UnitySubsystems/UnityOpenXR/UnitySubsystemsManifest.json
+[Info   :   BepInEx] Loading [UUVR 0.3.1]
+OpenVR initialized! 
+Device 2 with name "OpenVR Controller(Oculus Quest2 (Left Controller)) - Left" does not match any supported profiles and will be considered an unknown controller. 
+Device 3 with name "OpenVR Controller(Oculus Quest2 (Right Controller)) - Right" does not match any supported profiles and will be considered an unknown controller. 
