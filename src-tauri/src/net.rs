@@ -88,11 +88,12 @@ fn share_result(resp: Result<ureq::http::Response<ureq::Body>, ureq::Error>) -> 
     }
 }
 
-pub fn share_post(token: &str, body: &[u8]) -> Result<(), String> {
+/// `to`: `results`, `plays` o `votes`.
+pub fn share_post(to: &str, token: &str, body: &[u8]) -> Result<(), String> {
     let url = share_url().ok_or("not_allowed")?;
     share_result(
         share_agent()
-            .post(format!("{url}/v1/results"))
+            .post(format!("{url}/v1/{to}"))
             .header("Authorization", format!("Bearer {token}"))
             .header("Content-Type", "application/json")
             .send(body),

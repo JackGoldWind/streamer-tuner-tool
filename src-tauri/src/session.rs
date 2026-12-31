@@ -365,6 +365,7 @@ pub fn build_game_session(
         summary,
         recommendations,
         obs_setup: None,
+        played: None,
     }
 }
 

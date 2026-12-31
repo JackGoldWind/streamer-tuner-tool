@@ -3,7 +3,8 @@ import { h, replace } from "../dom";
 import { tf } from "../format";
 import { currentProfile, parseStore } from "../goals";
 import { locale, t } from "../i18n";
-import { community, getGame, shareStatus, streamReports, type Community, type CommunityRow, type ObsReport, type StreamPlan } from "../ipc";
+import { community, errorText, getGame, profileSave, shareStatus, streamReports, type Community, type CommunityRow, type GameSetup, type ObsReport, type StreamPlan } from "../ipc";
+import { streamCombo } from "../profiles";
 import { toolName } from "../tools";
 
 const MAX_ROWS = 6;
@@ -18,6 +19,27 @@ export function mountCommunity(box: HTMLElement, apply: (p: StreamPlan) => void)
   const body = h("div");
   box.hidden = true;
 
+  /** Se guarda con los ajustes de OBS; en Juegos se prueba y se opina. */
+  const keep = async (r: CommunityRow, obs: StreamPlan) => {
+    try {
+      await profileSave({
+        id: "",
+        name: `${obs.height}p · ${obs.fps} FPS · ${obs.preset}`,
+        game: r.game,
+        stream: true,
+        vr: r.vr,
+        setup: { quality: r.quality as GameSetup["quality"], upscale: null, framegen: false, mods: null },
+        note: "",
+        obs,
+        from: { kind: "stream", combo: streamCombo(r) },
+        vote: null,
+      });
+      replace(status, t("cp.saved_tab"));
+    } catch (e) {
+      replace(status, errorText(e));
+    }
+  };
+
   const rowOf = (r: CommunityRow, best: boolean) => {
     const plan = report && isGood(r) && toPlan(r, report);
     const go = () => plan && window.confirm(tf("com.confirm", { video: `${plan.height}p · ${plan.fps} FPS`, preset: plan.preset, bitrate: plan.bitrate_kbps })) && apply(plan);
@@ -26,9 +48,9 @@ export function mountCommunity(box: HTMLElement, apply: (p: StreamPlan) => void)
       null,
       h("th", null, `${r.height}p · ${r.fps} FPS`, r.vertical ? h("div", { class: "sub" }, t("com.with_vertical")) : null),
       h("td", null, r.preset ?? t("metric.na")),
-      h("td", null, h("span", { class: `chip ${isGood(r) ? "ok" : "warn"}` }, tf("com.stable", { n: r.stable, total: r.pcs, pct: Math.round(stableShare(r) * 100) }))),
-      h("td", null, r.game_fps === null ? t("metric.na") : `${Math.round(r.game_fps)} FPS`, r.quality ? h("div", { class: "sub" }, tf("com.graphics", { q: t("share.q_" + r.quality).toLowerCase() })) : null),
-      h("td", null, plan ? h("button", { class: best ? "btn" : "btn secondary", onclick: go, disabled: report?.obs_running === true }, t("com.apply")) : isGood(r) ? h("span", { class: "sub" }, t("com.cannot")) : null),
+      h("td", null, h("span", { class: `chip ${isGood(r) ? "ok" : "warn"}` }, tf("com.stable", { n: r.stable, total: r.pcs, pct: Math.round(stableShare(r) * 100) })), r.up + r.down > 0 ? h("div", { class: "sub" }, tf("cp.votes", { up: r.up, down: r.down })) : null),
+      h("td", null, r.game_fps === null ? t("metric.na") : `${Math.round(r.game_fps)} FPS`, r.quality ? h("div", { class: "sub" }, tf("com.graphics", { q: t("share.q_" + r.quality).toLowerCase() })) : null, r.modded > 0 ? h("div", { class: "sub" }, tf("com.modded", { n: r.modded, total: r.pcs })) : null),
+      h("td", null, plan ? h("button", { class: best ? "btn" : "btn secondary", onclick: go, disabled: report?.obs_running === true }, t("com.apply")) : isGood(r) ? h("span", { class: "sub" }, t("com.cannot")) : null, plan ? h("button", { class: "link", onclick: () => void keep(r, plan) }, t("cp.save")) : null),
     );
   };
 

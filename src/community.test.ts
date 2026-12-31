@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { matches, toPlan } from "./community";
 import type { CommunityRow, ObsReport } from "./ipc";
 
-const row = (o: Partial<CommunityRow> = {}): CommunityRow => ({ game: "re4.exe", gpu: "RTX 3070 Ti", vr: false, height: 936, fps: 60, vertical: false, pcs: 10, stable: 9, game_fps: 90, bitrate: 6000, family: "nvenc", preset: "p4", quality: "high", ...o });
+const row = (o: Partial<CommunityRow> = {}): CommunityRow => ({ game: "re4.exe", gpu: "RTX 3070 Ti", vr: false, height: 936, fps: 60, vertical: false, pcs: 10, stable: 9, game_fps: 90, bitrate: 6000, family: "nvenc", preset: "p4", quality: "high", modded: 0, up: 0, down: 0, ...o });
 const report = (o: Partial<ObsReport> = {}): ObsReport =>
   ({ video: { base: [1920, 1080], output: [1280, 720], fps: 60 }, available: ["obs_nvenc_h264_tex", "obs_x264"], encodes: [{ target: "main", family: "nvenc", editable: true, bitrate_kbps: 5500 }], ...o }) as unknown as ObsReport;
 

@@ -151,7 +151,7 @@ export function mountTrial(
         own.push(v);
       }
       say("");
-      await startTest(p.exe, p.pid, mode.value as Mode, Number(duration.value));
+      await startTest(p.exe, p.pid, mode.value as Mode, Number(duration.value), null);
       sessionOwner.kind = "test";
       starting = false;
       setRunning(true);

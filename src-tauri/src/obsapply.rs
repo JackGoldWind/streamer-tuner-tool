@@ -27,7 +27,7 @@ pub struct CodecChange {
 }
 
 /// Plan del asistente: vídeo, códec principal y, si se usa, el vertical.
-#[derive(Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct StreamPlan {
     /// Codificador de la gráfica: `nvenc`, `amf` o `qsv`.
     pub encoder: String,
@@ -40,7 +40,7 @@ pub struct StreamPlan {
     pub vertical: Option<VerticalPlan>,
 }
 
-#[derive(Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct VerticalPlan {
     pub preset: String,
     pub bitrate_kbps: u32,

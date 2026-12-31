@@ -8,6 +8,7 @@
 |---|---|
 | `receptor.js` | Comprueba, guarda, borra y resume · Validates, stores, deletes and summarises |
 | `esquema.sql` | Tablas · Tables |
+| `migracion-0.16.sql` | De la base de la 0.15 a la 0.16 · From the 0.15 database to 0.16 |
 | `publicar-datos.mjs` | Lo usa la acción de GitHub para la rama `datos` · Used by the GitHub action for the `datos` branch |
 | `direccion.txt` | Dirección del receptor; vacía = función apagada · Receiver address; empty = feature off |
 | `local.mjs` | Receptor de prueba en este PC · Test receiver on this PC |

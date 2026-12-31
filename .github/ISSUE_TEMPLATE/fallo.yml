@@ -10,7 +10,7 @@ body:
     validations: { required: true }
   - type: input
     id: version
-    attributes: { label: Versión de la app · App version, placeholder: 0.15.0 }
+    attributes: { label: Versión de la app · App version, placeholder: 0.16.0 }
     validations: { required: true }
   - type: input
     id: pc

@@ -15,6 +15,7 @@ import {
   sessionProgress,
   startTest,
   type Baseline,
+  type GameProfile,
   type GameSession,
   type Mode,
   type ProcUsage,
@@ -24,6 +25,9 @@ import {
 import { createProgress } from "../progress";
 import { keepSelection } from "../select";
 import { missingObsData, obsOutputs, obsWasIdle, streamVerdict, warnObsBeforeTest, warnObsIdle } from "../session-checks";
+import { modeOf } from "../profiles";
+import { mountPlayCommunity } from "./community-play";
+import { mountProfiles } from "./profiles";
 import { mountGameVrCard } from "./vrsearch";
 
 const MANUAL = "__manual__";
@@ -206,7 +210,7 @@ function resultCard(gs: GameSession, baseline: Baseline | null, goBaseline: () =
 export function mountGames(
   root: HTMLElement,
   goBaseline: () => void,
-): { onSnapshot(s: Snapshot): void; onDone(gs: GameSession): void; onError(code: string): void } {
+): { refresh(): void; onSnapshot(s: Snapshot): void; onDone(gs: GameSession): void; onError(code: string): void } {
   const procSelect = h("select", { id: "game-proc" });
   const manual = h("input", { type: "text", placeholder: t("games.manual_placeholder"), id: "game-manual" });
   const modeSelect = h(
@@ -219,7 +223,26 @@ export function mountGames(
     { id: "game-duration" },
     ...DURATIONS.map((s) => h("option", { value: String(s) }, s === NO_LIMIT ? t("games.no_limit") : formatDuration(s))),
   );
+  const profileSelect = h("select", { id: "game-profile" });
+  /** Muestra los perfiles del juego elegido y mantiene el que hubiera. */
+  const paintProfiles = (wanted = profileSelect.value) => {
+    const mine = profiles.of(chosen()?.exe ?? "");
+    replace(profileSelect, h("option", { value: "" }, t("games.no_profile")), ...mine.map((p) => h("option", { value: p.id }, p.name)));
+    profileSelect.value = mine.some((p) => p.id === wanted) ? wanted : "";
+  };
+  profileSelect.addEventListener("change", () => {
+    const p = profiles.of(chosen()?.exe ?? "").find((x) => x.id === profileSelect.value);
+    if (p) modeSelect.value = modeOf(p);
+    paintObs();
+  });
+  modeSelect.addEventListener("change", () => {
+    const p = profiles.of(chosen()?.exe ?? "").find((x) => x.id === profileSelect.value);
+    // Un perfil de solo jugar no describe una prueba con directo, ni al revés.
+    if (p && modeOf(p) !== modeSelect.value) profileSelect.value = "";
+    paintObs();
+  });
   const obsNow = h("p", { class: "sub" });
+  const replayTip = h("p", { class: "sub" }, t("games.replay_tip"));
   /** Qué codifica OBS ahora; `null` sin lectura de OBS. */
   let outputs: string[] | null = null;
   const message = h("div", { class: "msg", role: "status" });
@@ -263,6 +286,8 @@ export function mountGames(
     syncManual();
     void loadHistory();
     void loadVrCard();
+    paintProfiles();
+    others.select();
   };
   const syncManual = () => {
     manual.hidden = procSelect.value !== MANUAL;
@@ -321,12 +346,22 @@ export function mountGames(
     );
   };
 
+  const paintObs = () => {
+    const alone = modeSelect.value.endsWith("Off");
+    replayTip.hidden = alone;
+    // Solo jugar se compara con otros equipos: OBS tiene que estar parado.
+    const inTheWay = alone && outputs !== null && outputs.length > 0;
+    obsNow.className = inTheWay ? "alert-text" : "sub";
+    obsNow.textContent = inTheWay ? tf("games.obs_in_the_way", { que: outputsText(outputs ?? []) }) : outputs ? tf("games.obs_now", { que: outputsText(outputs) }) : t("games.obs_none");
+  };
+
   /** `force`: el usuario ya vio el aviso de OBS desconectado y quiere seguir. */
   const begin = async (force = false) => {
     const c = chosen();
     if (!c) return say(t("games.pick_first"), true);
     say("");
     const mode = modeSelect.value as Mode;
+    const profile = profileSelect.value || null;
     if (!force) {
       const obs = await obsState().catch(() => "not_configured" as const);
       const warning = warnObsBeforeTest(mode, obs) ? "games.obs_warning" : warnObsIdle(mode, outputs) ? "games.obs_idle" : null;
@@ -339,7 +374,7 @@ export function mountGames(
       }
     }
     try {
-      await startTest(c.exe, c.pid, mode, Number(durationSelect.value));
+      await startTest(c.exe, c.pid, mode, Number(durationSelect.value), profile);
       sessionOwner.kind = "test";
       startBtn.disabled = true;
       replace(resultBox);
@@ -349,21 +384,36 @@ export function mountGames(
     }
   };
 
-  procSelect.addEventListener("change", () => {
+  const changed = () => {
     syncManual();
     void loadHistory();
     void loadVrCard();
-  });
-  manual.addEventListener("change", () => {
-    void loadHistory();
-    void loadVrCard();
-  });
+    paintProfiles();
+    others.select();
+  };
+  procSelect.addEventListener("change", changed);
+  manual.addEventListener("change", changed);
+
+  const testBox = h("div", { class: "card" });
+  /** Deja la prueba lista para ese perfil; empezarla es cosa del usuario. */
+  const prepare = (p: GameProfile) => {
+    const running = procs.find((x) => x.exe.toLowerCase() === p.game);
+    procSelect.value = running ? String(running.pid) : MANUAL;
+    if (!running) manual.value = p.game;
+    changed();
+    paintProfiles(p.id);
+    modeSelect.value = modeOf(p);
+    paintObs();
+    say(tf(running ? "games.ready" : "games.ready_closed", { name: p.name }));
+    testBox.scrollIntoView({ behavior: "smooth", block: "center" });
+  };
+  const [profilesBox, othersBox] = [h("div", { class: "card" }), h("div", { class: "card" })];
+  const profiles = mountProfiles(profilesBox, { game: () => chosen()?.exe ?? null, test: prepare, changed: () => paintProfiles() });
+  const others = mountPlayCommunity(othersBox, { game: () => chosen()?.exe ?? null, saved: () => void profiles.reload() });
+  void others.refresh();
 
   replace(
-    root,
-    h(
-      "div",
-      { class: "card" },
+    testBox,
       h("h2", null, t("games.title")),
       h(
         "div",
@@ -371,22 +421,19 @@ export function mountGames(
         h("label", { for: "game-proc" }, t("games.game"), procSelect),
         manual,
         h("button", { class: "btn secondary", onclick: () => void loadProcs() }, t("games.refresh")),
+        h("label", { for: "game-profile" }, t("games.profile"), profileSelect),
         h("label", { for: "game-mode" }, t("games.mode"), modeSelect),
         h("label", { for: "game-duration" }, t("games.duration"), durationSelect),
       ),
       h("p", { class: "sub" }, t("games.instructions")),
-      h("p", { class: "sub" }, t("games.replay_tip")),
+      replayTip,
       obsNow,
       startBtn,
       message,
-    ),
-    progress.el,
-    lagGuide(),
-    vrCard.el,
-    resultBox,
-    historyBox,
   );
+  replace(root, testBox, progress.el, resultBox, profilesBox, othersBox, historyBox, vrCard.el, lagGuide());
 
+  paintObs();
   void loadProcs();
   void sessionProgress()
     .then((p) => {
@@ -397,12 +444,12 @@ export function mountGames(
     })
     .catch(() => undefined);
 
-  const paintObs = () => {
-    obsNow.textContent = outputs ? tf("games.obs_now", { que: outputsText(outputs) }) : t("games.obs_none");
-  };
-  paintObs();
 
   return {
+    refresh() {
+      void profiles.reload();
+      void others.refresh();
+    },
     onSnapshot(s) {
       const next = s.obs ? obsOutputs(s.obs) : null;
       if (JSON.stringify(next) === JSON.stringify(outputs)) return;
@@ -415,6 +462,7 @@ export function mountGames(
       say("");
       void showSession(gs);
       void loadHistory();
+      void profiles.reload();
     },
     onError(code) {
       progress.stop();

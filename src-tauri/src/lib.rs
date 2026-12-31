@@ -40,6 +40,7 @@ pub mod vrconn;
 pub mod vrenv;
 pub mod vrsupport;
 mod language;
+mod profiles;
 mod share;
 pub mod store;
 pub mod stutter;
@@ -166,12 +167,16 @@ pub fn run() {
             obs_commands::live_alert,
             updates::new_version,
             language::installer_lang,
+            profiles::profiles_list,
+            profiles::profile_save,
+            profiles::profile_remove,
             share::share_status,
             share::share_preview,
             share::share_set,
-            share::share_quality,
+            share::share_details,
             share::share_run,
             share::share_forget,
+            share::share_vote,
             share::community,
             obs_commands::stream_reports,
             obs_commands::stream_report,

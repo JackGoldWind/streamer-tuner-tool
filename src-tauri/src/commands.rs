@@ -12,6 +12,7 @@ use crate::connection::{self, Check, ModeAdvice};
 use crate::elevated::{self, ElevError};
 use crate::headset::{self, ConnectionMode, HeadsetProfile};
 use crate::obscfg::{self, ObsSetup};
+use crate::profiles::{Played, Profiles};
 use crate::procs::{self, WindowedProcess};
 use crate::rules::Mode;
 use crate::sampler::{self, Environment, Sampler, Sources};
@@ -140,7 +141,7 @@ pub struct SessionProgress {
 /// Qué guardar al terminar.
 enum Job {
     Baseline { taken_at: String },
-    Test { id: String, game_exe: String, mode: Mode, started_at: String, obs_setup: Option<ObsSetup> },
+    Test { id: String, game_exe: String, mode: Mode, started_at: String, obs_setup: Option<ObsSetup>, played: Played, pid: u32 },
 }
 
 fn local_now_iso() -> String {
@@ -201,9 +202,19 @@ fn spawn_session(
         .name("session".into())
         .spawn(move || {
             let prog = progress.clone();
+            let game = match &job {
+                Job::Test { pid, .. } => Some(*pid),
+                Job::Baseline { .. } => None,
+            };
+            // El juego puede estar minimizado al empezar y al terminar: se mira cada pocos segundos.
+            let screen = Arc::new(Mutex::new(None));
+            let seen = screen.clone();
             let outcome = run_recorder(&rx, rec, &cancel, &stop, Duration::from_millis(500), move |e, t| {
                 if let Ok(mut g) = prog.lock() {
                     *g = (e, t);
+                }
+                if let Some(size) = game.filter(|_| e % 5 == 1).and_then(procs::window_size) {
+                    *seen.lock().unwrap_or_else(|e| e.into_inner()) = Some(size);
                 }
             });
             let RunOutcome::Finished { incomplete, snaps } = outcome else { return };
@@ -225,9 +236,11 @@ fn spawn_session(
                 Job::Test { .. } if stop.load(Ordering::Relaxed) && snaps.len() < MIN_TEST_SAMPLES => {
                     let _ = app.emit("session_error", "test_too_short");
                 }
-                Job::Test { id, game_exe, mode, started_at, obs_setup } => {
+                Job::Test { id, game_exe, mode, started_at, obs_setup, mut played, .. } => {
                     let mut gs = build_game_session(id, game_exe, mode, started_at, incomplete, &snaps);
                     gs.obs_setup = obs_setup;
+                    played.screen = *screen.lock().unwrap_or_else(|e| e.into_inner());
+                    gs.played = Some(played);
                     finish(&app, state.store.save_session(&gs), &gs);
                 }
             }
@@ -277,6 +290,7 @@ pub fn start_test(
     pid: Option<u32>,
     mode: Mode,
     duration_s: Option<u32>,
+    profile: Option<String>,
     app: AppHandle,
     sources: State<'_, SharedSources>,
     sampler: State<'_, Sampler>,
@@ -290,6 +304,8 @@ pub fn start_test(
         Some(p) => p,
         None => return Err("game_not_running".into()),
     };
+    let profile = profile.and_then(|id| Profiles::new(state.store.root()).get(&id)).filter(|p| p.game.eq_ignore_ascii_case(&game_exe));
+    let played = profile.map(|p| Played { profile: Some(p.id), setup: p.setup, screen: None }).unwrap_or_default();
     let now = chrono::Local::now();
     let job = Job::Test {
         id: session_id(&now, &game_exe),
@@ -297,6 +313,8 @@ pub fn start_test(
         mode,
         started_at: now.to_rfc3339_opts(chrono::SecondsFormat::Secs, false),
         obs_setup: obscfg::obs_root().and_then(|r| obscfg::setup(&r)),
+        played,
+        pid,
     };
     let rec = SessionRecorder::new(
         SessionKind::Test,

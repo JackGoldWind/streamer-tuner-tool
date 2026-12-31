@@ -37,6 +37,9 @@ pub struct GameSession {
     /// Ajustes de OBS durante la prueba; falta en las anteriores a la 0.5.0.
     #[serde(default)]
     pub obs_setup: Option<crate::obscfg::ObsSetup>,
+    /// Ajustes del juego durante la prueba; falta en las anteriores a la 0.16.
+    #[serde(default)]
+    pub played: Option<crate::profiles::Played>,
 }
 
 /// Dónde está obs-websocket. La contraseña nunca va aquí (va al almacén de credenciales).
@@ -224,6 +227,7 @@ mod tests {
             incomplete: false,
             summary: summary(Mode::VrStream),
             obs_setup: None,
+            played: None,
             recommendations: vec![],
         }
     }

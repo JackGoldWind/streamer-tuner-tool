@@ -168,6 +168,38 @@ fn enum_windows() -> Vec<(u32, String)> {
     found
 }
 
+/// Tamaño de dibujo de la ventana más grande de ese proceso. `None` si no tiene o está minimizada.
+pub fn window_size(pid: u32) -> Option<(u32, u32)> {
+    use windows::core::BOOL;
+    use windows::Win32::Foundation::{HWND, LPARAM, RECT};
+    use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, GetClientRect, GetWindowThreadProcessId, IsIconic, IsWindowVisible};
+
+    struct Search {
+        pid: u32,
+        best: (u32, u32),
+    }
+    unsafe extern "system" fn cb(hwnd: HWND, lparam: LPARAM) -> BOOL {
+        let s = unsafe { &mut *(lparam.0 as *mut Search) };
+        let mut pid = 0u32;
+        unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
+        if pid == s.pid && unsafe { IsWindowVisible(hwnd).as_bool() && !IsIconic(hwnd).as_bool() } {
+            let mut r = RECT::default();
+            if unsafe { GetClientRect(hwnd, &mut r) }.is_ok() {
+                let size = (r.right.max(0) as u32, r.bottom.max(0) as u32);
+                if size.0 * size.1 > s.best.0 * s.best.1 {
+                    s.best = size;
+                }
+            }
+        }
+        BOOL(1)
+    }
+    let mut s = Search { pid, best: (0, 0) };
+    unsafe {
+        let _ = EnumWindows(Some(cb), LPARAM(&mut s as *mut _ as isize));
+    }
+    (s.best.0 >= 320 && s.best.1 >= 240).then_some(s.best)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -177,6 +209,16 @@ mod tests {
         let p = vec![(1, "a.exe".to_string()), (7, "Game.exe".into()), (9, "game.exe".into())];
         assert_eq!(find_pid(&p, "GAME.EXE"), Some(7));
         assert_eq!(find_pid(&p, "none.exe"), None);
+    }
+
+    /// Mira las ventanas de este PC: solo imprime tamaños.
+    #[test]
+    #[ignore]
+    fn live_window_sizes() {
+        let sizes: Vec<_> = list_windowed_processes().iter().map(|p| (p.exe.clone(), window_size(p.pid))).collect();
+        println!("{sizes:?}");
+        assert!(sizes.iter().any(|(_, s)| s.is_some()));
+        assert_eq!(window_size(0), None);
     }
 
     /// Procesos simulados: (pid, nombre); cuenta las búsquedas por nombre.

@@ -140,3 +140,12 @@ footer .settings select { margin-left: 8px; width: auto; }
 .live-alerts { position: sticky; top: 0; z-index: 5; }
 .live-alert { display: flex; gap: 14px; justify-content: space-between; align-items: baseline; background: #3a1d20; border-left: 4px solid var(--alert); padding: 10px 14px; margin-bottom: 8px; }
 .live-alert .link { flex: none; color: var(--text); }
+
+.profile { display: grid; grid-template-columns: 1fr auto; gap: 6px 18px; padding: 12px 0; border-top: 1px solid var(--line); }
+.profile .chip { margin-left: 6px; }
+.profile-fps { text-align: right; font-variant-numeric: tabular-nums; }
+.profile-fps .big { font-size: 22px; font-weight: 600; }
+.profile-actions { grid-column: 1 / -1; }
+.note-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+label.stack { display: flex; flex-direction: column; gap: 4px; color: var(--dim); font-size: 13px; margin: 8px 0; }
+label.stack textarea { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px; resize: vertical; }

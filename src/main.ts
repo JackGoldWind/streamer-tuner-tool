@@ -59,6 +59,7 @@ if (app) {
       void stutter.refresh();
     }
     if (id === "streams") void report.refresh();
+    if (id === "games") games.refresh();
     if (id === "obs" && panels.obs.hidden) obs?.refresh();
     for (const [tid] of TABS) {
       panels[tid].hidden = tid !== id;

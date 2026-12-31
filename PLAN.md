@@ -6,9 +6,10 @@
 
 **Objetivo:** que cualquier streamer sepa, sin ser técnico, si su juego y su directo van bien, qué lo impide y qué cambiar.
 
-**Reglas:** cada consejo sale de algo medido; ningún cambio se hace sin permiso ni sin copia; no se envían datos.
+**Reglas:** cada consejo sale de algo medido; ningún cambio se hace sin permiso ni sin copia; solo se comparten resultados con tu permiso.
 
 ### Hecho
+- Pruebas de solo jugar, perfiles por juego y opiniones de la comunidad (0.16).
 - Resultados compartidos con permiso y «Equipos como el tuyo» (0.15).
 - Interfaz en inglés, gráficas AMD e Intel y aviso opcional de versión nueva (0.14).
 - Revisión antes de transmitir y avisos durante el directo (0.13).
@@ -22,6 +23,8 @@
 - VR: conexión, mods y diagnóstico.
 
 ### Más adelante
+- Ajustes de NVIDIA por juego, con copia y botón para volver atrás (0.17).
+- Ajustes dentro del juego, empezando por los de Unreal Engine (0.18).
 - Buscar el mejor ajuste también con AMD e Intel.
 - Leer los FPS sin depender de RivaTuner.
 - Unir los tirones de Stuttometer al informe del directo.
@@ -41,9 +44,10 @@
 
 **Goal:** any streamer, technical or not, should know whether their game and stream run well, what is stopping them and what to change.
 
-**Rules:** every suggestion comes from something measured; nothing changes without permission and a backup; no data is sent.
+**Rules:** every suggestion comes from something measured; nothing changes without permission and a backup; results are only shared with your permission.
 
 ### Done
+- Just-playing tests, profiles per game and community opinions (0.16).
 - Shared results with permission and “PCs like yours” (0.15).
 - English interface, AMD and Intel graphics, and optional new-version notice (0.14).
 - Check before going live and warnings while live (0.13).
@@ -57,6 +61,8 @@
 - VR: connection, mods and diagnosis.
 
 ### Later
+- NVIDIA settings per game, with a backup and an undo button (0.17).
+- In-game settings, starting with Unreal Engine games (0.18).
 - Best-setting search for AMD and Intel too.
 - Read FPS without RivaTuner.
 - Add Stuttometer's stutters to the stream report.

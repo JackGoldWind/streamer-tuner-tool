@@ -1,5 +1,27 @@
 # Novedades · Changelog
 
+## 0.16.0 — 2026-12-31
+
+**Español**
+
+- **Dos tipos de prueba: «Solo jugar» y «Jugar y transmitir».** La app ya no es solo para streamers: mide tus FPS también cuando no transmites, y te avisa si OBS está quitándole FPS al juego.
+- **Perfiles por juego**, en la pestaña Juegos: guarda gráficos, escalado (DLSS, FSR, XeSS), generación de fotogramas, mods, apuntes y, para directo, los ajustes de OBS. Prueba cada uno y compara los FPS.
+- **Ajustes de la comunidad para solo jugar:** mira con qué juegan otras personas con tu misma gráfica y a cuántos FPS. Filtra por FPS y por mods, y ordena por FPS, gráficos u opiniones.
+- **Guarda como perfil** cualquier ajuste de la comunidad, para jugar o para directo.
+- **«Me funcionó» o «No me funcionó»:** opina después de probar un perfil de la comunidad. No hay comentarios escritos.
+- **Se pide permiso otra vez** para compartir, porque ahora se envían también las pruebas de solo jugar, la resolución del juego, el escalado, los mods y tu opinión. Hasta que aceptes no se envía nada. Los nombres y apuntes de tus perfiles nunca salen de tu PC.
+- Conviene saber: la app aún no cambia los ajustes del juego ni los de NVIDIA; los pones tú y ella mide. Un ajuste aparece cuando lo comparten al menos 3 equipos, así que al principio habrá pocos datos o ninguno.
+
+**English**
+
+- **Two kinds of test: “Just playing” and “Playing and streaming”.** The app isn't only for streamers any more: it also measures your FPS when you aren't streaming, and warns you if OBS is taking FPS away from the game.
+- **Profiles per game**, in the Games tab: save graphics, upscaling (DLSS, FSR, XeSS), frame generation, mods, notes and, for streaming, the OBS settings. Test each one and compare FPS.
+- **Community settings for just playing:** see what other people with your graphics card play at and what FPS they get. Filter by FPS and mods, and sort by FPS, graphics or opinions.
+- **Save as a profile** any community setting, for playing or streaming.
+- **“It worked” or “It didn't work”:** give your opinion after testing a community profile. There are no written comments.
+- **Your permission to share is asked again**, because just-playing tests, game resolution, upscaling, mods and your opinion are now sent too. Nothing is sent until you agree. Your profiles' names and notes never leave your PC.
+- Good to know: the app doesn't change game or NVIDIA settings yet; you set them and it measures. A setting shows up once at least 3 PCs share it, so there will be little or no data at first.
+
 ## 0.15.0 — 2026-12-30
 
 **Español**

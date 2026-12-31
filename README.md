@@ -18,7 +18,8 @@
 
 ## Qué hace
 
-- **Metas de FPS.** Elige un perfil (60, 90, 120, 144, VR…) o crea el tuyo, también por juego. Te dice si lo cumples y qué lo impide: gráfica, VRAM, procesador, un límite puesto u OBS.
+- **Perfiles por juego.** Guarda cómo juegas, para solo jugar o para directo, prueba cada perfil y compara los FPS. También puedes partir de lo que les funciona a otras personas con tu misma gráfica.
+- **Metas de FPS.** Elige una meta (60, 90, 120, 144, VR…) o crea el tuyo, también por juego. Te dice si lo cumples y qué lo impide: gráfica, VRAM, procesador, un límite puesto u OBS.
 - **Revisión antes de transmitir.** Un botón comprueba OBS, micrófono, disco, subida y programas, y te dice qué arreglar.
 - **Avisos durante el directo.** Si algo empeora, te avisa sin poner nada encima del juego.
 - **Informe de cada directo.** Mientras transmites apunta FPS, OBS, gráfica y programas. Al terminar te dice qué falló, a qué hora y por qué, y lo compara con el directo anterior del mismo juego.
@@ -46,7 +47,7 @@
 ## Privacidad
 
 - No tiene cuentas ni publicidad.
-- **Compartir resultados es voluntario** y está apagado hasta que aceptas. Si aceptas, envía el juego, tu gráfica, procesador, memoria y gafas, los ajustes del directo y cómo fue. Nunca tu nombre, canal, claves ni archivos. Puedes ver antes qué se envía y borrarlo después. Los datos los recibe un servidor en Cloudflare, con el código en [`servidor/`](servidor/), que añade el día en que llegan; tu dirección de internet se usa solo para frenar abusos y no se guarda. Se publican en la rama [`datos`](../../tree/datos) solo los ajustes con al menos 3 equipos.
+- **Compartir resultados es voluntario** y está apagado hasta que aceptas. Si aceptas, envía el juego, tu gráfica, procesador, memoria y gafas, los ajustes del directo o del juego (resolución, gráficos, escalado y si usas mods), cómo fue y tu opinión de los perfiles de la comunidad. Nunca tu nombre, canal, claves, archivos ni los nombres y apuntes de tus perfiles. Puedes ver antes qué se envía y borrarlo después. Los datos los recibe un servidor en Cloudflare, con el código en [`servidor/`](servidor/), que añade el día en que llegan; tu dirección de internet se usa solo para frenar abusos y no se guarda. Se publican en la rama [`datos`](../../tree/datos) solo los ajustes con al menos 3 equipos.
 - Solo se conecta a internet para buscar juegos y mods de VR (Steam y la base de datos de Rai Pal), para abrir enlaces que pulses y, solo si lo activas, para preguntar a GitHub si hay versión nueva, compartir resultados y ver los de otros.
 - Los informes de tus directos se guardan solo en tu PC.
 - La prueba del micrófono solo lee el volumen que marca OBS. No graba tu voz.
@@ -85,7 +86,8 @@ No tiene relación con OBS, NVIDIA, Meta, Valve ni Aitum.
 
 ## What it does
 
-- **FPS goals.** Pick a profile (60, 90, 120, 144, VR…) or create your own, even per game. It tells you whether you reach it and what stops you: GPU, VRAM, CPU, a frame cap or OBS.
+- **Profiles per game.** Save how you play, for just playing or streaming, test each profile and compare FPS. You can also start from what works for other people with your graphics card.
+- **FPS goals.** Pick a goal (60, 90, 120, 144, VR…) or create your own, even per game. It tells you whether you reach it and what stops you: GPU, VRAM, CPU, a frame cap or OBS.
 - **Check before going live.** One button checks OBS, microphone, disk, upload and programs, and tells you what to fix.
 - **Warnings while live.** If something gets worse it lets you know, with nothing drawn over the game.
 - **A report for every stream.** While you stream it logs FPS, OBS, GPU and programs. Afterwards it tells you what went wrong, when and why, and compares it with your previous stream of the same game.
@@ -113,7 +115,7 @@ No tiene relación con OBS, NVIDIA, Meta, Valve ni Aitum.
 ## Privacy
 
 - No accounts or ads.
-- **Sharing results is voluntary** and off until you agree. If you do, it sends the game, your graphics card, processor, memory and headset, the stream settings and how it went. Never your name, channel, keys or files. You can see what is sent beforehand and delete it later. The data goes to a server on Cloudflare, with its code in [`servidor/`](servidor/), which adds the day it arrives; your internet address is only used to stop abuse and isn't stored. Only settings with at least 3 PCs are published, in the [`datos`](../../tree/datos) branch.
+- **Sharing results is voluntary** and off until you agree. If you do, it sends the game, your graphics card, processor, memory and headset, the stream or game settings (resolution, graphics, upscaling and whether you use mods), how it went and your opinion of community profiles. Never your name, channel, keys, files or your profiles' names and notes. You can see what is sent beforehand and delete it later. The data goes to a server on Cloudflare, with its code in [`servidor/`](servidor/), which adds the day it arrives; your internet address is only used to stop abuse and isn't stored. Only settings with at least 3 PCs are published, in the [`datos`](../../tree/datos) branch.
 - It only goes online to look up VR games and mods (Steam and the Rai Pal database), to open links you click and, only if you turn it on, to ask GitHub whether there is a new version, share results and see those of others.
 - Your stream reports are stored only on your PC.
 - The microphone test only reads the level shown by OBS. It does not record your voice.

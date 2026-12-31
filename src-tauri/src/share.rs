@@ -11,6 +11,7 @@ use tauri::{AppHandle, Manager};
 use crate::commands::{blocking, SessionState};
 use crate::net;
 use crate::obscfg::{Family, ObsSetup};
+use crate::profiles::{self, Profiles, MODS, QUALITIES};
 use crate::rules::Mode;
 use crate::store::{write_json_atomic, GameSession};
 use crate::timeline::{LiveReport, Timeline};
@@ -21,14 +22,15 @@ const MIN_TEST_S: u32 = 120;
 const PER_RUN: usize = 10;
 const CACHE_S: u64 = 12 * 3600;
 const MAX_ROWS: usize = 5000;
-const QUALITIES: [&str; 4] = ["low", "medium", "high", "ultra"];
+/// Sube cuando se envía algo nuevo: el permiso anterior no lo cubre y se vuelve a preguntar.
+const TERMS: u32 = 2;
 /// Pueden estar en primer plano durante un directo y no son juegos.
 const NOT_GAMES: [&str; 14] = [
     "obs64.exe", "explorer.exe", "chrome.exe", "msedge.exe", "firefox.exe", "opera.exe", "brave.exe", "discord.exe",
     "vesktop.exe", "spotify.exe", "steamwebhelper.exe", "streamer-tuner-tool.exe", "applicationframehost.exe", "vlc.exe",
 ];
 
-/// Todo lo que se envía, ni un campo más. El receptor comprueba lo mismo.
+/// Todo lo que se envía de jugar y transmitir, ni un campo más. El receptor comprueba lo mismo.
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct Record {
     /// Al azar: permite corregir este resultado sin decir cuándo se midió.
@@ -55,6 +57,70 @@ pub struct Record {
     pub vram_pct: Option<f32>,
     pub gpu_pct: Option<f32>,
     pub minutes: u32,
+    pub mods: Option<String>,
+}
+
+/// Todo lo que se envía de una prueba de solo jugar.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct PlayRecord {
+    pub rid: String,
+    pub game: String,
+    pub gpu: String,
+    pub vram_gb: Option<u32>,
+    pub cpu: Option<String>,
+    pub ram_gb: Option<u32>,
+    pub headset: Option<String>,
+    pub vr: bool,
+    /// Tamaño del juego en pantalla; 0 en VR.
+    pub width: u32,
+    pub height: u32,
+    pub quality: String,
+    pub upscale: String,
+    pub framegen: bool,
+    pub mods: String,
+    pub game_fps: f32,
+    pub game_low: Option<f32>,
+    pub vram_pct: Option<f32>,
+    pub gpu_pct: Option<f32>,
+    pub minutes: u32,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(untagged)]
+pub enum Shared {
+    Stream(Record),
+    Play(PlayRecord),
+}
+
+impl Shared {
+    fn game(&self) -> &str {
+        match self {
+            Shared::Stream(r) => &r.game,
+            Shared::Play(r) => &r.game,
+        }
+    }
+
+    fn set_rid(&mut self, rid: &str) {
+        match self {
+            Shared::Stream(r) => r.rid = rid.into(),
+            Shared::Play(r) => r.rid = rid.into(),
+        }
+    }
+
+    fn post(&self, token: &str) -> Result<(), String> {
+        let to = match self {
+            Shared::Stream(_) => "results",
+            Shared::Play(_) => "plays",
+        };
+        net::share_post(to, token, &serde_json::to_vec(self).map_err(|_| "failed")?)
+    }
+}
+
+/// Lo que el usuario dijo de cómo juega.
+#[derive(Clone, Copy, Default)]
+struct Told<'a> {
+    quality: Option<&'a String>,
+    mods: Option<&'a String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -104,7 +170,7 @@ fn hardware(headset: Option<String>) -> Hardware {
 }
 
 /// Nombre del programa, sin carpeta. `None` si no parece un juego.
-fn game_name(exe: &str) -> Option<String> {
+pub fn game_name(exe: &str) -> Option<String> {
     let name = exe.rsplit(['\\', '/']).next()?.to_lowercase();
     let stem = name.strip_suffix(".exe")?;
     let fine = !stem.is_empty()
@@ -134,14 +200,20 @@ struct Measured {
     seconds: u32,
 }
 
-fn record(rid: &str, game: &str, setup: &ObsSetup, m: Measured, hw: &Hardware, quality: Option<&String>) -> Option<Record> {
+fn pct(v: Option<f32>) -> Option<f32> {
+    v.map(|v| tenth(v.clamp(0.0, 100.0)))
+}
+
+fn fps(v: Option<f32>) -> Option<f32> {
+    v.filter(|v| (1.0..=1000.0).contains(v)).map(tenth)
+}
+
+fn record(rid: &str, game: &str, setup: &ObsSetup, m: Measured, hw: &Hardware, told: Told) -> Option<Record> {
     let video = setup.video.as_ref()?;
     let main = setup.encodes.iter().find(|e| e.target == "main")?;
     if main.family == Family::Other || hw.gpu.is_empty() {
         return None;
     }
-    let pct = |v: Option<f32>| v.map(|v| tenth(v.clamp(0.0, 100.0)));
-    let fps = |v: Option<f32>| v.filter(|v| (1.0..=1000.0).contains(v)).map(tenth);
     Some(Record {
         rid: rid.into(),
         game: game_name(game)?,
@@ -157,7 +229,8 @@ fn record(rid: &str, game: &str, setup: &ObsSetup, m: Measured, hw: &Hardware, q
         preset: main.preset.clone().filter(|p| !p.is_empty() && p.len() <= 16 && p.chars().all(|c| c.is_ascii_alphanumeric())),
         bitrate: main.bitrate_kbps.filter(|b| (200..=100_000).contains(b)),
         vertical: m.vertical,
-        quality: quality.cloned(),
+        quality: told.quality.cloned(),
+        mods: told.mods.cloned(),
         game_fps: fps(m.game_fps),
         game_low: fps(m.game_low),
         lag: tenth(m.lag.clamp(0.0, 100.0)),
@@ -172,7 +245,7 @@ fn has_vertical(setup: &ObsSetup) -> bool {
     setup.encodes.iter().any(|e| e.target == "vertical")
 }
 
-fn from_live(r: &LiveReport, rid: &str, hw: &Hardware, quality: Option<&String>) -> Option<Record> {
+fn from_live(r: &LiveReport, rid: &str, hw: &Hardware, told: Told) -> Option<Record> {
     if r.duration_s < MIN_LIVE_S {
         return None;
     }
@@ -191,10 +264,54 @@ fn from_live(r: &LiveReport, rid: &str, hw: &Hardware, quality: Option<&String>)
         gpu_pct: mean(r.points.iter().filter_map(|p| p.gpu)),
         seconds: r.duration_s,
     };
-    record(rid, r.game.as_deref()?, setup, m, hw, quality)
+    record(rid, r.game.as_deref()?, setup, m, hw, told)
 }
 
-fn from_test(s: &GameSession, rid: &str, hw: &Hardware, quality: Option<&String>) -> Option<Record> {
+/// Solo jugar: con el juego descrito y sin OBS trabajando, para que los FPS se puedan comparar.
+fn from_play(s: &GameSession, rid: &str, hw: &Hardware) -> Option<PlayRecord> {
+    let vr = match s.mode {
+        Mode::VrOff => true,
+        Mode::FlatOff => false,
+        Mode::VrStream | Mode::FlatStream => return None,
+    };
+    let sum = &s.summary;
+    let obs_quiet = match &sum.obs_outputs {
+        Some(o) => o.is_empty(),
+        // OBS abierto pero sin conexión con la app: podría estar transmitiendo.
+        None => !sum.role_usage.iter().any(|p| p.role == crate::model::Role::Obs),
+    };
+    if s.incomplete || s.duration_s < MIN_TEST_S || !obs_quiet || hw.gpu.is_empty() {
+        return None;
+    }
+    let played = s.played.as_ref()?;
+    let (width, height) = if vr { (0, 0) } else { played.screen? };
+    let avg = if vr { sum.headset.as_ref().map(|h| h.fps) } else { sum.game_fps.as_ref().map(|f| f.avg) };
+    // El 95 % de los frames tardaron menos que esto.
+    let low = sum.detail.game_frametime_ms.as_ref().filter(|f| !vr && f.p95 > 0.0).map(|f| 1000.0 / f.p95);
+    Some(PlayRecord {
+        rid: rid.into(),
+        game: game_name(&s.game_exe)?,
+        gpu: hw.gpu.clone(),
+        vram_gb: hw.vram_gb,
+        cpu: hw.cpu.clone(),
+        ram_gb: hw.ram_gb,
+        headset: hw.headset.clone().filter(|_| vr),
+        vr,
+        width,
+        height,
+        quality: played.setup.quality.clone()?,
+        upscale: played.setup.upscale.clone()?,
+        framegen: played.setup.framegen,
+        mods: played.setup.mods.clone()?,
+        game_fps: fps(avg)?,
+        game_low: fps(low),
+        vram_pct: pct(sum.vram_pct.as_ref().map(|v| v.avg)),
+        gpu_pct: pct(sum.detail.gpu_pct.as_ref().map(|v| v.avg)),
+        minutes: (s.duration_s / 60).clamp(2, 1440),
+    })
+}
+
+fn from_test(s: &GameSession, rid: &str, hw: &Hardware, told: Told) -> Option<Record> {
     let vr = match s.mode {
         Mode::VrStream => true,
         Mode::FlatStream => false,
@@ -218,7 +335,10 @@ fn from_test(s: &GameSession, rid: &str, hw: &Hardware, quality: Option<&String>
         gpu_pct: sum.detail.gpu_pct.as_ref().map(|v| v.avg),
         seconds: s.duration_s,
     };
-    record(rid, &s.game_exe, setup, m, hw, quality)
+    // Si la prueba se hizo con un perfil, manda lo que decía el perfil.
+    let own = s.played.as_ref().map(|p| &p.setup);
+    let told = Told { quality: own.and_then(|p| p.quality.as_ref()).or(told.quality), mods: own.and_then(|p| p.mods.as_ref()).or(told.mods) };
+    record(rid, &s.game_exe, setup, m, hw, told)
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
@@ -234,14 +354,24 @@ struct Sent {
 #[serde(default)]
 struct Saved {
     enabled: Option<bool>,
+    /// Versión de lo que se aceptó compartir.
+    terms: u32,
     /// Clave al azar de este equipo: solo sirve para corregir o borrar lo enviado desde aquí.
     token: String,
     /// Por programa, en minúsculas.
     quality: BTreeMap<String, String>,
+    mods: BTreeMap<String, String>,
     sent: BTreeMap<String, Sent>,
 }
 
-fn random_hex(bytes: usize) -> Result<String, &'static str> {
+impl Saved {
+    /// `None`: hay que preguntar, por primera vez o porque ahora se envía algo más.
+    fn consent(&self) -> Option<bool> {
+        self.enabled.filter(|on| !on || self.terms >= TERMS)
+    }
+}
+
+pub fn random_hex(bytes: usize) -> Result<String, &'static str> {
     use windows::Win32::Security::Cryptography::{BCryptGenRandom, BCRYPT_USE_SYSTEM_PREFERRED_RNG};
     let mut buf = vec![0u8; bytes];
     unsafe { BCryptGenRandom(None, &mut buf, BCRYPT_USE_SYSTEM_PREFERRED_RNG) }.ok().map_err(|_| "failed")?;
@@ -269,26 +399,30 @@ impl Share {
     }
 
     /// Resultados que valen, con su identificador local, del más reciente al más antiguo.
-    fn records(lives: &[LiveReport], tests: &[GameSession], saved: &Saved, hw: &Hardware) -> Vec<(String, Record)> {
+    fn records(lives: &[LiveReport], tests: &[GameSession], saved: &Saved, hw: &Hardware) -> Vec<(String, Shared)> {
         let rid = |id: &str| saved.sent.get(id).map(|s| s.rid.clone()).unwrap_or_default();
-        let quality = |exe: &str| saved.quality.get(&game_name(exe)?);
-        let mut out: Vec<(String, Record)> = Vec::new();
+        let told = |exe: &str| {
+            let name = game_name(exe).unwrap_or_default();
+            Told { quality: saved.quality.get(&name), mods: saved.mods.get(&name) }
+        };
+        let mut out: Vec<(String, Shared)> = Vec::new();
         for r in lives {
             let id = format!("live:{}", r.id);
-            out.extend(from_live(r, &rid(&id), hw, r.game.as_deref().and_then(quality)).map(|x| (id, x)));
+            out.extend(from_live(r, &rid(&id), hw, r.game.as_deref().map(told).unwrap_or_default()).map(|x| (id, Shared::Stream(x))));
         }
         for s in tests {
             let id = format!("test:{}", s.id);
-            out.extend(from_test(s, &rid(&id), hw, quality(&s.game_exe)).map(|x| (id, x)));
+            let found = from_test(s, &rid(&id), hw, told(&s.game_exe)).map(Shared::Stream).or_else(|| from_play(s, &rid(&id), hw).map(Shared::Play));
+            out.extend(found.map(|x| (id, x)));
         }
         out
     }
 
     /// Envía lo que falte. Para en el primer fallo y lo intenta otra vez más tarde.
-    fn run(&self, all: Vec<(String, Record)>, post: impl Fn(&str, &Record) -> Result<(), String>) -> Result<usize, String> {
+    fn run(&self, all: Vec<(String, Shared)>, post: impl Fn(&str, &Shared) -> Result<(), String>) -> Result<usize, String> {
         let _one = LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let mut saved = self.load();
-        if saved.enabled != Some(true) || saved.token.is_empty() {
+        if saved.consent() != Some(true) || saved.token.is_empty() {
             return Ok(0);
         }
         let mut done = 0;
@@ -300,12 +434,13 @@ impl Share {
             if entry.as_ref().is_some_and(|e| !e.pending) {
                 continue;
             }
-            r.rid = match entry {
+            let rid = match entry {
                 Some(e) => e.rid,
                 None => random_hex(8)?,
             };
+            r.set_rid(&rid);
             // Se apunta antes de enviar: si se corta a medias, el reintento no crea un duplicado.
-            saved.sent.insert(id.clone(), Sent { rid: r.rid.clone(), pending: true });
+            saved.sent.insert(id.clone(), Sent { rid, pending: true });
             self.save(&saved)?;
             match post(&saved.token, &r) {
                 // Un resultado que el receptor no admite no se reintenta.
@@ -328,20 +463,23 @@ impl Share {
             s.token = random_hex(16)?;
         }
         s.enabled = Some(on);
+        s.terms = TERMS;
         self.save(&s)
     }
 
-    fn set_quality(&self, game: &str, quality: Option<&str>, ids: &[String]) -> Result<(), &'static str> {
+    fn set_details(&self, game: &str, quality: Option<&str>, mods: Option<&str>, ids: &[String]) -> Result<(), &'static str> {
         let game = game_name(game).ok_or("invalid_value")?;
-        if quality.is_some_and(|q| !QUALITIES.contains(&q)) {
+        if quality.is_some_and(|q| !QUALITIES.contains(&q)) || mods.is_some_and(|m| !MODS.contains(&m)) {
             return Err("invalid_value");
         }
         let _one = LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let mut s = self.load();
-        match quality {
-            Some(q) => s.quality.insert(game, q.into()),
-            None => s.quality.remove(&game),
-        };
+        for (map, value) in [(&mut s.quality, quality), (&mut s.mods, mods)] {
+            match value {
+                Some(v) => map.insert(game.clone(), v.into()),
+                None => map.remove(&game),
+            };
+        }
         // El último resultado de ese juego se corrige; los anteriores pudieron ser con otros gráficos.
         if let Some(e) = ids.first().and_then(|id| s.sent.get_mut(id)) {
             e.pending = true;
@@ -379,6 +517,33 @@ pub struct Row {
     pub family: Option<String>,
     pub preset: Option<String>,
     pub quality: Option<String>,
+    /// Cuántos de esos equipos usan mods.
+    #[serde(default)]
+    pub modded: u32,
+    #[serde(default)]
+    pub up: u32,
+    #[serde(default)]
+    pub down: u32,
+}
+
+/// Lo mismo para solo jugar.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct PlayRow {
+    pub game: String,
+    pub gpu: String,
+    pub vr: bool,
+    pub width: u32,
+    pub height: u32,
+    pub quality: String,
+    pub upscale: String,
+    pub framegen: bool,
+    pub mods: String,
+    pub pcs: u32,
+    pub game_fps: f32,
+    pub game_low: Option<f32>,
+    pub gpu_pct: Option<f32>,
+    pub up: u32,
+    pub down: u32,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -387,12 +552,22 @@ struct Published {
     updated: String,
     pcs: u32,
     rows: Vec<Row>,
+    #[serde(default)]
+    play: Vec<PlayRow>,
 }
 
 fn parse_published(body: &[u8]) -> Option<Published> {
     let mut p: Published = serde_json::from_slice(body).ok()?;
     p.rows.retain(|r| r.pcs >= 3 && r.stable <= r.pcs && (240..=4320).contains(&r.height) && (10..=240).contains(&r.fps));
     p.rows.truncate(MAX_ROWS);
+    p.play.retain(|r| {
+        r.pcs >= 3
+            && QUALITIES.contains(&r.quality.as_str())
+            && profiles::UPSCALES.contains(&r.upscale.as_str())
+            && MODS.contains(&r.mods.as_str())
+            && (1.0..=1000.0).contains(&r.game_fps)
+    });
+    p.play.truncate(MAX_ROWS);
     (p.v == 1).then_some(p)
 }
 
@@ -421,8 +596,11 @@ pub struct ShareStatus {
     /// Hay receptor en esta versión.
     available: bool,
     enabled: Option<bool>,
+    /// Ya había aceptado, pero ahora se comparte algo más.
+    renew: bool,
     sent: usize,
     quality: BTreeMap<String, String>,
+    mods: BTreeMap<String, String>,
 }
 
 #[derive(Serialize)]
@@ -432,13 +610,14 @@ pub struct Community {
     updated: String,
     pcs: u32,
     rows: Vec<Row>,
+    play: Vec<PlayRow>,
 }
 
 fn share(app: &AppHandle) -> Share {
     Share { root: app.state::<SessionState>().store.root().to_path_buf() }
 }
 
-fn collect(app: &AppHandle) -> Vec<(String, Record)> {
+fn collect(app: &AppHandle) -> Vec<(String, Shared)> {
     let store = &app.state::<SessionState>().store;
     let hw = hardware(store.load_vr_settings().headset);
     let t = app.state::<Timeline>();
@@ -453,18 +632,25 @@ pub async fn share_status(app: AppHandle) -> Result<ShareStatus, String> {
         let s = share(&app).load();
         ShareStatus {
             available: net::share_url().is_some(),
-            enabled: s.enabled,
+            enabled: s.consent(),
+            renew: s.enabled == Some(true) && s.consent().is_none(),
             sent: s.sent.values().filter(|e| !e.pending).count(),
             quality: s.quality,
+            mods: s.mods,
         }
     })
     .await
 }
 
-/// Lo que se enviaría ahora, tal cual. No envía nada.
+/// Lo que se enviaría ahora, tal cual: el último resultado de cada clase. No envía nada.
 #[tauri::command]
-pub async fn share_preview(app: AppHandle) -> Result<Vec<Record>, String> {
-    blocking(move || collect(&app).into_iter().take(3).map(|(_, r)| r).collect()).await
+pub async fn share_preview(app: AppHandle) -> Result<Vec<Shared>, String> {
+    blocking(move || {
+        let all = collect(&app);
+        let last = |play: bool| all.iter().map(|(_, r)| r).find(|r| matches!(r, Shared::Play(_)) == play).cloned();
+        [last(false), last(true)].into_iter().flatten().collect()
+    })
+    .await
 }
 
 #[tauri::command]
@@ -473,11 +659,11 @@ pub async fn share_set(on: bool, app: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub async fn share_quality(game: String, quality: Option<String>, app: AppHandle) -> Result<(), String> {
+pub async fn share_details(game: String, quality: Option<String>, mods: Option<String>, app: AppHandle) -> Result<(), String> {
     blocking(move || {
         let name = game_name(&game);
-        let ids: Vec<String> = collect(&app).into_iter().filter(|(_, r)| Some(&r.game) == name.as_ref()).map(|(id, _)| id).collect();
-        share(&app).set_quality(&game, quality.as_deref(), &ids)
+        let ids: Vec<String> = collect(&app).into_iter().filter(|(_, r)| Some(r.game()) == name.as_deref()).map(|(id, _)| id).collect();
+        share(&app).set_details(&game, quality.as_deref(), mods.as_deref(), &ids)
     })
     .await?
     .map_err(String::from)
@@ -488,24 +674,51 @@ pub async fn share_quality(game: String, quality: Option<String>, app: AppHandle
 pub async fn share_run(app: AppHandle) -> Result<usize, String> {
     blocking(move || {
         let s = share(&app);
-        if net::share_url().is_none() || s.load().enabled != Some(true) {
+        if net::share_url().is_none() || s.load().consent() != Some(true) {
             return Ok(0);
         }
-        s.run(collect(&app), |token, r| net::share_post(token, &serde_json::to_vec(r).map_err(|_| "failed")?))
+        s.run(collect(&app), |token, r| r.post(token))
     })
     .await?
 }
 
 #[tauri::command]
 pub async fn share_forget(app: AppHandle) -> Result<(), String> {
-    blocking(move || share(&app).forget(net::share_delete)).await?
+    blocking(move || {
+        let s = share(&app);
+        s.forget(net::share_delete)?;
+        Ok(Profiles::new(&s.root).clear_votes()?)
+    })
+    .await?
+}
+
+/// «Me funcionó» o no, de un perfil que salió de la comunidad y ya se probó aquí.
+#[tauri::command]
+pub async fn share_vote(id: String, ok: bool, app: AppHandle) -> Result<(), String> {
+    blocking(move || {
+        let s = share(&app);
+        let saved = s.load();
+        if saved.consent() != Some(true) || saved.token.is_empty() {
+            return Err("share_off".into());
+        }
+        let book = Profiles::new(&s.root);
+        let p = book.get(&id).ok_or("invalid_value")?;
+        let from = p.from.as_ref().ok_or("invalid_value")?;
+        if !profiles::tested(&p, &app.state::<SessionState>().store.list_sessions(&p.game)) {
+            return Err("not_tested".into());
+        }
+        let body = serde_json::json!({ "kind": from.kind, "combo": from.combo, "ok": ok });
+        net::share_post("votes", &saved.token, &serde_json::to_vec(&body).map_err(|_| "failed")?)?;
+        Ok(book.set_vote(&id, ok)?)
+    })
+    .await?
 }
 
 #[tauri::command]
 pub async fn community(app: AppHandle) -> Result<Community, String> {
     blocking(move || {
         let p = published(&share(&app).root)?;
-        Ok(Community { gpu: short_name(&crate::sampler::gpu_info().0), updated: p.updated, pcs: p.pcs, rows: p.rows })
+        Ok(Community { gpu: short_name(&crate::sampler::gpu_info().0), updated: p.updated, pcs: p.pcs, rows: p.rows, play: p.play })
     })
     .await?
 }
@@ -567,14 +780,14 @@ mod tests {
 
     #[test]
     fn record_has_exactly_the_agreed_fields() {
-        let r = from_live(&live("1", Some("RE4.exe")), "ab", &hw(), Some(&"high".into())).unwrap();
+        let r = from_live(&live("1", Some("RE4.exe")), "ab", &hw(), Told { quality: Some(&"high".into()), mods: None }).unwrap();
         assert_eq!((r.height, r.fps, r.vertical, r.game_low, r.gpu_pct), (936, 60, true, Some(90.0), Some(91.3)));
         // Sin VR no se dicen las gafas.
         assert_eq!((r.vr, r.headset.clone(), r.minutes), (false, None, 20));
         let v = serde_json::to_value(&r).unwrap();
         let mut keys: Vec<&str> = v.as_object().unwrap().keys().map(String::as_str).collect();
         keys.sort_unstable();
-        assert_eq!(keys, ["bitrate", "cpu", "family", "fps", "game", "game_fps", "game_low", "gpu", "gpu_pct", "headset", "height", "lag", "minutes", "preset", "quality", "ram_gb", "rid", "skipped", "vertical", "vr", "vram_gb", "vram_pct"]);
+        assert_eq!(keys, ["bitrate", "cpu", "family", "fps", "game", "game_fps", "game_low", "gpu", "gpu_pct", "headset", "height", "lag", "minutes", "mods", "preset", "quality", "ram_gb", "rid", "skipped", "vertical", "vr", "vram_gb", "vram_pct"]);
         let text = v.to_string();
         for private in ["secreto", "privada", "2026"] {
             assert!(!text.contains(private), "{private}");
@@ -583,12 +796,12 @@ mod tests {
 
     #[test]
     fn weak_results_are_left_out() {
-        assert!(from_live(&LiveReport { duration_s: 300, ..live("1", Some("re4.exe")) }, "", &hw(), None).is_none());
-        assert!(from_live(&live("1", None), "", &hw(), None).is_none());
-        assert!(from_live(&LiveReport { setup: None, ..live("1", Some("re4.exe")) }, "", &hw(), None).is_none());
+        assert!(from_live(&LiveReport { duration_s: 300, ..live("1", Some("re4.exe")) }, "", &hw(), Told::default()).is_none());
+        assert!(from_live(&live("1", None), "", &hw(), Told::default()).is_none());
+        assert!(from_live(&LiveReport { setup: None, ..live("1", Some("re4.exe")) }, "", &hw(), Told::default()).is_none());
         let mut blind = live("1", Some("re4.exe"));
         blind.points.iter_mut().for_each(|p| p.lag = None);
-        assert!(from_live(&blind, "", &hw(), None).is_none());
+        assert!(from_live(&blind, "", &hw(), Told::default()).is_none());
     }
 
     #[test]
@@ -596,7 +809,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let s = Share { root: dir.path().into() };
         let all = || Share::records(&[live("1", Some("re4.exe"))], &[], &s.load(), &hw());
-        let never = |_: &str, _: &Record| -> Result<(), String> { panic!("no debía enviar") };
+        let never = |_: &str, _: &Shared| -> Result<(), String> { panic!("no debía enviar") };
         assert_eq!(all().len(), 1);
         assert_eq!(s.run(all(), never), Ok(0));
         s.set_enabled(true).unwrap();
@@ -612,19 +825,20 @@ mod tests {
         let all = || Share::records(&lives, &[], &s.load(), &hw());
         assert_eq!(s.run(all(), |_, _| Err("network".into())), Err("network".to_string()));
         let seen = RefCell::new(Vec::new());
-        let post = |token: &str, r: &Record| {
+        let post = |token: &str, r: &Shared| {
             assert_eq!(token.len(), 32);
+            let Shared::Stream(r) = r else { panic!("era de directo") };
             seen.borrow_mut().push((r.rid.clone(), r.quality.clone()));
             Ok(())
         };
         assert_eq!(s.run(all(), post), Ok(2));
         assert_eq!(s.run(all(), post), Ok(0));
-        s.set_quality("RE4.exe", Some("high"), &["live:2".into(), "live:1".into()]).unwrap();
+        s.set_details("RE4.exe", Some("high"), Some("none"), &["live:2".into(), "live:1".into()]).unwrap();
         assert_eq!(s.run(all(), post), Ok(1));
         let seen = seen.into_inner();
         assert_ne!(seen[0].0, seen[1].0);
         assert_eq!(seen[2], (seen[0].0.clone(), Some("high".into())));
-        assert_eq!(s.set_quality("re4.exe", Some("god"), &[]), Err("invalid_value"));
+        assert_eq!(s.set_details("re4.exe", Some("god"), None, &[]), Err("invalid_value"));
     }
 
     #[test]
@@ -632,7 +846,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let s = on(dir.path());
         let all = || Share::records(&[live("2", Some("a.exe")), live("1", Some("b.exe"))], &[], &s.load(), &hw());
-        let post = |_: &str, r: &Record| if r.game == "a.exe" { Err("rejected".to_string()) } else { Ok(()) };
+        let post = |_: &str, r: &Shared| if r.game() == "a.exe" { Err("rejected".to_string()) } else { Ok(()) };
         assert_eq!(s.run(all(), post), Ok(1));
         assert_eq!(s.run(all(), |_, _| panic!("ya está")), Ok(0));
     }
@@ -665,29 +879,110 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let s = on(dir.path());
         let all = Share::records(&[live("1", Some("prueba-interna.exe"))], &[], &s.load(), &hw());
-        let post = |t: &str, r: &Record| net::share_post(t, &serde_json::to_vec(r).unwrap());
-        assert_eq!(s.run(all, post), Ok(1));
-        assert_eq!(net::share_post(&s.load().token, b"{}"), Err("rejected".to_string()));
+        assert_eq!(s.run(all, |t, r| r.post(t)), Ok(1));
+        assert_eq!(net::share_post("results", &s.load().token, b"{}"), Err("rejected".to_string()));
         s.forget(net::share_delete).unwrap();
     }
 
-    /// Con `node servidor/local.mjs 8787` en marcha: envía y borra de verdad, con datos inventados.
+    fn play_test(outputs: Option<Vec<String>>) -> GameSession {
+        use crate::stats::SeriesStats;
+        let st = |avg: f32, p95: f32| Some(SeriesStats { avg, p95, max: p95, n: 150 });
+        let mut summary: crate::rules::SessionSummary = serde_json::from_value(serde_json::json!({
+            "mode": "FlatOff", "vram_pct": null, "encoder_pct": null, "obs_dropped_pct": null, "obs_skipped_pct": null, "obs_output_fps": null,
+            "obs_encoder": null, "vr_streamer_encode_pct": null, "game_fps": null, "headset": null
+        }))
+        .unwrap();
+        summary.game_fps = st(92.34, 110.0);
+        summary.detail.game_frametime_ms = st(10.8, 12.5);
+        summary.obs_outputs = outputs;
+        GameSession {
+            id: "p1".into(),
+            game_exe: "RE4.exe".into(),
+            mode: Mode::FlatOff,
+            started_at: "2026-12-31T10:00:00".into(),
+            duration_s: 150,
+            incomplete: false,
+            summary,
+            recommendations: vec![],
+            obs_setup: Some(setup()),
+            played: Some(crate::profiles::Played {
+                profile: Some("perfil-secreto".into()),
+                setup: crate::profiles::GameSetup { quality: Some("high".into()), upscale: Some("quality".into()), framegen: false, mods: Some("none".into()) },
+                screen: Some((2560, 1440)),
+            }),
+        }
+    }
+
+    #[test]
+    fn play_tests_have_exactly_the_agreed_fields() {
+        let r = from_play(&play_test(Some(vec![])), "ab", &hw()).unwrap();
+        assert_eq!((r.width, r.height, r.game_fps, r.game_low, r.headset.clone()), (2560, 1440, 92.3, Some(80.0), None));
+        let v = serde_json::to_value(Shared::Play(r)).unwrap();
+        let mut keys: Vec<&str> = v.as_object().unwrap().keys().map(String::as_str).collect();
+        keys.sort_unstable();
+        assert_eq!(keys, ["cpu", "framegen", "game", "game_fps", "game_low", "gpu", "gpu_pct", "headset", "height", "minutes", "mods", "quality", "ram_gb", "rid", "upscale", "vr", "vram_gb", "vram_pct", "width"]);
+        for private in ["secreto", "2026"] {
+            assert!(!v.to_string().contains(private), "{private}");
+        }
+    }
+
+    #[test]
+    fn play_tests_that_cannot_be_compared_stay_here() {
+        assert!(from_play(&play_test(None), "", &hw()).is_some());
+        // OBS transmitiendo, sin describir el juego, sin tamaño, corta o en modo directo.
+        assert!(from_play(&play_test(Some(vec!["stream".into()])), "", &hw()).is_none());
+        let base = || play_test(Some(vec![]));
+        let mut vague = base();
+        vague.played.as_mut().unwrap().setup.mods = None;
+        let mut blind = base();
+        blind.played.as_mut().unwrap().screen = None;
+        for s in [vague, blind, GameSession { played: None, ..base() }, GameSession { duration_s: 60, ..base() }, GameSession { mode: Mode::FlatStream, ..base() }] {
+            assert!(from_play(&s, "", &hw()).is_none());
+        }
+    }
+
+    #[test]
+    fn old_permission_does_not_cover_new_data() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = Share { root: dir.path().into() };
+        std::fs::write(s.file(), r#"{"enabled":true,"token":"00000000000000000000000000000000","sent":{}}"#).unwrap();
+        assert_eq!(s.load().consent(), None);
+        assert_eq!(s.run(Share::records(&[], &[play_test(None)], &s.load(), &hw()), |_, _| panic!("no debía enviar")), Ok(0));
+        s.set_enabled(true).unwrap();
+        assert_eq!(s.load().consent(), Some(true));
+        // Quien dijo que no, no vuelve a ser preguntado.
+        std::fs::write(s.file(), r#"{"enabled":false}"#).unwrap();
+        assert_eq!(s.load().consent(), Some(false));
+    }
+
+    #[test]
+    fn published_data_from_before_play_tests_still_works() {
+        let row = r#"{"game":"re4.exe","gpu":"RTX 3070 Ti","vr":false,"width":2560,"height":1440,"quality":"high","upscale":"quality","framegen":false,"mods":"none","pcs":3,"game_fps":90,"game_low":null,"gpu_pct":97,"up":1,"down":0}"#;
+        let bad = row.replace("\"none\"", "\"<b>\"");
+        let p = parse_published(format!(r#"{{"v":1,"updated":"2027-01-10","pcs":9,"rows":[],"play":[{row},{bad}]}}"#).as_bytes()).unwrap();
+        assert_eq!(p.play.len(), 1);
+        assert_eq!(parse_published(br#"{"v":1,"updated":"2027-01-10","pcs":0,"rows":[]}"#).unwrap().play, []);
+    }
+
+    /// Con `node servidor/local.mjs 8787` en marcha: envía, opina y borra de verdad, con datos inventados.
     #[test]
     #[ignore]
     fn live_local_receiver() {
         let dir = tempfile::tempdir().unwrap();
         let pcs: Vec<Share> = (0..3).map(|i| on(&dir.path().join(i.to_string()))).collect();
-        let post = |t: &str, r: &Record| net::share_post(t, &serde_json::to_vec(r).unwrap());
         for s in &pcs {
-            let all = Share::records(&[live("1", Some("re4.exe"))], &[], &s.load(), &hw());
-            assert_eq!(s.run(all, post), Ok(1));
+            let all = Share::records(&[live("1", Some("re4.exe"))], &[play_test(Some(vec![]))], &s.load(), &hw());
+            assert_eq!(s.run(all, |t, r| r.post(t)), Ok(2));
         }
         let summary = || parse_published(&net::share_get_summary().unwrap()).unwrap();
         println!("{:?}", summary());
-        assert_eq!((summary().pcs, summary().rows[0].stable), (3, 3));
+        assert_eq!((summary().pcs, summary().rows[0].stable, summary().play[0].pcs), (3, 3, 3));
+        let vote = |combo: &str| net::share_post("votes", &pcs[1].load().token, serde_json::json!({"kind": "play", "combo": combo, "ok": true}).to_string().as_bytes());
+        assert_eq!(vote("re4.exe|RTX 3070 Ti|0|2560|1440|high|quality|0|none"), Ok(()));
+        assert_eq!(vote("re4.exe|RTX 3070 Ti|0|640|480|high|quality|0|none"), Err("rejected".to_string()));
+        assert_eq!(summary().play[0].up, 1);
         pcs[0].forget(net::share_delete).unwrap();
-        assert_eq!((summary().pcs, summary().rows.len()), (2, 0));
-        assert_eq!(net::share_post(&pcs[1].load().token, b"{}"), Err("rejected".to_string()));
+        assert_eq!((summary().pcs, summary().rows.len(), summary().play.len()), (2, 0, 0));
         println!("este PC: {:?}", hardware(None));
     }
 }

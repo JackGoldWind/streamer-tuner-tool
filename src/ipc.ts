@@ -130,6 +130,29 @@ export interface GameSession {
   recommendations: Recommendation[];
   /** Ajustes de OBS en la prueba; falta en las anteriores a la 0.5.0. */
   obs_setup?: ObsSetup | null;
+  /** Ajustes del juego en la prueba; falta en las anteriores a la 0.16. */
+  played?: { profile: string | null; setup: GameSetup; screen: [number, number] | null } | null;
+}
+/** `null`: el usuario no lo dijo. */
+export interface GameSetup {
+  quality: "low" | "medium" | "high" | "ultra" | null;
+  upscale: "native" | "quality" | "balanced" | "performance" | "ultra" | null;
+  framegen: boolean;
+  mods: "none" | "textures" | "graphics" | "performance" | "other" | null;
+}
+/** Perfil local de un juego. */
+export interface GameProfile {
+  id: string;
+  name: string;
+  game: string;
+  stream: boolean;
+  vr: boolean;
+  setup: GameSetup;
+  note: string;
+  obs: StreamPlan | null;
+  /** Fila de la comunidad de la que salió. */
+  from: { kind: "stream" | "play"; combo: string } | null;
+  vote: boolean | null;
 }
 export interface Baseline {
   taken_at: string;
@@ -454,8 +477,8 @@ export interface ObsSettings {
 export const obsSettings = () => invoke<ObsSettings>("obs_settings");
 export const obsState = () => invoke<ObsState>("obs_state");
 export const startBaseline = () => invoke<void>("start_baseline");
-export const startTest = (gameExe: string, pid: number | null, mode: Mode, durationS: number) =>
-  invoke<void>("start_test", { gameExe, pid, mode, durationS });
+export const startTest = (gameExe: string, pid: number | null, mode: Mode, durationS: number, profile: string | null) =>
+  invoke<void>("start_test", { gameExe, pid, mode, durationS, profile });
 export const sessionProgress = () => invoke<SessionProgress>("session_progress");
 export type EncoderFamily = "nvenc" | "amf" | "qsv" | "x264" | "other";
 export interface Encode {
@@ -780,14 +803,31 @@ export interface CommunityRow {
   family: EncoderFamily | null;
   preset: string | null;
   quality: string | null;
+  /** Cuántos de esos equipos usan mods. */
+  modded: number;
+  up: number;
+  down: number;
+}
+/** Lo mismo para solo jugar. */
+export interface PlayRow extends Pick<CommunityRow, "game" | "gpu" | "vr" | "pcs" | "up" | "down"> {
+  width: number;
+  height: number;
+  quality: NonNullable<GameSetup["quality"]>;
+  upscale: NonNullable<GameSetup["upscale"]>;
+  framegen: boolean;
+  mods: NonNullable<GameSetup["mods"]>;
+  game_fps: number;
+  game_low: number | null;
+  gpu_pct: number | null;
 }
 export interface Community {
   gpu: string;
   updated: string;
   pcs: number;
   rows: CommunityRow[];
+  play: PlayRow[];
 }
-/** Todo lo que sale del PC al compartir. */
+/** Todo lo que sale del PC al compartir una prueba con directo. */
 export interface ShareRecord {
   rid: string;
   game: string;
@@ -811,20 +851,35 @@ export interface ShareRecord {
   vram_pct: number | null;
   gpu_pct: number | null;
   minutes: number;
+  mods: string | null;
+}
+/** Y de una prueba de solo jugar. */
+export interface PlayRecord extends Pick<ShareRecord, "rid" | "game" | "gpu" | "vram_gb" | "cpu" | "ram_gb" | "headset" | "vr" | "game_fps" | "game_low" | "vram_pct" | "gpu_pct" | "minutes" | "quality" | "mods"> {
+  width: number;
+  height: number;
+  upscale: string;
+  framegen: boolean;
 }
 export interface ShareStatus {
   available: boolean;
   /** `null`: aún no se ha preguntado. */
   enabled: boolean | null;
+  /** Ya había aceptado, pero ahora se comparte algo más. */
+  renew: boolean;
   sent: number;
   /** Por programa, en minúsculas. */
   quality: Record<string, string>;
+  mods: Record<string, string>;
 }
 export const community = () => invoke<Community>("community");
 export const shareStatus = () => invoke<ShareStatus>("share_status");
-export const sharePreview = () => invoke<ShareRecord[]>("share_preview");
+export const sharePreview = () => invoke<(ShareRecord | PlayRecord)[]>("share_preview");
 export const shareSet = (on: boolean) => invoke<void>("share_set", { on });
-export const shareQuality = (game: string, quality: string | null) => invoke<void>("share_quality", { game, quality });
+export const shareDetails = (game: string, quality: string | null, mods: string | null) => invoke<void>("share_details", { game, quality, mods });
+export const shareVote = (id: string, ok: boolean) => invoke<void>("share_vote", { id, ok });
+export const profilesList = () => invoke<GameProfile[]>("profiles_list");
+export const profileSave = (profile: GameProfile) => invoke<GameProfile>("profile_save", { profile });
+export const profileRemove = (id: string) => invoke<void>("profile_remove", { id });
 export const shareRun = () => invoke<number>("share_run");
 export const shareForget = () => invoke<void>("share_forget");
 export const streamReports = () => invoke<StreamReports>("stream_reports");
@@ -860,7 +915,7 @@ export const isGameSession = (r: Baseline | GameSession): r is GameSession => "i
 /** Qué vista arrancó la sesión en curso, para llevarle los errores que llegan por evento. */
 export const sessionOwner: { kind: "baseline" | "test" | null } = { kind: null };
 
-const KNOWN_ERRORS = [
+const KNOWN_ERRORS = ["profiles_unreadable", "share_off", "not_tested", "network", "rejected", 
   "obs_not_connected",
   "session_running",
   "game_not_running",
