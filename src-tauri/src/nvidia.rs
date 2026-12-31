@@ -1,11 +1,12 @@
-//! Ajustes de NVIDIA de cada juego, los mismos del Panel de control, por su vía oficial (NVAPI DRS).
-//! Solo se tocan los de `SETTINGS`. Antes de cambiar nada se guarda lo que había (`nvidia.json`)
+//! Ajustes de NVIDIA de cada juego, los del Panel de control y los que no enseña, por NVAPI DRS.
+//! Solo se tocan los de `BASIC` y los de `data/nvidia.tsv`, y nunca los generales. Antes de cambiar nada se guarda lo que había (`nvidia.json`)
 //! y al deshacer se respeta lo que se haya cambiado después fuera de la app.
 
 use std::collections::BTreeMap;
 use std::ffi::c_void;
+use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{LazyLock, Mutex, OnceLock};
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State};
@@ -20,38 +21,48 @@ pub const ARG_SET: &str = "--set-nvidia-game";
 struct Setting {
     key: &'static str,
     id: u32,
-    default: u32,
+    default: u64,
     /// Vacío: el valor es un número.
-    values: &'static [(&'static str, u32)],
+    values: &'static [(&'static str, u64)],
     /// Interruptor de otro ajuste: se pone solo con él y no se enseña.
     owner: &'static str,
+    /// Valor del interruptor encendido.
+    on: u64,
+    /// Números admitidos, además del 0.
+    range: RangeInclusive<u64>,
+    /// De `nvidia.tsv`: sin valor puesto por el usuario es `none`, lo que decida NVIDIA.
+    extra: bool,
+    /// Cambia los FPS de forma que la prueba ya no se compara con otros equipos.
+    unfair: bool,
+    /// Se guarda en 64 bits.
+    wide: bool,
 }
 
-const fn pick(key: &'static str, id: u32, default: u32, values: &'static [(&'static str, u32)]) -> Setting {
-    Setting { key, id, default, values, owner: "" }
+const fn pick(key: &'static str, id: u32, default: u64, values: &'static [(&'static str, u64)]) -> Setting {
+    Setting { key, id, default, values, owner: "", on: 1, range: 20..=1000, extra: false, unfair: false, wide: false }
 }
 const fn switch(key: &'static str, id: u32, owner: &'static str) -> Setting {
-    Setting { key, id, default: 0, values: &[], owner }
+    Setting { owner, ..pick(key, id, 0, &[]) }
 }
-const OFF_ON: &[(&str, u32)] = &[("off", 0), ("on", 1)];
-const LATEST: u32 = 0x00ff_ffff;
+const OFF_ON: &[(&str, u64)] = &[("off", 0), ("on", 1)];
+const LATEST: u64 = 0x00ff_ffff;
 
 /// Identificadores y valores de NvApiDriverSettings.h, con las mismas claves que `src/nvidia.ts`.
-static SETTINGS: [Setting; 30] = [
+static BASIC: [Setting; 30] = [
     pick("limit", 0x1083_5002, 0, &[]),
     // «Fotogramas pre-renderizados»: 1 es lo que el Panel llama latencia baja «Activado».
-    pick("latency", 0x007B_A09E, 0, &[("app", 0), ("low", 1)]),
+    pick("latency", 0x007B_A09E, 0, &[("app", 0), ("low", 1), ("n2", 2), ("n3", 3), ("n4", 4)]),
     pick("power", 0x1057_EB71, 5, &[("normal", 5), ("max", 1), ("adaptive", 0)]),
     pick("threads", 0x20C1_221E, 0, &[("auto", 0), ("on", 1), ("off", 2)]),
-    pick("vsync", 0x00A8_79CF, 0x6092_5292, &[("app", 0x6092_5292), ("off", 0x0841_6747), ("on", 0x4781_4940), ("fast", 0x1888_8888), ("half", 0x3261_0244)]),
+    pick("vsync", 0x00A8_79CF, 0x6092_5292, &[("app", 0x6092_5292), ("off", 0x0841_6747), ("on", 0x4781_4940), ("fast", 0x1888_8888), ("half", 0x3261_0244), ("third", 0x7127_1021), ("quarter", 0x1324_5256)]),
     pick("tear", 0x005A_375C, 0x9686_1077, &[("off", 0x9686_1077), ("on", 0x9994_1284)]),
     pick("gsync", 0x10A8_79CF, 0, &[("allow", 0), ("off", 1), ("fixed", 4)]),
     pick("refresh", 0x0064_B541, 0, &[("app", 0), ("max", 1)]),
     pick("triple", 0x20FD_D1F9, 0, OFF_ON),
-    pick("dlss_model", 0x10E4_1DF3, 0, &[("game", 0), ("latest", LATEST), ("e", 5), ("j", 10), ("k", 11), ("l", 12), ("m", 13)]),
+    pick("dlss_model", 0x10E4_1DF3, 0, &[("game", 0), ("latest", LATEST), ("a", 1), ("b", 2), ("c", 3), ("d", 4), ("e", 5), ("f", 6), ("j", 10), ("k", 11), ("l", 12), ("m", 13), ("n", 14), ("o", 15)]),
     switch("dlss_dll", 0x10E4_1E01, "dlss_model"),
-    pick("dlss_mode", 0x10AF_B768, 3, &[("game", 3), ("dlaa", 4), ("quality", 2), ("balanced", 1), ("performance", 0), ("ultra", 5)]),
-    pick("rr_model", 0x10E4_1DF7, 0, &[("game", 0), ("latest", LATEST)]),
+    pick("dlss_mode", 0x10AF_B768, 3, &[("game", 3), ("dlaa", 4), ("quality", 2), ("balanced", 1), ("performance", 0), ("ultra", 5), ("custom", 6)]),
+    pick("rr_model", 0x10E4_1DF7, 0, &[("game", 0), ("latest", LATEST), ("a", 1), ("b", 2), ("c", 3), ("d", 4), ("e", 5), ("f", 6)]),
     switch("rr_dll", 0x10E4_1E02, "rr_model"),
     pick("fg_dll", 0x10E4_1E03, 0, OFF_ON),
     pick("texture", 0x00CE_2691, 0, &[("high_quality", 0xffff_fff6), ("quality", 0), ("performance", 0xa), ("high_performance", 0x14)]),
@@ -71,7 +82,37 @@ static SETTINGS: [Setting; 30] = [
     pick("vr_frames", 0x1011_1133, 1, &[("n1", 1), ("app", 0), ("n2", 2), ("n3", 3)]),
     pick("ansel", 0x1075_D972, 1, &[("on", 1), ("off", 0)]),
 ];
-const LIMIT: std::ops::RangeInclusive<u32> = 20..=1000;
+const NONE: &str = "none";
+
+/// Los de `BASIC` y, detrás, los de la lista reducida de NVIDIA Profile Inspector.
+static SETTINGS: LazyLock<Vec<Setting>> = LazyLock::new(|| {
+    let mut all: Vec<Setting> = BASIC.iter().map(|s| Setting { range: s.range.clone(), ..*s }).collect();
+    all.extend(include_str!("../data/nvidia.tsv").lines().filter(|l| !l.starts_with('#')).filter_map(extra));
+    // La latencia ultrabaja son dos: el segundo es lo que enseña el Panel de control.
+    all.push(Setting { on: 2, extra: true, ..switch("x_ull_cpl", 0x0005_F543, "x_ull") });
+    all
+});
+
+/// Una fila: clave, id, grupo, fps, solo, marcas, valores (`nombre=hex`,
+/// `#mínimo..máximo` o `#hex`) y nombre en Inspector.
+fn extra(line: &'static str) -> Option<Setting> {
+    let c: Vec<&'static str> = line.split('\t').collect();
+    let [key, id, _, _, _, flags, values, _] = c[..] else { return None };
+    let (mut list, mut range) = (Vec::new(), 0..=u64::from(u32::MAX));
+    if let Some(number) = values.strip_prefix('#') {
+        if let Some((a, b)) = number.split_once("..") {
+            range = a.parse().ok()?..=b.parse().ok()?;
+        }
+    } else {
+        for v in values.split(' ') {
+            let (name, hex) = v.split_once('=')?;
+            list.push((name, u64::from_str_radix(hex, 16).ok()?));
+        }
+    }
+    let id = u32::from_str_radix(id, 16).ok()?;
+    // Vive lo que la app: se construye una sola vez.
+    Some(Setting { range, extra: true, unfair: flags.contains('u'), wide: flags.contains('q'), ..pick(key, id, 0, list.leak()) })
+}
 
 fn setting(key: &str) -> Option<&'static Setting> {
     SETTINGS.iter().find(|s| s.key == key)
@@ -86,25 +127,36 @@ impl Setting {
         SETTINGS.iter().find(|s| s.owner == self.key)
     }
 
-    fn name(&self, v: u32) -> Option<Value> {
+    fn number(&self, v: u64) -> bool {
+        self.values.is_empty() && (v == 0 || self.range.contains(&v))
+    }
+
+    fn name(&self, v: u64) -> Option<Value> {
         if self.values.is_empty() {
-            return (v == 0 || LIMIT.contains(&v)).then_some(Value::Number(v));
+            return self.number(v).then_some(Value::Number(v));
         }
         self.values.iter().find(|(_, x)| *x == v).map(|(n, _)| Value::Name(n.to_string()))
     }
 
-    fn raw(&self, v: &Value) -> Option<u32> {
+    /// Valor para el controlador; por dentro, `None` es quitar lo que puso el usuario.
+    fn raw(&self, v: &Value) -> Option<Option<u64>> {
         match v {
-            Value::Number(n) => (self.values.is_empty() && (*n == 0 || LIMIT.contains(n))).then_some(*n),
-            Value::Name(n) => self.values.iter().find(|(x, _)| x == n).map(|(_, v)| *v),
+            Value::Number(n) => self.number(*n).then_some(Some(*n)),
+            Value::Name(n) if self.extra && n == NONE => Some(None),
+            Value::Name(n) => self.values.iter().find(|(x, _)| x == n).map(|(_, v)| Some(*v)),
         }
+    }
+
+    /// Lo que vale un ajuste del que no se dice nada.
+    fn usual(&self) -> Option<u64> {
+        (!self.extra).then_some(self.default)
     }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(untagged)]
 pub enum Value {
-    Number(u32),
+    Number(u64),
     Name(String),
 }
 
@@ -116,7 +168,7 @@ pub struct NvSetup(BTreeMap<String, Option<Value>>);
 
 impl NvSetup {
     /// Valores para el controlador; error si alguno no está en la lista.
-    fn raw(&self) -> Result<Vec<(&'static Setting, u32)>, &'static str> {
+    fn raw(&self) -> Result<Vec<(&'static Setting, Option<u64>)>, &'static str> {
         let known = self.0.iter().filter_map(|(k, v)| Some((k, v.as_ref()?)));
         known.map(|(k, v)| setting(k).filter(|s| s.owner.is_empty()).and_then(|s| Some((s, s.raw(v)?))).ok_or("invalid_value")).collect()
     }
@@ -130,7 +182,7 @@ impl NvSetup {
         self.0.iter().all(|(k, v)| match (v, now.0.get(k)) {
             (None, _) => true,
             (want, Some(have)) => want == have,
-            (Some(want), None) => setting(k).is_some_and(|s| s.raw(want) == Some(s.default)),
+            (Some(want), None) => setting(k).is_some_and(|s| s.raw(want) == Some(s.usual())),
         })
     }
 
@@ -142,7 +194,8 @@ impl NvSetup {
     /// No si hay un límite, ni si NVIDIA cambia por su cuenta el escalado o los bordes.
     pub fn fair(&self) -> bool {
         let same = |key, normal| !self.0.contains_key(key) || self.is(key, &[normal]);
-        self.0.get("limit") == Some(&Some(Value::Number(0))) && self.is("vsync", &["app", "off", "fast"]) && same("dlss_mode", "game") && same("aa", "app")
+        let changed = |s: &Setting| s.unfair && self.0.contains_key(s.key) && !self.is(s.key, &[NONE]);
+        !SETTINGS.iter().any(changed) && self.0.get("limit") == Some(&Some(Value::Number(0))) && self.is("vsync", &["app", "off", "fast"]) && same("dlss_mode", "game") && same("aa", "app")
     }
 }
 
@@ -154,12 +207,12 @@ enum Before {
     Inherited,
     /// Lo puso NVIDIA de fábrica.
     Predefined,
-    User(u32),
+    User(u64),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Op {
-    Set(u32),
+    Set(u64),
     Clear,
     Factory,
 }
@@ -167,7 +220,8 @@ enum Op {
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
 struct Saved {
     before: Before,
-    after: u32,
+    /// `None`: la app quitó lo que había puesto el usuario.
+    after: Option<u64>,
 }
 
 /// Por juego y ajuste: lo primero que había, aunque se cambie varias veces.
@@ -178,6 +232,17 @@ type Ops = Vec<(&'static Setting, Op)>;
 fn plan(now: &Current, want: &NvSetup) -> Result<Ops, &'static str> {
     let mut ops = Vec::new();
     for (s, v) in want.raw()? {
+        if s.extra {
+            for (s, v) in [Some((s, v)), s.switch().map(|sw| (sw, v.map(|v| if v == 0 { 0 } else { sw.on })))].into_iter().flatten() {
+                match v {
+                    Some(v) if now.own.get(s.key).is_none_or(|o| o.value != v) => ops.push((s, Op::Set(v))),
+                    None if now.user(s).is_some() => ops.push((s, now.without(s))),
+                    _ => {}
+                }
+            }
+            continue;
+        }
+        let v = v.unwrap_or(s.default);
         if now.effective(s) == v {
             continue;
         }
@@ -200,17 +265,18 @@ fn undo(now: &Current, saved: &BTreeMap<String, Saved>) -> (Ops, usize) {
     let mut kept = 0;
     for (key, s) in saved {
         let Some(st) = setting(key) else { continue };
-        match now.own.get(st.key) {
-            Some((v, _)) if *v == s.after => ops.push((
-                st,
-                match s.before {
-                    Before::Inherited => Op::Clear,
-                    Before::Predefined => Op::Factory,
-                    Before::User(v) => Op::Set(v),
-                },
-            )),
-            _ => kept += 1,
+        if !now.is_ours(st, s) {
+            kept += 1;
+            continue;
         }
+        ops.push((
+            st,
+            match s.before {
+                Before::Inherited => Op::Clear,
+                Before::Predefined => Op::Factory,
+                Before::User(v) => Op::Set(v),
+            },
+        ));
     }
     (ops, kept)
 }
@@ -231,11 +297,22 @@ fn decode(text: &str) -> Option<Ops> {
             let op = match v {
                 "clear" => Op::Clear,
                 "factory" => Op::Factory,
-                v => Op::Set(u32::from_str_radix(v, 16).ok()?),
+                v => Op::Set(u64::from_str_radix(v, 16).ok()?),
             };
-            Some((setting(k)?, op))
+            let s = setting(k)?;
+            let fits = !matches!(op, Op::Set(v) if !s.wide && v > u32::MAX.into());
+            fits.then_some((s, op))
         })
         .collect()
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Own {
+    value: u64,
+    /// Es el valor que puso NVIDIA.
+    factory: bool,
+    /// NVIDIA trae un valor propio para este juego, aunque ahora haya otro.
+    has_factory: bool,
 }
 
 /// Estado de un juego en el controlador.
@@ -243,41 +320,65 @@ fn decode(text: &str) -> Option<Ops> {
 struct Current {
     profile: Option<String>,
     programs: u32,
-    /// Ajustes que están en el perfil del juego; `true` = de fábrica.
-    own: BTreeMap<&'static str, (u32, bool)>,
+    /// Ajustes que están en el perfil del juego.
+    own: BTreeMap<&'static str, Own>,
     /// Ajustes generales (perfil base).
-    base: BTreeMap<&'static str, u32>,
+    base: BTreeMap<&'static str, u64>,
 }
 
 impl Current {
-    fn value(&self, s: &Setting) -> u32 {
-        self.own.get(s.key).map(|(v, _)| *v).or_else(|| self.base.get(s.key).copied()).unwrap_or(s.default)
+    fn value(&self, s: &Setting) -> u64 {
+        self.own.get(s.key).map(|o| o.value).or_else(|| self.base.get(s.key).copied()).unwrap_or(s.default)
     }
 
     /// Lo que de verdad hace: un nivel sin su modo activado no cuenta.
-    fn effective(&self, s: &Setting) -> u32 {
+    fn effective(&self, s: &Setting) -> u64 {
         let idle = s.switch().is_some_and(|sw| sw.key.ends_with("_mode") && self.value(sw) == 0);
         if idle { s.default } else { self.value(s) }
     }
 
     fn setup(&self) -> NvSetup {
-        NvSetup(shown().map(|s| (s.key.to_string(), s.name(self.effective(s)))).collect())
+        let one = |s: &Setting| Some((s.key.to_string(), s.name(if s.extra { self.user(s)? } else { self.effective(s) })));
+        NvSetup(shown().filter_map(one).collect())
+    }
+
+    /// Lo que vale por NVIDIA o por los ajustes generales en los que el usuario no ha tocado aquí.
+    fn given(&self) -> BTreeMap<&'static str, Option<Value>> {
+        let one = |s: &'static Setting| Some((s.key, s.name(self.own.get(s.key).map(|o| o.value).or_else(|| self.base.get(s.key).copied())?)));
+        shown().filter(|s| s.extra && self.user(s).is_none()).filter_map(one).collect()
+    }
+
+    /// Valor puesto en este juego por alguien que no es NVIDIA.
+    fn user(&self, s: &Setting) -> Option<u64> {
+        self.own.get(s.key).filter(|o| !o.factory).map(|o| o.value)
+    }
+
+    fn without(&self, s: &Setting) -> Op {
+        if self.own.get(s.key).is_some_and(|o| o.has_factory) { Op::Factory } else { Op::Clear }
+    }
+
+    /// ¿Sigue como lo dejó la app?
+    fn is_ours(&self, s: &Setting, saved: &Saved) -> bool {
+        match saved.after {
+            Some(v) => self.own.get(s.key).is_some_and(|o| o.value == v),
+            None => self.user(s).is_none(),
+        }
     }
 
     fn before(&self, s: &Setting) -> Before {
         match self.own.get(s.key) {
             None => Before::Inherited,
-            Some((_, true)) => Before::Predefined,
-            Some((v, false)) => Before::User(*v),
+            Some(o) if o.factory => Before::Predefined,
+            Some(o) => Before::User(o.value),
         }
     }
 
     /// ¿Quedó escrito lo que se pidió?
     fn matches(&self, ops: &Ops) -> bool {
         ops.iter().all(|(s, op)| match op {
-            Op::Set(v) => self.own.get(s.key).is_some_and(|(x, _)| x == v),
+            Op::Set(v) => self.own.get(s.key).is_some_and(|o| o.value == *v),
             Op::Clear => !self.own.contains_key(s.key),
-            Op::Factory => self.own.get(s.key).is_none_or(|(_, factory)| *factory),
+            Op::Factory => self.own.get(s.key).is_none_or(|o| o.factory),
         })
     }
 }
@@ -293,7 +394,11 @@ const EXECUTABLE_NOT_FOUND: i32 = -166;
 const PATH_AMBIGUOUS: i32 = -182;
 const NO_PRIVILEGE: [i32; 2] = [-137, -175];
 
-/// `NVDRS_SETTING_V1`. Las uniones ocupan 4100 bytes; los DWORD van al principio.
+/// Tipos de `NVDRS_SETTING_TYPE` que se manejan.
+const DWORD: u32 = 0;
+const QWORD: u32 = 4;
+
+/// `NVDRS_SETTING_V1`. Las uniones ocupan 4100 bytes; los números van al principio.
 #[repr(C, packed(4))]
 struct RawSetting {
     version: u32,
@@ -365,8 +470,8 @@ struct Api {
     create_profile: unsafe extern "C" fn(Handle, *mut RawProfile, *mut Handle) -> i32,
     delete_profile: unsafe extern "C" fn(Handle, Handle) -> i32,
     create_app: unsafe extern "C" fn(Handle, Handle, *mut RawApp) -> i32,
-    get: unsafe extern "C" fn(Handle, Handle, u32, *mut RawSetting) -> i32,
-    set: unsafe extern "C" fn(Handle, Handle, *mut RawSetting) -> i32,
+    get: unsafe extern "C" fn(Handle, Handle, u32, *mut RawSetting, *mut u32) -> i32,
+    set: unsafe extern "C" fn(Handle, Handle, *mut RawSetting, u32, u32) -> i32,
     clear: unsafe extern "C" fn(Handle, Handle, u32) -> i32,
     factory: unsafe extern "C" fn(Handle, Handle, u32) -> i32,
     _lib: libloading::os::windows::Library,
@@ -383,6 +488,16 @@ impl Api {
             macro_rules! f {
                 ($id:expr) => {{
                     let p = query($id);
+                    if p.is_null() {
+                        return None;
+                    }
+                    std::mem::transmute(p)
+                }};
+                // La función nueva, que también admite los ajustes ocultos, o la de siempre.
+                // Las de siempre no leen los parámetros de más (convención de llamada x64).
+                ($new:expr, $old:expr) => {{
+                    let p = query($new);
+                    let p = if p.is_null() { query($old) } else { p };
                     if p.is_null() {
                         return None;
                     }
@@ -407,10 +522,10 @@ impl Api {
                 create_profile: f!(0xcc17_6068),
                 delete_profile: f!(0x1709_3206),
                 create_app: f!(0x4347_a9de),
-                get: f!(0x73bf_8338),
-                set: f!(0x577d_d202),
-                clear: f!(0xe4a2_6362),
-                factory: f!(0x53f0_381e),
+                get: f!(0xea99_498d, 0x73bf_8338),
+                set: f!(0x8a2c_f5f5, 0x577d_d202),
+                clear: f!(0xd20d_29df, 0xe4a2_6362),
+                factory: f!(0x7dd5_b261, 0x53f0_381e),
                 _lib: lib,
             })
         }
@@ -492,13 +607,20 @@ impl Session {
     }
 
     /// Valor y si es de fábrica; `None` si no está en ese perfil.
-    fn get(&self, p: Handle, s: &Setting) -> Result<Option<(u32, bool)>, &'static str> {
+    fn get(&self, p: Handle, s: &Setting) -> Result<Option<Own>, &'static str> {
         let mut r = zeroed::<RawSetting>();
         r.version = version::<RawSetting>();
-        match unsafe { (self.api.get)(self.h, p, s.id, &mut *r) } {
+        match unsafe { (self.api.get)(self.h, p, s.id, &mut *r, &mut 0) } {
             SETTING_NOT_FOUND => Ok(None),
-            // 0 = DWORD y 0 = en este perfil; lo heredado se lee del perfil base.
-            code => check(code).map(|()| (r.kind == 0 && r.location == 0).then_some((r.current[0], r.is_predefined != 0))),
+            // 0 = en este perfil; lo heredado se lee del perfil base.
+            code => check(code).map(|()| {
+                let value = match r.kind {
+                    DWORD => u64::from(r.current[0]),
+                    QWORD => u64::from(r.current[0]) | u64::from(r.current[1]) << 32,
+                    _ => return None,
+                };
+                (r.location == 0).then_some(Own { value, factory: r.is_predefined != 0, has_factory: r.predefined_valid != 0 })
+            }),
         }
     }
 
@@ -506,16 +628,16 @@ impl Session {
         let mut out = Current::default();
         let mut base = std::ptr::null_mut();
         check(unsafe { (self.api.base)(self.h, &mut base) })?;
-        for s in &SETTINGS {
-            if let Some((v, _)) = self.get(base, s)? {
-                out.base.insert(s.key, v);
+        for s in SETTINGS.iter() {
+            if let Some(o) = self.get(base, s)? {
+                out.base.insert(s.key, o.value);
             }
         }
         if let Some(p) = self.find(game)? {
             let i = self.info(p)?;
             out.profile = Some(text(&i.name));
             out.programs = i.apps;
-            for s in &SETTINGS {
+            for s in SETTINGS.iter() {
                 if let Some(v) = self.get(p, s)? {
                     out.own.insert(s.key, v);
                 }
@@ -548,8 +670,13 @@ impl Session {
                     let mut r = zeroed::<RawSetting>();
                     r.version = version::<RawSetting>();
                     r.id = s.id;
-                    r.current[0] = *v;
-                    unsafe { (self.api.set)(self.h, p, &mut *r) }
+                    r.kind = if s.wide { QWORD } else { DWORD };
+                    r.current[0] = *v as u32;
+                    r.current[1] = (*v >> 32) as u32;
+                    match unsafe { (self.api.set)(self.h, p, &mut *r, 0, 0) } {
+                        SETTING_NOT_FOUND => return Err("nv_unknown"),
+                        code => code,
+                    }
                 }
                 Op::Clear => unsafe { (self.api.clear)(self.h, p, s.id) },
                 Op::Factory => unsafe { (self.api.factory)(self.h, p, s.id) },
@@ -668,9 +795,9 @@ impl Nvidia {
         let mut next = old.clone();
         let saved = next.entry(game.to_string()).or_default();
         for (s, op) in &ops {
-            let Op::Set(after) = *op else { continue };
+            let after = if let Op::Set(v) = *op { Some(v) } else { None };
             // Si lo de ahora no es lo que puso la app, alguien lo cambió: eso es lo que hay que recordar.
-            let ours = saved.get(s.key).filter(|x| now.own.get(s.key).is_some_and(|(v, _)| *v == x.after));
+            let ours = saved.get(s.key).filter(|x| now.is_ours(s, x));
             let before = ours.map_or_else(|| now.before(s), |x| x.before);
             saved.insert(s.key.to_string(), Saved { before, after });
         }
@@ -682,6 +809,15 @@ impl Nvidia {
                 let _ = self.keep(&old);
             }
         })?;
+        // Lo que ha vuelto a como estaba ya no tiene nada que deshacer.
+        if let Some(saved) = next.get_mut(game) {
+            let pending = |x: &Saved| x.after.map_or(matches!(x.before, Before::User(_)), |v| x.before != Before::User(v));
+            saved.retain(|_, x| pending(x));
+            if saved.is_empty() {
+                next.remove(game);
+            }
+            self.keep(&next)?;
+        }
         Ok(ops.len())
     }
 
@@ -718,7 +854,8 @@ impl Nvidia {
         let now = self.read(game)?;
         Ok(NvState {
             setup: now.setup(),
-            own: shown().map(|s| s.key).filter(|k| now.own.contains_key(k)).collect(),
+            own: shown().filter(|s| if s.extra { now.user(s).is_some() } else { now.own.contains_key(s.key) }).map(|s| s.key).collect(),
+            given: now.given(),
             changed: self.backups()?.get(game).map(|b| b.keys().map(|k| setting(k).map_or(k.clone(), |s| if s.owner.is_empty() { k.clone() } else { s.owner.into() })).collect()).unwrap_or_default(),
             shared: now.programs > 1,
             profile: now.profile,
@@ -736,6 +873,8 @@ pub struct NvState {
     setup: NvSetup,
     /// Ajustes propios del juego; el resto sale de los generales.
     own: Vec<&'static str>,
+    /// Ajustes ocultos que el usuario no ha tocado y ya traen valor.
+    given: BTreeMap<&'static str, Option<Value>>,
     /// Los que cambió la app y puede devolver a como estaban.
     changed: std::collections::BTreeSet<String>,
     /// Resizable BAR activo en el equipo.
@@ -794,6 +933,10 @@ mod tests {
         NvSetup(pairs.iter().map(|(k, v)| (k.to_string(), Some(v.parse().map_or_else(|_| Value::Name(v.to_string()), Value::Number)))).collect())
     }
 
+    fn own(value: u64) -> Own {
+        Own { value, factory: false, has_factory: false }
+    }
+
     fn want(limit: u32, vsync: &str, power: &str) -> NvSetup {
         nv(&[("limit", &limit.to_string()), ("vsync", vsync), ("power", power)])
     }
@@ -811,11 +954,11 @@ mod tests {
     #[test]
     fn inherited_values_come_from_the_general_settings() {
         let mut c = Current::default();
-        assert_eq!(c.setup().0.len(), shown().count());
-        assert!(shown().all(|s| get(&c.setup(), s.key) == s.name(s.default) && s.name(s.default).is_some()));
+        assert_eq!(c.setup().0.len(), shown().filter(|s| !s.extra).count());
+        assert!(shown().filter(|s| !s.extra).all(|s| get(&c.setup(), s.key) == s.name(s.default) && s.name(s.default).is_some()));
         c.base.insert("power", 1);
-        c.own.insert("limit", (60, false));
-        c.own.insert("texture", (0x1234, false));
+        c.own.insert("limit", own(60));
+        c.own.insert("texture", own(0x1234));
         let s = c.setup();
         assert_eq!((get(&s, "power"), get(&s, "limit"), get(&s, "texture")), (Some(Value::Name("max".into())), Some(Value::Number(60)), None));
     }
@@ -833,14 +976,14 @@ mod tests {
     #[test]
     fn undo_respects_changes_made_elsewhere() {
         let mut c = Current::default();
-        c.own.insert("limit", (60, false));
-        c.own.insert("vsync", (7, false));
-        c.own.insert("power", (1, false));
+        c.own.insert("limit", own(60));
+        c.own.insert("vsync", own(7));
+        c.own.insert("power", own(1));
         let saved = BTreeMap::from([
-            ("limit".to_string(), Saved { before: Before::Inherited, after: 60 }),
-            ("power".to_string(), Saved { before: Before::Predefined, after: 1 }),
-            ("texture".to_string(), Saved { before: Before::User(10), after: 0 }),
-            ("vsync".to_string(), Saved { before: Before::Inherited, after: 0x0841_6747 }),
+            ("limit".to_string(), Saved { before: Before::Inherited, after: Some(60) }),
+            ("power".to_string(), Saved { before: Before::Predefined, after: Some(1) }),
+            ("texture".to_string(), Saved { before: Before::User(10), after: Some(0) }),
+            ("vsync".to_string(), Saved { before: Before::Inherited, after: Some(0x0841_6747) }),
         ]);
         let (ops, kept) = undo(&c, &saved);
         assert_eq!((encode(&ops).as_str(), kept), ("limit=clear,power=factory", 2));
@@ -866,12 +1009,50 @@ mod tests {
         let ops = plan(&c, &nv(&[("aniso", "x16"), ("dlss_model", "k")])).unwrap();
         assert_eq!(encode(&ops), "aniso=10,aniso_mode=1,dlss_model=b,dlss_dll=1");
         // Un nivel puesto sin su modo no hace nada: se enseña como «lo que diga el juego».
-        c.own.insert("aniso", (16, false));
+        c.own.insert("aniso", own(16));
         assert_eq!(get(&c.setup(), "aniso"), Some(Value::Name("app".into())));
         assert_eq!(encode(&plan(&c, &nv(&[("aniso", "x16")])).unwrap()), "aniso_mode=1");
-        c.own.insert("aniso_mode", (2, false));
+        c.own.insert("aniso_mode", own(2));
         assert_eq!(encode(&plan(&c, &nv(&[("aniso", "x8")])).unwrap()), "aniso=8", "respeta un modo distinto ya activo");
         assert_eq!(encode(&plan(&c, &nv(&[("aniso", "app")])).unwrap()), "aniso=1,aniso_mode=0");
+    }
+
+    #[test]
+    fn hidden_settings_are_left_to_nvidia_until_chosen() {
+        let rows = include_str!("../data/nvidia.tsv").lines().filter(|l| !l.starts_with('#')).count();
+        assert_eq!(SETTINGS.len(), BASIC.len() + rows + 1, "ninguna fila se pierde");
+        assert_eq!(SETTINGS.iter().map(|s| s.id).collect::<std::collections::BTreeSet<_>>().len(), SETTINGS.len());
+        // NVIDIA trae Resizable BAR puesto para este juego.
+        let factory = Own { value: 2, factory: true, has_factory: true };
+        let mut c = Current::default();
+        c.own.insert("x_rebar2", factory);
+        assert!(!c.setup().0.contains_key("x_rebar2"));
+        assert_eq!(c.given()["x_rebar2"], Some(Value::Name("on".into())));
+        assert_eq!(plan(&c, &nv(&[("x_rebar2", "none"), ("x_hdr", "none")])).unwrap().len(), 0);
+        assert_eq!(encode(&plan(&c, &nv(&[("x_rebar2", "off")])).unwrap()), "x_rebar2=0");
+        // Quitar lo del usuario devuelve lo de NVIDIA, si lo hay.
+        c.own.insert("x_rebar2", Own { value: 0, factory: false, has_factory: true });
+        c.own.insert("x_hdr", own(1));
+        assert_eq!(get(&c.setup(), "x_rebar2"), Some(Value::Name("off".into())));
+        assert_eq!(encode(&plan(&c, &nv(&[("x_rebar2", "none"), ("x_hdr", "none")])).unwrap()), "x_hdr=clear,x_rebar2=factory");
+        // El segundo valor de la latencia ultrabaja va con el primero.
+        assert_eq!(encode(&plan(&c, &nv(&[("x_ull", "on")])).unwrap()), "x_ull=1,x_ull_cpl=2");
+        // Números, códigos y valores de 64 bits.
+        assert_eq!(encode(&plan(&c, &nv(&[("x_rebar_size", "m16384"), ("x_aa_bits9", "193"), ("x_limit_bg", "15")])).unwrap()), "x_aa_bits9=c1,x_limit_bg=f,x_rebar_size=400000000");
+        assert!(decode("x_rebar_size=400000000").is_some() && decode("x_hdr=400000000").is_none());
+        for bad in [nv(&[("x_limit_bg", "4")]), nv(&[("x_aa_bits9", "4294967296")]), nv(&[("x_ull_cpl", "2")]), nv(&[("limit", "none")]), nv(&[("x_hdr", "si")])] {
+            assert!(plan(&c, &bad).is_err());
+        }
+        let normal = Current::default().setup();
+        assert!(nv(&[("x_hdr", "none")]).met_by(&normal) && !nv(&[("x_hdr", "off")]).met_by(&normal));
+        assert!(!nv(&[("limit", "0"), ("vsync", "app"), ("x_smooth", "on")]).fair() && nv(&[("limit", "0"), ("vsync", "app"), ("x_hdr", "on")]).fair());
+    }
+
+    #[test]
+    fn copies_from_older_versions_are_read() {
+        let old: Backups = serde_json::from_str(r#"{"a.exe":{"limit":{"before":"inherited","after":60},"vsync":{"before":{"user":7},"after":1}}}"#).unwrap();
+        assert_eq!(old["a.exe"]["limit"], Saved { before: Before::Inherited, after: Some(60) });
+        assert_eq!(old["a.exe"]["vsync"].before, Before::User(7));
     }
 
     #[test]
@@ -907,11 +1088,13 @@ mod tests {
         let copy = Place::File(dir.path().join("drs.bin"));
         Session::open(&Place::Driver).unwrap().save(&copy).unwrap();
         let nv = Nvidia { file: dir.path().join("nvidia.json"), place: copy };
+        // Los marcados «a» en la lista piden permiso de administrador incluso en la copia.
+        let admin: Vec<&str> = include_str!("../data/nvidia.tsv").lines().skip(1).filter(|l| l.split('\t').nth(5).is_some_and(|f| f.contains('a'))).map(|l| l.split('\t').next().unwrap()).collect();
         for game in ["zz-sin-perfil.exe", "re4.exe", "rainbowsix.exe"] {
             let start = nv.read(game).unwrap();
             println!("{game}: {start:?}\n{:?}", nv.state(game).unwrap());
             // Un valor distinto del normal en todos los ajustes a la vez.
-            let full = NvSetup(shown().map(|s| (s.key.to_string(), if s.key == "limit" { Some(Value::Number(60)) } else { s.values.iter().find(|(_, v)| *v != s.default).map(|(n, _)| Value::Name(n.to_string())) })).collect());
+            let full = NvSetup(shown().filter(|s| !admin.contains(&s.key)).map(|s| (s.key.to_string(), if s.values.is_empty() { Some(Value::Number(60)) } else { s.values.iter().rev().find(|(_, v)| *v != s.default && start.own.get(s.key).is_none_or(|o| o.value != *v)).map(|(n, _)| Value::Name(n.to_string())) })).collect());
             assert!(nv.set(game, &full).unwrap() > 0);
             assert_eq!((nv.setup(game).unwrap(), nv.set(game, &full).unwrap()), (full, 0));
             nv.set(game, &want(120, "off", "max")).unwrap();
@@ -919,11 +1102,30 @@ mod tests {
             assert_eq!(nv.read(game).unwrap(), start);
             assert_eq!(nv.restore(game, None), Err("nothing_to_undo"));
         }
+        // Lo que puso otro programa se puede quitar, y vuelve al deshacer.
+        let game = "zz-sin-perfil.exe";
+        nv.write(game, &vec![(setting("x_hdr").unwrap(), Op::Set(1))]).unwrap();
+        assert_eq!(nv.set(game, &super::tests::nv(&[("x_hdr", "none")])), Ok(1));
+        assert_eq!(nv.read(game).unwrap().user(setting("x_hdr").unwrap()), None);
+        assert_eq!(nv.restore(game, None), Ok(0));
+        assert_eq!(nv.read(game).unwrap().user(setting("x_hdr").unwrap()), Some(1));
+        nv.write(game, &vec![(setting("x_hdr").unwrap(), Op::Clear)]).unwrap();
+        // Y uno que trae NVIDIA vuelve a lo suyo al quitar el del usuario.
+        let (game, s) = ("re4.exe", setting("x_hdr").unwrap());
+        let before = nv.read(game).unwrap().own.get(s.key).copied();
+        assert_eq!(nv.set(game, &super::tests::nv(&[(s.key, "on")])), Ok(1));
+        assert_eq!(nv.set(game, &super::tests::nv(&[(s.key, "none")])), Ok(1));
+        assert_eq!((nv.read(game).unwrap().own.get(s.key).copied(), nv.state(game).unwrap().changed.len()), (before, 0));
+        for key in &admin {
+            let s = setting(key).unwrap();
+            let v = s.values.last().map_or(1, |(_, v)| *v);
+            println!("{key}: {:?}", nv.write("zz-sin-perfil.exe", &vec![(s, Op::Set(v))]));
+        }
         let game = "re4.exe";
         nv.set(game, &NvSetup(BTreeMap::from([("aniso".into(), Some(Value::Name("x16".into()))), ("fxaa".into(), Some(Value::Name("on".into())))]))).unwrap();
         assert_eq!(nv.restore(game, Some("aniso")), Ok(0));
         let left = nv.state(game).unwrap();
-        assert_eq!((left.own, left.changed.len()), (vec!["fxaa"], 1));
+        assert_eq!((left.own, left.changed.len()), (vec!["fxaa", "x_streamline"], 1));
         assert_eq!(nv.restore(game, None), Ok(0));
         // Alguien cambia el límite en el Panel de NVIDIA después de la app.
         let game = "zz-sin-perfil.exe";

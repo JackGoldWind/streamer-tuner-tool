@@ -3,12 +3,15 @@ import { tf } from "../format";
 import { currentProfile, parseStore } from "../goals";
 import { t } from "../i18n";
 import { errorText, nvidiaRestore, nvidiaSet, nvidiaState, type NvSetup, type NvState } from "../ipc";
-import { changes, LIMIT_RANGE, meets, NV, NV_GROUPS, parseLimit, parseOwn, preset, PRESETS, withOwn, type NvDef, type OwnPreset } from "../nvidia";
-import { changeLines, nvLine, valueText } from "../nvidia-text";
+import { plain } from "../library";
+import { ALL, changes, meets, NONE, NV, NV_GROUPS, parseOwn, parseValue, preset, PRESETS, together, valueOf, withOwn, type NvDef, type OwnPreset } from "../nvidia";
+import { changeLines, nvLine, valueText, searchSettings } from "../nvidia-text";
 import { toolName } from "../tools";
 
 const OWN = "nv-presets";
-const ADVANCED = "nv-advanced";
+const MODE = "nv-mode";
+const SHOWN = { easy: NV.filter((d) => d.easy), more: NV, all: ALL };
+type Mode = keyof typeof SHOWN;
 
 /** Pregunta enseñando cada cambio. `false` si no hay nada que cambiar o si dice que no. */
 export function confirmNvidia(game: string, now: NvState, want: NvSetup): boolean {
@@ -22,36 +25,54 @@ export function mountNvidia(box: HTMLElement, hooks: { game(): string | null }):
   let shown: { game: string; state: NvState } | null = null;
   let draft: NvSetup | null = null;
   let turn = 0;
+  let query = "";
+  const mode = (): Mode => {
+    const m = localStorage.getItem(MODE);
+    return m === "more" || m === "all" ? m : "easy";
+  };
   const own = () => parseOwn(localStorage.getItem(OWN));
 
   const render = (game: string, s: NvState, message = "", error = false) => {
     const values: NvSetup = { ...(draft ?? s.setup) };
     draft = values;
-    const advanced = localStorage.getItem(ADVANCED) === "1";
+    const invalid = new Map<string, string>();
     const status = h("div", { class: "msg", role: "status" }, message ? h("div", { class: error ? "alert-text" : "found" }, message) : null);
     const say = (text: string) => replace(status, text ? h("div", { class: "alert-text" }, text) : null);
     const redraw = (text = "") => render(game, s, text);
-    const limit = h("input", { type: "text", id: "nv-limit", placeholder: t("nv.no_limit"), value: values.limit ? String(values.limit) : "" });
-    limit.inputMode = "numeric";
     const pending = h("div");
     const apply = h("button", { class: "btn", onclick: () => void set() }, t("nv.apply"));
     const sync = () => {
       const lines = changeLines(s.setup, values);
-      const bad = parseLimit(limit.value) === undefined;
-      apply.disabled = lines.length === 0 && !bad;
+      apply.disabled = lines.length === 0 && invalid.size === 0;
       replace(pending, lines.length ? h("div", { class: "nv-pending" }, h("strong", null, t("nv.pending")), h("ul", null, ...lines.map((l) => h("li", null, l))), h("button", { class: "link", onclick: () => ((draft = null), redraw()) }, t("nv.discard"))) : null);
     };
-    limit.addEventListener("input", () => {
-      values.limit = parseLimit(limit.value) ?? values.limit;
-      sync();
-    });
-
+    const given = (d: NvDef) => (d.key in s.given ? tf("nv.none_now", { v: valueText(d.key, s.given[d.key]) }) : t("nv.none"));
     const control = (d: NvDef) => {
-      if (d.key === "limit") return limit;
-      const el = h("select", { id: "nv-" + d.key }, s.setup[d.key] === null ? h("option", { value: "" }, t("nv.other")) : null, ...d.values.map((v) => h("option", { value: v }, valueText(d.key, v))));
-      el.value = String(values[d.key] ?? "");
+      const id = "nv-" + d.key;
+      const v = valueOf(values, d.key);
+      if (d.values.length === 0) {
+        const written = v === d.normal ? "" : v === null ? "" : d.code ? valueText(d.key, v) : String(v);
+        const el = h("input", { type: "text", id, placeholder: v === null ? t("nv.other") : d.extra ? given(d) : t("nv.no_limit"), value: invalid.get(d.key) ?? written });
+        if (!d.code) el.inputMode = "numeric";
+        el.addEventListener("input", () => {
+          const n = parseValue(d, el.value);
+          if (n === undefined) invalid.set(d.key, el.value);
+          else {
+            invalid.delete(d.key);
+            // Vacío sobre un valor que la app no conoce: no se toca.
+            values[d.key] = el.value.trim() === "" && s.setup[d.key] === null ? null : n;
+          }
+          sync();
+        });
+        return el;
+      }
+      const el = h("select", { id }, v === null || s.setup[d.key] === null ? h("option", { value: "" }, t("nv.other")) : null, ...d.values.map((x) => h("option", { value: x }, x === NONE ? given(d) : valueText(d.key, x))));
+      el.value = String(v ?? "");
       el.addEventListener("change", () => {
         values[d.key] = el.value || null;
+        const more = together(d.key, values[d.key]);
+        Object.assign(values, more);
+        if (Object.keys(more).length) paintRows();
         sync();
       });
       return el;
@@ -62,12 +83,44 @@ export function mountNvidia(box: HTMLElement, hooks: { game(): string | null }):
         "div",
         { class: "nv-row" },
         h("div", null, h("label", { for: "nv-" + d.key }, t("nv." + d.key)), control(d), s.changed.includes(d.key) ? undo : s.own.includes(d.key) ? h("div", { class: "sub" }, t("nv.own")) : null),
-        h("div", null, h("div", { class: "sub" }, t("nv.help_" + d.key)), h("span", { class: "chip" }, t("nv.fps_" + d.fps)), d.only ? h("span", { class: "chip warn" }, t("nv.only_" + d.only)) : null),
+        h(
+          "div",
+          null,
+          h("div", { class: "sub" }, t("nv.help_" + d.key)),
+          h("span", { class: "chip" }, t("nv.fps_" + d.fps)),
+          d.only ? h("span", { class: "chip warn" }, t("nv.only_" + d.only)) : null,
+          d.hidden ? h("span", { class: "chip" }, t("nv.hidden")) : null,
+          d.admin ? h("span", { class: "chip" }, t("nv.admin")) : null,
+          mode() === "all" && d.known ? h("div", { class: "sub" }, tf("nv.known", { name: d.known })) : null,
+        ),
       );
     };
-    const rows = advanced
-      ? NV_GROUPS.flatMap((g) => [h("h3", null, t("nv.g_" + g)), ...NV.filter((d) => d.group === g).map(row)])
-      : NV.filter((d) => d.easy).map(row);
+    const rows = h("div");
+    const paintRows = () => {
+      // Al buscar se mira en todos, también en los que esta vista no enseña.
+      const searching = plain(query) !== "";
+      const list = searching ? searchSettings(query) : SHOWN[mode()];
+      const grouped = NV_GROUPS.map((g) => [g, list.filter((d) => d.group === g)] as const).filter(([, l]) => l.length);
+      replace(rows, ...(searching || mode() !== "easy" ? grouped.flatMap(([g, l]) => [h("h3", null, t("nv.g_" + g)), ...l.map(row)]) : list.map(row)), list.length ? null : h("p", { class: "sub" }, t("nv.find_none")));
+    };
+    const find = h("input", { type: "search", id: "nv-find", placeholder: t("nv.find"), "aria-label": t("nv.find"), value: query });
+    find.addEventListener("input", () => {
+      query = find.value;
+      paintRows();
+    });
+    const modes = h(
+      "div",
+      { class: "nv-mode", role: "group", "aria-label": t("nv.all") },
+      ...(Object.keys(SHOWN) as Mode[]).map((m) =>
+        h("button", { "aria-pressed": String(m === mode()), onclick: () => (localStorage.setItem(MODE, m), (query = ""), redraw()) }, tf("nv.mode_" + m, { n: SHOWN[m].length })),
+      ),
+    );
+    /** Primer número mal escrito, explicado. */
+    const badNumber = (): string | null => {
+      const d = ALL.find((x) => invalid.has(x.key));
+      if (!d) return null;
+      return d.code ? tf("nv.bad_code", { name: t("nv." + d.key) }) : tf("nv.bad_number", { name: t("nv." + d.key), min: d.range?.[0] ?? 0, max: d.range?.[1] ?? 0 });
+    };
 
     const goal = currentProfile(parseStore(localStorage.getItem("goals")), game).fps;
     const use = (setup: NvSetup, text: string) => {
@@ -87,7 +140,8 @@ export function mountNvidia(box: HTMLElement, hooks: { game(): string | null }):
     const keep = () => {
       const n = name.value.trim();
       if (!n) return say(t("nv.own_need_name"));
-      if (parseLimit(limit.value) === undefined) return say(tf("nv.bad_limit", { min: LIMIT_RANGE[0], max: LIMIT_RANGE[1] }));
+      const bad = badNumber();
+      if (bad) return say(bad);
       if (own().some((p) => p.name.toLowerCase() === n.toLowerCase()) && !window.confirm(tf("nv.own_replace", { name: n }))) return;
       const next = withOwn(own(), n, values);
       if (!next) return say(t("nv.own_full"));
@@ -96,7 +150,8 @@ export function mountNvidia(box: HTMLElement, hooks: { game(): string | null }):
     };
 
     const set = async () => {
-      if (parseLimit(limit.value) === undefined) return say(tf("nv.bad_limit", { min: LIMIT_RANGE[0], max: LIMIT_RANGE[1] }));
+      const bad = badNumber();
+      if (bad) return say(bad);
       if (!confirmNvidia(game, s, values)) return;
       await change(game, apply, async () => {
         await nvidiaSet(game, values);
@@ -109,7 +164,6 @@ export function mountNvidia(box: HTMLElement, hooks: { game(): string | null }):
         return kept > 0 ? tf("nv.undone_kept", { n: kept }) : t(key ? "nv.undone_one" : "nv.undone");
       });
     const undoAll = h("button", { class: "btn secondary", onclick: () => void back(undoAll, null) }, t("nv.undo"));
-    const mode = h("button", { class: "link", id: "nv-mode", onclick: () => (localStorage.setItem(ADVANCED, advanced ? "0" : "1"), redraw()) }, advanced ? t("nv.show_easy") : tf("nv.show_all", { n: NV.length }));
     replace(
       box,
       h("h2", null, `${t("nv.title")} · ${toolName(game)}`),
@@ -119,13 +173,15 @@ export function mountNvidia(box: HTMLElement, hooks: { game(): string | null }):
       h("h3", null, t("nv.presets")),
       h("div", { class: "check-actions" }, ...PRESETS.map((p) => h("button", { class: "btn secondary", title: tf("nv.pd_" + p, { n: goal }), onclick: () => use(preset(p, goal), tf("nv.pd_" + p, { n: goal })) }, tf("nv.p_" + p, { n: goal }))), ...own().map(mine)),
       status,
-      h("h3", null, t(advanced ? "nv.all" : "nv.basic")),
-      ...rows,
-      mode,
+      h("h3", null, t("nv.basic")),
+      h("div", { class: "nv-tools" }, modes, find),
+      mode() === "all" ? h("p", { class: "sub" }, t("nv.all_note")) : null,
+      rows,
       h("div", { class: "nv-bar" }, pending, h("div", { class: "check-actions" }, apply, s.changed.length > 0 ? undoAll : null)),
       h("details", null, h("summary", null, t("nv.own_title")), h("p", { class: "sub" }, t("nv.own_help")), h("div", { class: "check-actions" }, name, h("button", { class: "btn secondary", onclick: keep }, t("nv.own_save")))),
       s.rebar === null ? null : h("p", { class: "sub" }, t(s.rebar ? "nv.rebar_on" : "nv.rebar_off")),
     );
+    paintRows();
     sync();
   };
 

@@ -148,6 +148,8 @@ export interface NvState {
   setup: NvSetup;
   /** Los que son propios del juego; el resto sale de los generales. */
   own: string[];
+  /** Ajustes ocultos sin tocar que ya traen valor, de NVIDIA o de los generales. `null`: uno que la app no conoce. */
+  given: NvSetup;
   /** Los que cambió la app y puede devolver a como estaban. */
   changed: string[];
   rebar: boolean | null;
@@ -892,6 +894,15 @@ export const shareDetails = (game: string, quality: string | null, mods: string 
 export const shareVote = (id: string, ok: boolean) => invoke<void>("share_vote", { id, ok });
 export const profilesList = () => invoke<GameProfile[]>("profiles_list");
 export const profileSave = (profile: GameProfile) => invoke<GameProfile>("profile_save", { profile });
+export type Store = "steam" | "epic" | "gog" | "ubisoft" | "ea" | "xbox" | "battle_net" | "riot" | "rockstar" | "windows";
+export interface InstalledGame {
+  id: string;
+  name: string;
+  store: Store;
+}
+export const gamesInstalled = () => invoke<InstalledGame[]>("games_installed");
+/** Programas de ese juego, el más probable primero. */
+export const gamePrograms = (id: string) => invoke<string[]>("game_programs", { id });
 export const nvidiaState = (game: string) => invoke<NvState>("nvidia_state", { game });
 /** Devuelve cuántos ajustes cambió. */
 export const nvidiaSet = (game: string, setup: NvSetup) => invoke<number>("nvidia_set", { game, setup });
@@ -970,7 +981,7 @@ export const isGameSession = (r: Baseline | GameSession): r is GameSession => "i
 /** Qué vista arrancó la sesión en curso, para llevarle los errores que llegan por evento. */
 export const sessionOwner: { kind: "baseline" | "test" | null } = { kind: null };
 
-const KNOWN_ERRORS = ["gf_missing", "gf_failed", "gf_backup", "gf_running", "gf_locked", "gf_readonly", "nv_missing", "nv_failed", "nv_ambiguous", "nv_backup", "profiles_unreadable", "share_off", "not_tested", "network", "rejected", 
+const KNOWN_ERRORS = ["games_failed", "game_gone", "nv_unknown", "gf_missing", "gf_failed", "gf_backup", "gf_running", "gf_locked", "gf_readonly", "nv_missing", "nv_failed", "nv_ambiguous", "nv_backup", "profiles_unreadable", "share_off", "not_tested", "network", "rejected", 
   "obs_not_connected",
   "session_running",
   "game_not_running",

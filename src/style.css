@@ -156,5 +156,20 @@ label.stack textarea { font: inherit; color: var(--text); background: var(--bg);
 .nv-bar { position: sticky; bottom: 0; background: var(--card); padding: 8px 0; }
 .nv-pending { margin: 4px 0 8px; padding: 10px 14px; border: 1px solid var(--accent); border-radius: 8px; }
 .nv-pending ul { margin: 6px 0; padding-left: 20px; max-height: 30vh; overflow: auto; }
+.nv-tools { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin: 10px 0; }
+.nv-tools input { flex: 1 1 240px; }
+.nv-mode { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.nv-mode button { background: none; border: 0; border-right: 1px solid var(--line); color: var(--dim); font: inherit; font-size: 13px; padding: 7px 12px; cursor: pointer; }
+.nv-mode button:last-child { border-right: 0; }
+.nv-mode button[aria-pressed="true"] { background: var(--line); color: var(--text); }
+.lib { margin-bottom: 14px; }
+.lib > label { display: block; margin-bottom: 4px; }
+.lib-top { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
+.lib-top input { flex: 1 1 260px; }
+.lib-list { max-height: 280px; overflow: auto; margin-top: 6px; border: 1px solid var(--line); border-radius: 8px; }
+.lib-list > p { padding: 4px 12px; }
+.lib-game { display: flex; justify-content: space-between; gap: 14px; width: 100%; padding: 8px 12px; background: none; border: 0; border-bottom: 1px solid var(--line); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.lib-game:hover, .lib-game:focus-visible { background: var(--line); }
+.lib-game .sub { margin: 0; white-space: nowrap; }
 .nv-own { display: inline-flex; align-items: center; gap: 6px; }
 @media (max-width: 640px) { .nv-row { grid-template-columns: 1fr; } }

@@ -9,6 +9,7 @@
 **Reglas:** cada consejo sale de algo medido; ningún cambio se hace sin permiso ni sin copia; solo se comparten resultados con tu permiso.
 
 ### Hecho
+- Buscador de juegos instalados y 110 ajustes de NVIDIA por juego, también los ocultos (0.20).
 - Ajustes del archivo de cada juego: Unreal Engine y Cyberpunk 2077 (0.19).
 - Editor de ajustes de NVIDIA explicado, con presets propios y DLSS (0.18).
 - Ajustes de NVIDIA por juego, con copia y vuelta atrás (0.17).
@@ -38,6 +39,7 @@
 - Pruebas automáticas en cada cambio publicado.
 
 ### Falta comprobar con uso real
+- Los 32 ajustes de NVIDIA que piden permiso de administrador, y los ocultos dentro de la partida.
 - Ajustes del archivo de cada juego, vistos dentro de la partida.
 - Ajustes de NVIDIA aplicados a un juego real, con el permiso de administrador.
 - Resultados compartidos con muchos equipos.
@@ -54,6 +56,7 @@
 **Rules:** every suggestion comes from something measured; nothing changes without permission and a backup; results are only shared with your permission.
 
 ### Done
+- Installed games search and 110 NVIDIA settings per game, hidden ones included (0.20).
 - Settings in each game's file: Unreal Engine and Cyberpunk 2077 (0.19).
 - Explained NVIDIA settings editor, with your own presets and DLSS (0.18).
 - NVIDIA settings per game, with a backup and a way back (0.17).
@@ -83,6 +86,7 @@
 - Automatic tests on every published change.
 
 ### Still to be checked in real use
+- The 32 NVIDIA settings that ask for administrator permission, and the hidden ones inside a game.
 - Settings from each game's file, seen inside the game.
 - NVIDIA settings applied to a real game, with administrator permission.
 - Shared results with many PCs.

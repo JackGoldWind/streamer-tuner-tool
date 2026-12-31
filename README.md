@@ -19,7 +19,8 @@
 ## Qué hace
 
 - **Perfiles por juego.** Guarda cómo juegas, para solo jugar o para directo, prueba cada perfil y compara los FPS. También puedes partir de lo que les funciona a otras personas con tu misma gráfica.
-- **Ajustes de NVIDIA por juego.** 26 ajustes explicados (FPS, sincronización, DLSS, texturas…), presets listos y los tuyos propios, con copia y vuelta atrás.
+- **Tus juegos instalados.** Búscalos por nombre, de Steam, Epic, GOG, Xbox y otras tiendas, y ajústalos sin abrirlos.
+- **Ajustes de NVIDIA por juego.** 110 ajustes explicados, también los que NVIDIA no enseña (Resizable BAR, Smooth Motion, RTX HDR…), con buscador, presets listos y los tuyos propios, con copia y vuelta atrás.
 - **Ajustes del juego.** Cambia texturas, sombras, límite de FPS y más en juegos de Unreal Engine y en Cyberpunk 2077, con presets, tus propias combinaciones o lo que usan otros con tu gráfica.
 - **Metas de FPS.** Elige una meta (60, 90, 120, 144, VR…) o crea el tuyo, también por juego. Te dice si lo cumples y qué lo impide: gráfica, VRAM, procesador, un límite puesto u OBS.
 - **Revisión antes de transmitir.** Un botón comprueba OBS, micrófono, disco, subida y programas, y te dice qué arreglar.
@@ -71,6 +72,7 @@ Los fallos y las ideas van en [Issues](https://github.com/JackGoldWind/streamer-
 [GPL‑3.0](LICENSE). Incluye una copia de Stuttometer, de xdr0p (GPL‑3.0), con los cambios explicados en
 [su nota](vendor/stuttometer/LEEME-VR-STREAM-TUNER.md). Los datos de mods de VR vienen de Rai Pal, de Raicuparta.
 Las carpetas de los juegos de Unreal salen de [ludusavi-manifest](src-tauri/data/LEEME.md), de mtkennerly (MIT).
+Los ajustes ocultos de NVIDIA salen de [nvidiaProfileInspector](src-tauri/data/LEEME.md), de Orbmu2k (MIT).
 No tiene relación con OBS, NVIDIA, Meta, Valve ni Aitum.
 
 ![Pestaña Inicio · Home tab](docs/capturas/inicio.jpg)
@@ -90,7 +92,8 @@ No tiene relación con OBS, NVIDIA, Meta, Valve ni Aitum.
 ## What it does
 
 - **Profiles per game.** Save how you play, for just playing or streaming, test each profile and compare FPS. You can also start from what works for other people with your graphics card.
-- **NVIDIA settings per game.** 26 explained settings (FPS, sync, DLSS, textures…), ready-made presets and your own, with a backup and a way back.
+- **Your installed games.** Find them by name, from Steam, Epic, GOG, Xbox and other stores, and tune them without opening them.
+- **NVIDIA settings per game.** 110 explained settings, including ones NVIDIA doesn't show (Resizable BAR, Smooth Motion, RTX HDR…), with search, ready-made presets and your own, with a backup and a way back.
 - **Game settings.** Change textures, shadows, FPS limit and more in Unreal Engine games and Cyberpunk 2077, with presets, your own combinations or what others with your graphics card use.
 - **FPS goals.** Pick a goal (60, 90, 120, 144, VR…) or create your own, even per game. It tells you whether you reach it and what stops you: GPU, VRAM, CPU, a frame cap or OBS.
 - **Check before going live.** One button checks OBS, microphone, disk, upload and programs, and tells you what to fix.
@@ -142,4 +145,5 @@ Bugs and ideas go in [Issues](https://github.com/JackGoldWind/streamer-tuner-too
 [GPL‑3.0](LICENSE). Includes a copy of Stuttometer by xdr0p (GPL‑3.0), with the changes explained in
 [its note](vendor/stuttometer/LEEME-VR-STREAM-TUNER.md). VR mod data comes from Rai Pal, by Raicuparta.
 Unreal game folders come from [ludusavi-manifest](src-tauri/data/LEEME.md), by mtkennerly (MIT).
+Hidden NVIDIA settings come from [nvidiaProfileInspector](src-tauri/data/LEEME.md), by Orbmu2k (MIT).
 Not affiliated with OBS, NVIDIA, Meta, Valve or Aitum.

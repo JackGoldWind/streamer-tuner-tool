@@ -1,5 +1,29 @@
 # Novedades · Changelog
 
+## 0.20.0 — 2026-12-31
+
+**Español**
+
+- **Busca cualquier juego instalado y ajústalo sin abrirlo.** En la pestaña Juegos hay un buscador con tus juegos de Steam, Epic, GOG, Ubisoft, EA, Xbox, Battle.net, Riot y Rockstar, y otros que Windows haya visto. También busca por iniciales, como «p3r».
+- **De 26 a 110 ajustes de NVIDIA por juego.** 51 son de los que NVIDIA no enseña: Resizable BAR, Smooth Motion, RTX HDR, latencia ultrabaja, resolución interna de DLSS, límite de FPS en segundo plano y más.
+- **Todos explicados:** qué hace cada uno, si afecta a los FPS, en qué gráficas o juegos sirve y cómo se llama en NVIDIA Profile Inspector, por si sigues una guía.
+- **Tres vistas y un buscador de ajustes:** básicos, por temas o todos. Escribe «rebar» o «HDR» y salen al momento.
+- **Lo que no toques lo decide NVIDIA.** La app enseña el valor que ya trae cada juego y puede volver a él.
+- **Más opciones en los de siempre:** más modelos de DLSS, sincronización a un tercio o un cuarto, e imágenes preparadas.
+- Sigue siendo solo para el juego que elijas, con copia y vuelta atrás. Tus ajustes generales no se tocan.
+- Conviene saber: 32 ajustes piden permiso de administrador, y esos aún no se han podido probar hasta el final. Los demás se probaron sobre una copia de los ajustes de NVIDIA, no dentro de las partidas. Los ocultos pueden dar fallos en algún juego: cambia uno cada vez.
+
+**English**
+
+- **Find any installed game and tune it without opening it.** The Games tab has a search box with your games from Steam, Epic, GOG, Ubisoft, EA, Xbox, Battle.net, Riot and Rockstar, plus others Windows has seen. It also finds initials, such as "p3r".
+- **From 26 to 110 NVIDIA settings per game.** 51 of them are ones NVIDIA doesn't show: Resizable BAR, Smooth Motion, RTX HDR, ultra low latency, DLSS internal resolution, background FPS limit and more.
+- **All explained:** what each one does, whether it affects FPS, which cards or games it works with, and its name in NVIDIA Profile Inspector in case you're following a guide.
+- **Three views and a settings search:** basic, by topic or all. Type "rebar" or "HDR" and they appear right away.
+- **NVIDIA decides whatever you leave alone.** The app shows the value each game already comes with and can go back to it.
+- **More options in the existing ones:** more DLSS models, sync at a third or a quarter, and prepared frames.
+- It's still only for the game you pick, with a backup and a way back. Your general settings aren't touched.
+- Good to know: 32 settings ask for administrator permission, and those haven't been tested all the way through yet. The rest were tested on a copy of the NVIDIA settings, not inside games. Hidden ones may cause problems in some games: change one at a time.
+
 ## 0.19.0 — 2026-12-31
 
 **Español**

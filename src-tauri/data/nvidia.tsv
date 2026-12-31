@@ -1,0 +1,85 @@
+# clave	id	grupo	fps	solo	marcas	valores	nombre en Inspector
+x_ull	10835000	fps	depends	-	h	off=0 on=1	Ultra Low Latency - Enabled
+x_limit_bg	10835005	fps	cap	-	h	#5..1000	Frame Rate Limiter - Background Application
+x_gsync_mode	1194F158	sync	same	gsync	-	off=0 fullscreen=1 windowed=2	GSYNC - Application Mode
+x_gsync_ask	10A879AC	sync	same	gsync	-	allow=0 force_off=1 disallow=2 ulmb=3 fixed=4	GSYNC - Application Requested State
+x_smooth_afr	101AE763	sync	same	sli	-	off=0 on=1	Vertical Sync - Smooth AFR Behavior
+x_dlss_profile	00634291	dlss	down	rtx	h	recommended=1 custom=2	DLSS - Forced Model Preset Profile
+x_dlss_scale	10E41DF5	dlss	depends	rtx	u	off=0 p33=21 p34=22 p35=23 p36=24 p37=25 p38=26 p39=27 p40=28 p41=29 p42=2a p43=2b p44=2c p45=2d p46=2e p47=2f p48=30 p49=31 p50=32 p51=33 p52=34 p53=35 p54=36 p55=37 p56=38 p57=39 p58=3a p59=3b p60=3c p61=3d p62=3e p63=3f p64=40 p65=41 p66=42 p67=43 p68=44 p69=45 p70=46 p71=47 p72=48 p73=49 p74=4a p75=4b p76=4c p77=4d p78=4e p79=4f p80=50 p81=51 p82=52 p83=53 p84=54 p85=55 p86=56 p87=57 p88=58 p89=59 p90=5a p91=5b p92=5c p93=5d p94=5e p95=5f p96=60 p97=61 p98=62 p99=63 p100=64	DLSS - Forced Scaling Ratio
+x_dlaa	10E41DF4	dlss	down	rtx	u	off=0 on=1	DLSS - Override DLSS modes to be DLAA
+x_dlss_ultra	10AFB76C	dlss	up	rtx	u	off=0 on=1	DLSS - Override Performance to be Ultra Performance
+x_streamline	10E41E06	dlss	depends	rtx	-	off=0 on=1	DLSS - Enable Streamline Override
+x_rr_mode	10BD9423	dlss	depends	rtx	u	game=3 dlaa=4 quality=2 balanced=1 performance=0 ultra=5 custom=6	DLSS-RR - Forced Quality Level
+x_rr_scale	10C7D4A2	dlss	depends	rtx	u	off=0 p33=21 p34=22 p35=23 p36=24 p37=25 p38=26 p39=27 p40=28 p41=29 p42=2a p43=2b p44=2c p45=2d p46=2e p47=2f p48=30 p49=31 p50=32 p51=33 p52=34 p53=35 p54=36 p55=37 p56=38 p57=39 p58=3a p59=3b p60=3c p61=3d p62=3e p63=3f p64=40 p65=41 p66=42 p67=43 p68=44 p69=45 p70=46 p71=47 p72=48 p73=49 p74=4a p75=4b p76=4c p77=4d p78=4e p79=4f p80=50 p81=51 p82=52 p83=53 p84=54 p85=55 p86=56 p87=57 p88=58 p89=59 p90=5a p91=5b p92=5c p93=5d p94=5e p95=5f p96=60 p97=61 p98=62 p99=63 p100=64	DLSS-RR - Forced Scaling Ratio
+x_nr_dll	10E41E04	dlss	depends	nr	-	off=0 on=1	DLSS-NR - Enable DLL Override
+x_nr_streamline	10E41E05	dlss	depends	nr	-	off=0 on=1	DLSS-NR - Enable Streamline Override
+x_nr_model	10E41DF8	dlss	depends	nr	-	latest=ffffff a=1 b=2 c=3 d=4 e=5 f=6 g=7 h=8 i=9 j=a k=b l=c m=d n=e o=f	DLSS-NR - Forced Preset Letter
+x_smooth	B0D384C0	frames	up	rtx40	uh	off=0 on=1	Smooth Motion - Enable
+x_smooth_api	B0CC0875	frames	same	rtx40	ah	none_api=0 dx12=1 dx11=2 dx=3 vk=4 dx12vk=5 dx11vk=6 all=7	Smooth Motion - Enabled APIs
+x_smooth_flip0	B03A4546	frames	same	rtx40	ah	off=0 on=ffffffff	Smooth Motion - Flip Metering 0
+x_smooth_flip1	B03A4547	frames	same	rtx40	ah	off=0 one=1 on=ffffffff	Smooth Motion - Flip Metering 1
+x_fg_mode	10308298	frames	up	rtx50	u	game=0 fixed_count=2 dynamic=4	DLSS-FG - Forced Mode
+x_fg_model	10E41DF1	frames	depends	rtx40	-	newest=ffffff recommended=fffffe a=1 b=2 c=3 d=4 e=5 f=6	DLSS-FG - Forced Preset Letter
+x_mfg_count	104D6667	frames	up	rtx50	u	game=0 x2=1 x3=2 x4=3 x5=4 x6=5	DLSS-MFG - Fixed Frame Generation Count
+x_mfg_target	10CF4125	frames	cap	rtx50	u	game=0 screen=1000000 f60=3c f72=48 f75=4b f90=5a f100=64 f120=78 f138=8a f144=90 f160=a0 f165=a5 f175=af f180=b4 f200=c8 f240=f0 f280=118 f300=12c f360=168 f480=1e0 f500=1f4	DLSS-MFG - Target Dynamic Frame Rate
+x_mfg_max	10562D0F	frames	depends	rtx50	u	game=0 x2=1 x3=2 x4=3 x5=4 x6=5	DLSS-MFG - Dynamic Frame Generation Count
+x_fg_scene	10E41DF6	frames	same	rtx40	ah	normal=0 off=1 detect=2	DLSS-FG - Scene Auto Change Detection
+x_fg_menu	104596A1	frames	same	rtx40	ah	allow=1 force=2	DLSS-FG - Full-Screen Menu Detection
+x_sharpen	00598928	image	down	-	h	off=0 on=1	Sharpening Filter - Enabled
+x_sharpen_value	002ED8CD	image	same	-	h	p0=0 p5=5 p10=a p15=f p20=14 p25=19 p30=1e p35=23 p40=28 p45=2d p50=32 p55=37 p60=3c p65=41 p70=46 p75=4b p80=50 p85=55 p90=5a p95=5f p100=64	Sharpening - Value
+x_sharpen_grain	002ED8CE	image	same	-	h	p0=0 p5=5 p10=a p15=f p20=14 p25=19 p30=1e p35=23 p40=28 p45=2d p50=32 p55=37 p60=3c p65=41 p70=46 p75=4b p80=50 p85=55 p90=5a p95=5f p100=64	Sharpening - Ignore Film Grain
+x_lod_dx	00738E8F	image	depends	old	-	b-24=ffffffe8 b-22=ffffffea b-20=ffffffec b-18=ffffffee b-16=fffffff0 b-14=fffffff2 b-12=fffffff4 b-10=fffffff6 b-8=fffffff8 b-6=fffffffa b-4=fffffffc b-2=fffffffe b0=0 b2=2 b4=4 b6=6 b8=8 b10=a b12=c b14=e b16=10 b18=12 b20=14 b22=16 b24=18	Texture Filtering - LOD Bias (DX)
+x_lod_gl	20403F79	image	depends	gl	ah	c-48=ffffffd0 c-46=ffffffd2 c-44=ffffffd4 c-42=ffffffd6 c-40=ffffffd8 c-38=ffffffda c-36=ffffffdc c-34=ffffffde c-32=ffffffe0 c-30=ffffffe2 c-28=ffffffe4 c-26=ffffffe6 c-24=ffffffe8 c-22=ffffffea c-20=ffffffec c-18=ffffffee c-16=fffffff0 c-14=fffffff2 c-12=fffffff4 c-10=fffffff6 c-8=fffffff8 c-6=fffffffa c-4=fffffffc c-2=fffffffe c0=0 c2=2 c4=4 c6=6 c8=8 c10=a c12=c c14=e c16=10 c18=12 c20=14 c22=16 c24=18 c26=1a c28=1c c30=1e c32=20 c34=22 c36=24 c38=26 c40=28 c42=2a c44=2c c46=2e c48=30	Texture Filtering - LOD Bias (OGL)
+x_lod_auto	00638E8F	image	same	old	-	off=0 on=1	Texture Filtering - LOD Bias Auto-Adjust (for SGSSAA)
+x_aniso_filter	0084CD70	image	up	-	-	off=0 on=1	Anisotropic Filter - Optimization
+x_no_aniso	103BCCB5	image	up	-	-	off=0 on=1	Prevent Anisotropic Filtering
+x_texture_swap	00CE2692	image	up	-	-	keep=0 lower=1	Texture Filtering - Quality Substitution
+x_fxaa_allow	1034CB89	edges	same	-	-	forbid=0 allow=1	Antialiasing - FXAA Enabled (predefined by NVIDIA)
+x_aa_gamma	107D639D	edges	same	old	-	off=0 on=2	Antialiasing - Gamma Correction
+x_aa_line	2089BF6C	edges	same	gl	-	off=0 normal=10 on=23	Antialiasing - Line Gamma
+x_aa_leaves	10FC2D9C	edges	down	old	-	off=0 on=4	Antialiasing - Transparency Multisampling
+x_aa_leaves_ss	10D48A85	edges	down	old	-	off=0 ss=23 ss2=14 ss4=24 ss8=34 sg2=18 sg4=28 sg8=38	Antialiasing - Transparency Supersampling
+x_aa_flags	10ECDB82	edges	same	old	-	clear=0 over_app=1 over_enhance=2 no_over=3 enh_app=4 enh_over=8 no_enh=c no_panel=40000	Antialiasing (MSAA) - Behavior Flags
+x_aa_fix9	000858F7	edges	same	old	ah	on=0 off=1	Antialiasing Fix (DX9)
+x_ao_use	00664339	edges	down	old	-	off=0 on=1	Ambient Occlusion - Usage
+x_aa_bits9	00D55F7D	edges	same	old	ah	#hex	Antialiasing - Compatibility (DX9)
+x_aa_bits10	00E32F8A	edges	same	old	ah	#hex	Antialiasing - Compatibility (DX1x)
+x_ao_bits	002C7F45	edges	same	old	ah	#hex	Ambient Occlusion - Compatibility
+x_hdr	00DD48FB	hdr	down	rtxhdr	h	off=0 on=1	RTX HDR - Enable
+x_hdr_flags	00432F84	hdr	depends	rtxhdr	ah	off=0 plain=6 medium=a strong=2 strong_mark=3 strong_debug=23	RTX HDR - Driver Flags
+x_hdr_peak	00DD48FC	hdr	same	rtxhdr	h	#0..10000	RTX HDR - Peak Brightness
+x_hdr_grey	00DD48FD	hdr	same	rtxhdr	h	#0..10000	RTX HDR - Middle Grey
+x_hdr_contrast	00DD48FE	hdr	same	rtxhdr	h	#0..10000	RTX HDR - Contrast
+x_hdr_sat	00DD48FF	hdr	same	rtxhdr	h	#0..10000	RTX HDR - Saturation
+x_vibrance	00980880	hdr	down	rtx	h	off=0 on=1	RTX Dynamic Vibrance - Enable
+x_vibrance_force	00ABAB22	hdr	same	rtx	h	p0=0 p5=5 p10=a p15=f p20=14 p25=19 p30=1e p35=23 p40=28 p45=2d p50=32 p55=37 p60=3c p65=41 p70=46 p75=4b p80=50 p85=55 p90=5a p95=5f p100=64	RTX Dynamic Vibrance - Intensity
+x_vibrance_sat	00ABAB13	hdr	same	rtx	h	p0=0 p5=5 p10=a p15=f p20=14 p25=19 p30=1e p35=23 p40=28 p45=2d p50=32 p55=37 p60=3c p65=41 p70=46 p75=4b p80=50 p85=55 p90=5a p95=5f p100=64	RTX Dynamic Vibrance - Saturation Boost
+x_rebar2	000BFA21	memory	depends	rebar	h	off=0 auto=1 on=2	rBAR - Enable v2
+x_rebar	000F00BA	memory	depends	rebar	ah	off=0 on=1	rBAR - Enable
+x_rebar_mode	00C09D09	memory	depends	rebar	ah	careful=0 optimized=2	rBAR - Mode
+x_rebar_size	000F00FF	memory	depends	rebar	aqh	m200=c800000 m300=12c00000 m1024=40000000 m1536=60000000 m2048=80000000 m4096=100000000 m8192=200000000 m10240=280000000 m12288=300000000 m16384=400000000 m24576=600000000 m32768=800000000	rBAR - Size Limit
+x_rebar_bits	000F00BB	memory	depends	rebar	ah	#hex	rBAR - Options
+x_rebar_flags	000F00BE	memory	depends	rebar	ah	#hex	rBAR - Flags (0x000F00BE)
+x_rebar_intel	00E942FC	memory	depends	rebar	ah	#hex	rBAR - Intel CPU Exclusion
+x_cache_size	00AC8497	memory	depends	-	-	off=0 m128=80 m256=100 m512=200 m1024=400 m4096=1000 m5120=1400 m8192=2000 m10240=2800 m16384=4000 m24576=6000 m32768=8000 m49152=c000 m65536=10000 m102400=19000 unlimited=ffffffff	Shader Cache - Cache Size
+x_precompile	00EAD189	memory	depends	-	h	off=0 low=1 medium=2 high=3	Shader Cache - Pre-compile Shader Options
+x_cache_gl	208F3F2E	memory	depends	gl	ah	off=0 on=1	Shader Cache - Enabled (OpenGL)
+x_shader_heap	001ABC0F	memory	depends	some	ah	normal=0 m256=10000000 m512=20000000 m1024=40000000 m2048=80000000	Shader Heap - Virtual Memory Size (Bytes)
+x_dxr	00DE429A	other	up	rtx	auh	off=0 normal=1	Raytracing - (DXR) Enabled
+x_vkrt	20BC1A2B	other	up	vkrt	auh	off=0 normal=1	Raytracing - (Vulkan RT) Enabled
+x_physx32	5067ECC4	other	up	rtx50	ah	off=0 on=1	PhysX - Enable 32-bits GPU Acceleration (RTX 50)
+x_cuda_p2	50166C5E	other	depends	cuda	ah	off=0 on=1	CUDA - Force P2 State
+x_cuda_mem	10ECECC9	other	depends	cuda	h	normal=0 avoid=1 prefer=2	CUDA - Sysmem Fallback Policy
+x_gl_ext	20FF7493	other	same	gl	-	off=0 on=1	Extension Limit (OGL)
+x_gl_version	2046B3ED	other	same	gl	ah	off=0 gl10=302e31 gl11=312e31 gl12=322e31 gl13=332e31 gl14=342e31 gl15=352e31 gl20=302e32 gl21=312e32 gl30=302e33 gl31=312e33	Version Override (OGL)
+x_multi_display	200AEBFC	other	depends	gl	ah	single=0 compatible=1 multi=3	Multi-Display / Mixed-GPU Acceleration
+x_present_flags	20324987	other	same	vk	ah	clear=0 promote=80004 native=802a5 no_fso=1 no_thread=2 dflip=4 non_stereo=8 dxvk=80000 stereo7=10000000	Vulkan/OpenGL Present Method - Flags
+x_app_flags	809D5F60	other	same	some	ah	off=0 capture=1 no_stats=10000000	NVIDIA App Overlay - Flags
+x_ind_gsync	10029538	marks	same	gsync	h	off=0 on=1	GSYNC - Indicator Overlay
+x_ind_gsync_ok	008DF510	marks	same	gsync	ah	off=0 on=4	GSYNC - Support Indicator Overlay
+x_ind_flip	002CF156	marks	same	-	ah	off=0 screen_fps=1 user_fps=2 app_fps=4 paging=8 waits=10 all=1ff	Flip Indicator
+x_ind_fxaa	1068FB9C	marks	same	-	-	off=0 on=1	Antialiasing - FXAA Indicator Overlay
+x_ind_physx	1094F16F	marks	same	some	-	off=34534064 on=24545582	PhysX - Indicator Overlay
+x_ind_mpo	00A88888	marks	same	-	ah	off=0 on=1	Multi-Plane Overlay Indicator
+x_smooth_bars	B01B8B02	marks	same	rtx40	ah	off=0 on=1	Smooth Motion - Debug Bars
+x_smooth_log	B053C379	marks	same	rtx40	ah	off=0 n1=1 n2=2 n3=3	Smooth Motion - Debug Log Level

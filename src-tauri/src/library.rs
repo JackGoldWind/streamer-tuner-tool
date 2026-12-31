@@ -1,0 +1,429 @@
+//! Juegos instalados de cualquier tienda y qué programa abre cada uno (solo lectura).
+//! La pantalla recibe un identificador, nunca rutas.
+
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::path::{Path, PathBuf};
+
+use serde::Serialize;
+use sha2::{Digest, Sha256};
+use windows::core::{PCWSTR, PWSTR};
+use windows::Win32::System::Registry::{RegCloseKey, RegEnumKeyExW, RegGetValueW, RegOpenKeyExW, HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, RRF_RT_REG_EXPAND_SZ, RRF_RT_REG_SZ};
+
+use crate::share::game_name;
+use crate::steam;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Store {
+    Steam,
+    Epic,
+    Gog,
+    Ubisoft,
+    Ea,
+    Xbox,
+    BattleNet,
+    Riot,
+    Rockstar,
+    /// Lo reconoció la Barra de juegos de Windows.
+    Windows,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct Game {
+    name: String,
+    store: Store,
+    dir: PathBuf,
+    /// Programas que la tienda o Windows ya dicen que son los del juego.
+    known: Vec<PathBuf>,
+}
+
+#[derive(Serialize, Debug, PartialEq)]
+pub struct Installed {
+    id: String,
+    name: String,
+    store: Store,
+}
+
+// ---------- Registro ----------
+
+fn wide(s: &str) -> Vec<u16> {
+    s.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+fn reg_text(root: HKEY, key: &str, name: &str) -> Option<String> {
+    let (key, name) = (wide(key), wide(name));
+    let mut buf = vec![0u16; 2048];
+    let mut bytes = (buf.len() * 2) as u32;
+    // SAFETY: `buf` y `bytes` viven durante la llamada y `bytes` dice su tamaño real.
+    let rc = unsafe { RegGetValueW(root, PCWSTR(key.as_ptr()), PCWSTR(name.as_ptr()), RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ, None, Some(buf.as_mut_ptr().cast()), Some(&mut bytes)) };
+    if rc.0 != 0 {
+        return None;
+    }
+    let s = String::from_utf16_lossy(&buf[..buf.iter().position(|c| *c == 0).unwrap_or(0)]);
+    (!s.trim().is_empty()).then(|| s.trim().to_string())
+}
+
+fn reg_children(root: HKEY, key: &str) -> Vec<String> {
+    let path = wide(key);
+    let mut h = HKEY::default();
+    let mut out = Vec::new();
+    // SAFETY: la clave se abre solo para leer y se cierra al final; el búfer vive en cada llamada.
+    unsafe {
+        if RegOpenKeyExW(root, PCWSTR(path.as_ptr()), None, KEY_READ, &mut h).0 != 0 {
+            return out;
+        }
+        for i in 0..10_000 {
+            let mut buf = [0u16; 256];
+            let mut len = buf.len() as u32;
+            if RegEnumKeyExW(h, i, Some(PWSTR(buf.as_mut_ptr())), &mut len, None, None, None, None).0 != 0 {
+                break;
+            }
+            out.push(format!("{key}\\{}", String::from_utf16_lossy(&buf[..len as usize])));
+        }
+        let _ = RegCloseKey(h);
+    }
+    out
+}
+
+// ---------- Tiendas ----------
+
+fn path(s: &str) -> PathBuf {
+    PathBuf::from(s.trim().trim_matches('"').replace('/', "\\"))
+}
+
+fn folder_name(dir: &Path) -> String {
+    dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+}
+
+fn subfolders(dir: &Path) -> Vec<PathBuf> {
+    std::fs::read_dir(dir).map(|l| l.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect()).unwrap_or_default()
+}
+
+fn game(name: impl Into<String>, store: Store, dir: PathBuf) -> Game {
+    Game { name: name.into(), store, dir, known: Vec::new() }
+}
+
+/// Herramientas que Steam lista como si fueran juegos.
+fn steam_tool(name: &str) -> bool {
+    let n = name.to_lowercase();
+    ["steamworks common", "proton ", "steam linux runtime", "steamvr", "dedicated server", "soundtrack"].iter().any(|x| n.contains(x))
+}
+
+fn steam_games() -> Vec<Game> {
+    let all = steam::steam_root().map(|r| steam::installed_games(&r)).unwrap_or_default();
+    let named = |g: steam::SteamGame| {
+        // Algunas fichas solo traen el número: la carpeta dice más.
+        let name = if g.name.starts_with("appid_") { folder_name(&g.install_dir) } else { g.name };
+        game(name, Store::Steam, g.install_dir)
+    };
+    all.into_iter().map(named).filter(|g| !steam_tool(&g.name)).collect()
+}
+
+/// Ficha `.item` del lanzador de Epic.
+fn epic_item(text: &str) -> Option<Game> {
+    let v: serde_json::Value = serde_json::from_str(text).ok()?;
+    let get = |k| v.get(k).and_then(|x| x.as_str()).filter(|s| !s.is_empty());
+    let dir = path(get("InstallLocation")?);
+    let known = get("LaunchExecutable").map(|e| dir.join(path(e))).into_iter().collect();
+    Some(Game { known, ..game(get("DisplayName")?, Store::Epic, dir) })
+}
+
+fn epic_games(program_data: &Path, program_files: &Path) -> Vec<Game> {
+    let items = std::fs::read_dir(program_data.join(r"Epic\EpicGamesLauncher\Data\Manifests")).map(|l| l.flatten().map(|e| e.path()).collect::<Vec<_>>()).unwrap_or_default();
+    let mut out: Vec<Game> = items.iter().filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("item"))).filter_map(|p| epic_item(&std::fs::read_to_string(p).ok()?)).collect();
+    // Sin fichas (lanzador reinstalado) quedan las carpetas de siempre.
+    let tools = ["launcher", "directxredist", "epic online services"];
+    out.extend(subfolders(&program_files.join("Epic Games")).into_iter().filter(|d| !tools.contains(&folder_name(d).to_lowercase().as_str())).map(|d| game(folder_name(&d), Store::Epic, d)));
+    out
+}
+
+fn gog_games() -> Vec<Game> {
+    let one = |key: String| {
+        let get = |n| reg_text(HKEY_LOCAL_MACHINE, &key, n);
+        // Los DLC salen aparte y dependen de otro juego.
+        if get("dependsOn").is_some() {
+            return None;
+        }
+        Some(Game { known: get("exe").map(|e| path(&e)).into_iter().collect(), ..game(get("gameName")?, Store::Gog, path(&get("path")?)) })
+    };
+    reg_children(HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\GOG.com\Games").into_iter().filter_map(one).collect()
+}
+
+fn ubisoft_games() -> Vec<Game> {
+    let keys = reg_children(HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Ubisoft\Launcher\Installs");
+    keys.iter().filter_map(|k| reg_text(HKEY_LOCAL_MACHINE, k, "InstallDir")).map(|d| path(&d)).map(|d| game(folder_name(&d), Store::Ubisoft, d)).collect()
+}
+
+/// Tienda a la que pertenece un programa desinstalable, por quien lo desinstala.
+fn store_of_uninstaller(command: &str) -> Option<Store> {
+    let c = command.to_lowercase().replace('/', "\\");
+    if c.contains("blizzard uninstaller.exe") {
+        return (!c.contains("--uid=battle.net")).then_some(Store::BattleNet);
+    }
+    if c.contains("\\eainstaller\\") {
+        return Some(Store::Ea);
+    }
+    (c.contains("rockstar games\\launcher") && c.contains("uninstall=")).then_some(Store::Rockstar)
+}
+
+/// Battle.net, EA y Rockstar solo dejan rastro en la lista de programas de Windows.
+fn uninstall_games() -> Vec<Game> {
+    let lists = [(HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"), (HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall"), (HKEY_CURRENT_USER, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall")];
+    let one = |root, key: &str| {
+        let get = |n| reg_text(root, key, n);
+        Some(game(get("DisplayName")?, store_of_uninstaller(&get("UninstallString")?)?, path(&get("InstallLocation")?)))
+    };
+    lists.iter().flat_map(|(root, list)| reg_children(*root, list).into_iter().filter_map(move |k| one(*root, &k))).collect()
+}
+
+fn riot_games(program_data: &Path) -> Vec<Game> {
+    let client = std::fs::read_to_string(program_data.join(r"Riot Games\RiotClientInstalls.json")).ok().and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok()).and_then(|v| v.get("rc_default")?.as_str().map(path));
+    // …\Riot Games\Riot Client\RiotClientServices.exe: los juegos están al lado.
+    let Some(root) = client.as_deref().and_then(Path::parent).and_then(Path::parent).map(Path::to_path_buf) else { return Vec::new() };
+    if folder_name(&root).to_lowercase() != "riot games" {
+        return Vec::new();
+    }
+    subfolders(&root).into_iter().filter(|d| !folder_name(d).eq_ignore_ascii_case("Riot Client")).map(|d| game(folder_name(&d), Store::Riot, d)).filter(|g| !programs(g).is_empty()).collect()
+}
+
+/// `.GamingRoot`: "RGBX", número de carpetas y sus nombres en UTF-16.
+fn gaming_folders(bytes: &[u8]) -> Vec<String> {
+    let Some(rest) = bytes.strip_prefix(b"RGBX").and_then(|b| b.get(4..)) else { return Vec::new() };
+    let units: Vec<u16> = rest.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+    units.split(|c| *c == 0).map(String::from_utf16_lossy).filter(|s| !s.is_empty() && !s.contains("..")).collect()
+}
+
+/// Valor de un atributo en el `MicrosoftGame.config`, después de `tag`.
+fn attribute(xml: &str, tag: &str, name: &str) -> Option<String> {
+    let from = xml.find(&format!("<{tag} "))?;
+    let element = &xml[from..from + xml[from..].find('>')?];
+    let at = element.find(&format!(" {name}=\""))? + name.len() + 3;
+    let value = &element[at..at + element[at..].find('"')?];
+    (!value.is_empty() && !value.starts_with("ms-resource")).then(|| value.replace("&amp;", "&").replace("&apos;", "'"))
+}
+
+fn xbox_game(dir: &Path) -> Option<Game> {
+    let content = dir.join("Content");
+    let config = std::fs::read_to_string(content.join("MicrosoftGame.config")).ok()?;
+    let known = attribute(&config, "Executable", "Name").map(|e| content.join(path(&e))).into_iter().collect();
+    Some(Game { known, ..game(folder_name(dir), Store::Xbox, content) })
+}
+
+fn xbox_games() -> Vec<Game> {
+    let drives = (b'A'..=b'Z').map(|c| PathBuf::from(format!("{}:\\", c as char)));
+    drives.flat_map(|d| std::fs::read(d.join(".GamingRoot")).map(|b| gaming_folders(&b)).unwrap_or_default().into_iter().map(move |f| d.join(f))).flat_map(|f| subfolders(&f)).filter_map(|d| xbox_game(&d)).collect()
+}
+
+/// Programas que la Barra de juegos de Windows ha visto funcionar como juegos.
+fn seen_by_windows() -> Vec<PathBuf> {
+    let keys = reg_children(HKEY_CURRENT_USER, r"System\GameConfigStore\Children");
+    let windows = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into()).to_lowercase();
+    keys.iter().filter_map(|k| reg_text(HKEY_CURRENT_USER, k, "MatchedExeFullPath")).map(|p| path(&p)).filter(|p| {
+        let full = p.to_string_lossy().to_lowercase();
+        !full.starts_with(&windows) && !full.contains("oculus-client") && p.is_file()
+    }).collect()
+}
+
+fn low(p: &Path) -> String {
+    p.to_string_lossy().to_lowercase().trim_end_matches('\\').to_string()
+}
+
+/// Une las listas: sin carpetas repetidas ni desaparecidas, y con lo que vio Windows en su juego.
+fn merge(all: Vec<Game>, seen: Vec<PathBuf>) -> Vec<Game> {
+    let mut dirs = HashSet::new();
+    let mut out: Vec<Game> = all.into_iter().filter(|g| !g.name.trim().is_empty() && g.dir.is_dir() && dirs.insert(low(&g.dir))).collect();
+    let mut loose: HashMap<String, Game> = HashMap::new();
+    for exe in seen {
+        let full = low(&exe);
+        if let Some(g) = out.iter_mut().filter(|g| full.starts_with(&(low(&g.dir) + "\\"))).max_by_key(|g| g.dir.as_os_str().len()) {
+            g.known.push(exe);
+        } else if let (Some(dir), false) = (exe.parent(), full.contains("\\steamapps\\common\\")) {
+            let name = exe.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            loose.entry(full).or_insert_with(|| Game { known: vec![exe.clone()], ..game(name, Store::Windows, dir.to_path_buf()) });
+        }
+    }
+    out.extend(loose.into_values());
+    out.sort_by_key(|g| g.name.to_lowercase());
+    out
+}
+
+fn all() -> Vec<Game> {
+    let var = |k: &str, or: &str| PathBuf::from(std::env::var_os(k).unwrap_or_else(|| or.into()));
+    let (data, files) = (var("ProgramData", r"C:\ProgramData"), var("ProgramFiles", r"C:\Program Files"));
+    merge([steam_games(), epic_games(&data, &files), gog_games(), ubisoft_games(), uninstall_games(), riot_games(&data), xbox_games()].concat(), seen_by_windows())
+}
+
+// ---------- Programa principal ----------
+
+const MAX_DEPTH: usize = 7;
+const MAX_FOLDERS: usize = 1500;
+const MAX_SHOWN: usize = 12;
+
+/// Instaladores, avisos de fallo y antitrampas: nunca son el juego.
+fn never(stem: &str) -> bool {
+    ["unins", "crash", "redist", "setup", "install", "easyanticheat", "eac_", "beservice", "battleye", "webhelper", "cefprocess", "cefsharp", "ue4prereq", "ueprereq", "dxsetup", "reportclient", "bugreport", "touchup", "cleanup", "dotnet", "notification_helper", "quicksfv", "7z", "unrealcef", "createdump", "jabswitch", "bssnd", "bugsplat", "oculus", "vconsole", "updater", "ffmpeg", "steamerrorreporter"].iter().any(|x| stem.contains(x))
+}
+
+fn skip_folder(name: &str) -> bool {
+    let n = name.to_lowercase();
+    ["_commonredist", "commonredist", "redist", "directx", "easyanticheat", "battleye", "__installer", "dotnet", "mono", "extras", "thirdparty", "crashreporter", "node_modules", "locales"].iter().any(|x| n.contains(x))
+}
+
+/// Palabras y siglas del nombre: "Persona 3 Reload" → ["persona3reload", "p3r"].
+fn spellings(name: &str) -> [String; 2] {
+    let words: Vec<String> = name.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_lowercase).collect();
+    [words.concat(), words.iter().filter_map(|w| w.chars().next()).collect()]
+}
+
+fn score(rel: &Path, size: u64, name: &str) -> i64 {
+    let stem = rel.file_stem().map(|s| s.to_string_lossy().to_lowercase()).unwrap_or_default();
+    let place = rel.to_string_lossy().to_lowercase();
+    let plain: String = stem.chars().filter(|c| c.is_alphanumeric()).collect();
+    let [full, short] = spellings(name);
+    let mut n = (size / 1_000_000).min(60) as i64;
+    if stem.contains("-shipping") {
+        n += 120;
+    } else if place.contains(r"binaries\win64\") {
+        n += 60;
+    }
+    if plain.len() >= 3 && (full.contains(&plain) || plain.contains(&full)) {
+        n += 50;
+    } else if short.len() >= 2 && plain.starts_with(&short) {
+        n += 30;
+    }
+    if ["launcher", "config", "settings", "editor", "server", "benchmark", "tool", "helper", "service", "viewer", "language", "trainer", "patch", "mod organizer", "modorganizer", "modmanager", "x360ce", "backup", "original", "uploader", "downloader", "artbook", "art book", "soundtrack", "sound and art", "skif_", "nvse_", "skse", "java"].iter().any(|x| stem.contains(x)) {
+        n -= 100;
+    }
+    if place.contains("win32") || place.contains("x86") {
+        n -= 20;
+    }
+    n - 4 * rel.components().count() as i64
+}
+
+/// Programas del juego, el más probable primero.
+fn programs(g: &Game) -> Vec<String> {
+    let mut found: Vec<(i64, String)> = Vec::new();
+    let mut add = |exe: &Path, bonus: i64| {
+        let Ok(meta) = exe.metadata() else { return };
+        let Some(name) = exe.file_name().and_then(|n| game_name(&n.to_string_lossy())) else { return };
+        found.push((bonus + score(exe.strip_prefix(&g.dir).unwrap_or(exe), meta.len(), &g.name), name));
+    };
+    for exe in &g.known {
+        add(exe, 200);
+    }
+    // En «visto por Windows» la carpeta puede ser cualquiera: vale solo ese programa.
+    let mut queue = VecDeque::from(if g.store == Store::Windows { vec![] } else { vec![(g.dir.clone(), 0)] });
+    let mut visited = 0;
+    while let Some((dir, depth)) = queue.pop_front() {
+        visited += 1;
+        if visited > MAX_FOLDERS {
+            break;
+        }
+        for e in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+            let (Ok(kind), name) = (e.file_type(), e.file_name().to_string_lossy().into_owned()) else { continue };
+            if kind.is_dir() {
+                if depth < MAX_DEPTH && !skip_folder(&name) {
+                    queue.push_back((e.path(), depth + 1));
+                }
+            } else if let Some(stem) = name.to_lowercase().strip_suffix(".exe") {
+                if !never(stem) {
+                    add(&e.path(), 0);
+                }
+            }
+        }
+    }
+    found.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+    let mut once = HashSet::new();
+    found.into_iter().map(|(_, n)| n).filter(|n| once.insert(n.clone())).take(MAX_SHOWN).collect()
+}
+
+fn id_of(g: &Game) -> String {
+    let main = if g.store == Store::Windows { g.known.first().map(|p| low(p)) } else { None };
+    Sha256::digest(main.unwrap_or_else(|| low(&g.dir))).iter().take(8).map(|b| format!("{b:02x}")).collect()
+}
+
+#[tauri::command]
+pub async fn games_installed() -> Result<Vec<Installed>, String> {
+    let list = tauri::async_runtime::spawn_blocking(all).await.map_err(|_| "games_failed")?;
+    Ok(list.into_iter().map(|g| Installed { id: id_of(&g), name: g.name, store: g.store }).collect())
+}
+
+#[tauri::command]
+pub async fn game_programs(id: String) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || all().iter().find(|g| id_of(g) == id).map(programs).ok_or("game_gone")).await.map_err(|_| "games_failed")?.map_err(String::from)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn file(p: PathBuf, size: usize) {
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, vec![0; size]).unwrap();
+    }
+
+    #[test]
+    fn finds_the_real_program_of_an_unreal_game() {
+        let tmp = tempfile::tempdir().unwrap();
+        let d = tmp.path().to_path_buf();
+        file(d.join("Juego.exe"), 200);
+        file(d.join(r"SHProto\Binaries\Win64\SHProto-Win64-Shipping.exe"), 5000);
+        file(d.join(r"Engine\Extras\Redist\UEPrereqSetup_x64.exe"), 9000);
+        file(d.join(r"EasyAntiCheat\EasyAntiCheat_Setup.exe"), 9000);
+        file(d.join("UnityCrashHandler64.exe"), 9000);
+        file(d.join("GameLauncher.exe"), 9000);
+        let list = programs(&game("Silent Hill 2", Store::Steam, d));
+        assert_eq!(list, ["shproto-win64-shipping.exe", "juego.exe", "gamelauncher.exe"]);
+    }
+
+    #[test]
+    fn what_windows_saw_wins_and_repeats_are_removed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let d = tmp.path().join("Mi Juego");
+        file(d.join(r"bin\raro.exe"), 10);
+        file(d.join("mijuego.exe"), 10);
+        let loose = tmp.path().join("emu").join("emulador.exe");
+        file(loose.clone(), 10);
+        let gone = game("Borrado", Store::Epic, tmp.path().join("no existe"));
+        let twice = game("Otra vez", Store::Ea, tmp.path().join("MI JUEGO"));
+        let list = merge(vec![game("Mi Juego", Store::Steam, d.clone()), twice, gone], vec![d.join(r"bin\raro.exe"), loose.clone(), loose]);
+        assert_eq!(list.iter().map(|g| (g.name.as_str(), g.store)).collect::<Vec<_>>(), [("emulador", Store::Windows), ("Mi Juego", Store::Steam)]);
+        assert_eq!((programs(&list[0]), programs(&list[1])), (vec!["emulador.exe".to_string()], vec!["raro.exe".to_string(), "mijuego.exe".to_string()]));
+        assert_ne!(id_of(&list[0]), id_of(&list[1]));
+    }
+
+    #[test]
+    fn reads_each_store() {
+        let e = epic_item(r#"{"DisplayName":"Fortnite","InstallLocation":"C:\\Juegos/Fortnite","LaunchExecutable":"Bin/F.exe"}"#).unwrap();
+        assert_eq!((e.name.as_str(), e.known), ("Fortnite", vec![PathBuf::from(r"C:\Juegos\Fortnite\Bin\F.exe")]));
+        assert!(epic_item("{}").is_none() && epic_item("x").is_none());
+        assert_eq!(store_of_uninstaller(r#""C:\ProgramData\Battle.net\Agent\Blizzard Uninstaller.exe" --uid=heroes"#), Some(Store::BattleNet));
+        assert_eq!(store_of_uninstaller(r#""C:\ProgramData\Battle.net\Agent\Blizzard Uninstaller.exe" --uid=battle.net"#), None);
+        assert_eq!(store_of_uninstaller(r#""C:\Program Files\Common Files\EAInstaller\Juego\Cleanup.exe" uninstall_game"#), Some(Store::Ea));
+        assert_eq!(store_of_uninstaller(r#""C:\Program Files\Rockstar Games\Launcher\Launcher.exe" -uninstall=rdr2"#), Some(Store::Rockstar));
+        assert_eq!(store_of_uninstaller("msiexec /x"), None);
+        let mut root = b"RGBX\x02\0\0\0".to_vec();
+        root.extend("Xbox\0Games\0..\\x\0".encode_utf16().flat_map(u16::to_le_bytes));
+        assert_eq!(gaming_folders(&root), ["Xbox", "Games"]);
+        assert!(gaming_folders(b"RG").is_empty() && gaming_folders(b"").is_empty());
+        let xml = r#"<Game><ExecutableList><Executable Name="Bin\J&amp;K.exe" Id="Game"/></ExecutableList></Game>"#;
+        assert_eq!(attribute(xml, "Executable", "Name").as_deref(), Some(r"Bin\J&K.exe"));
+        assert_eq!((attribute(xml, "Executable", "Alias"), attribute(xml, "Otro", "Name")), (None, None));
+    }
+
+    /// Lista real de este PC (solo lectura).
+    #[test]
+    #[ignore]
+    fn live_list() {
+        let t = std::time::Instant::now();
+        let list = all();
+        println!("{} juegos en {:?}", list.len(), t.elapsed());
+        let t = std::time::Instant::now();
+        for g in &list {
+            let one = std::time::Instant::now();
+            let p = programs(g);
+            println!("{:?} | {} | {:?} | {} ms", g.store, g.name, &p[..p.len().min(4)], one.elapsed().as_millis());
+        }
+        println!("programas en {:?}", t.elapsed());
+    }
+}

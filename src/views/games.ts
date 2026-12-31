@@ -31,10 +31,13 @@ import { meets } from "../nvidia";
 import { mountPlayCommunity } from "./community-play";
 import { mountGameFile } from "./gamefile";
 import { mountNvidia } from "./nvidia";
+import { mountPicker, type Picked } from "./picker";
 import { mountProfiles } from "./profiles";
 import { mountGameVrCard } from "./vrsearch";
 
 const MANUAL = "__manual__";
+/** Juego elegido en el buscador, que puede estar cerrado. */
+const CLOSED = "exe:";
 /** Sin límite: hasta que el usuario la pare. */
 const NO_LIMIT = 0;
 /** Duraciones de prueba ofrecidas, en segundos. */
@@ -254,6 +257,7 @@ export function mountGames(
   const historyBox = h("div", { class: "card" });
   const vrCard = mountGameVrCard();
   let procs: Awaited<ReturnType<typeof listWindowedProcesses>> = [];
+  let found: Picked | null = null;
 
   const startBtn = h("button", { class: "btn", onclick: () => void begin() }, t("games.start"));
   const finish = () => {
@@ -280,13 +284,17 @@ export function mountGames(
     } catch {
       procs = [];
     }
-    const values = procs.map((p) => String(p.pid));
+    // El del buscador pasa a la lista de abiertos en cuanto arranca.
+    const open = found && procs.find((p) => p.exe.toLowerCase() === found?.exe);
+    const closed = found && !open ? CLOSED + found.exe : null;
+    const values = [...procs.map((p) => String(p.pid)), ...(closed ? [closed] : [])];
     replace(
       procSelect,
+      closed && found ? h("option", { value: closed }, tf("games.closed", { name: found.name, exe: found.exe })) : null,
       ...procs.map((p) => h("option", { value: String(p.pid) }, `${p.exe} — ${p.title}`)),
       h("option", { value: MANUAL }, t("games.manual")),
     );
-    procSelect.value = keepSelection(prev, [...values, MANUAL], values[0] ?? MANUAL);
+    procSelect.value = keepSelection(prev.startsWith(CLOSED) && open ? String(open.pid) : prev, [...values, MANUAL], values[0] ?? MANUAL);
     syncManual();
     void loadHistory();
     void loadVrCard();
@@ -301,6 +309,7 @@ export function mountGames(
       const exe = manual.value.trim();
       return exe ? { exe, pid: null } : null;
     }
+    if (procSelect.value.startsWith(CLOSED)) return { exe: procSelect.value.slice(CLOSED.length), pid: null };
     const p = procs.find((x) => String(x.pid) === procSelect.value);
     return p ? { exe: p.exe, pid: p.pid } : null;
   };
@@ -397,6 +406,14 @@ export function mountGames(
     void gameFile.refresh();
     void nvidia.refresh();
   };
+  const picker = mountPicker((p) => {
+    found = p;
+    void loadProcs().then(() => {
+      const open = procs.find((x) => x.exe.toLowerCase() === p.exe);
+      procSelect.value = open ? String(open.pid) : CLOSED + p.exe;
+      changed();
+    });
+  });
   procSelect.addEventListener("change", changed);
   manual.addEventListener("change", changed);
 
@@ -429,6 +446,7 @@ export function mountGames(
   replace(
     testBox,
       h("h2", null, t("games.title")),
+      picker.el,
       h(
         "div",
         { class: "form" },
