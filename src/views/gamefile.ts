@@ -13,7 +13,7 @@ const MAX_ROWS = 5;
 
 const LEVELS: Record<string, string> = { "0": "low", "1": "medium", "2": "high", "3": "epic", "4": "cine" };
 const NAMES = ["on", "off", "low", "medium", "high", "ultra", "psycho", "insane"];
-function valueText(key: string, v: string): string {
+export function valueText(key: string, v: string): string {
   if (key === "limit") return v === "0" ? t("nv.no_limit") : `${v} FPS`;
   if (key === "scale") return `${v} %`;
   if (key === "aniso") return v === "1" ? t("gf.v_off") : `${v}×`;

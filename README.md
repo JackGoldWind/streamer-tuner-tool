@@ -19,6 +19,8 @@
 ## Qué hace
 
 - **Perfiles por juego.** Guarda cómo juegas, para solo jugar o para directo, prueba cada perfil y compara los FPS. También puedes partir de lo que les funciona a otras personas con tu misma gráfica.
+- **Optimizar en un clic.** Elige mejor imagen, equilibrado o más fluidez; ves los cambios antes y puedes deshacerlos.
+- **A tu gusto.** Tres pantallas de Inicio, cinco colores y solo las partes que uses.
 - **Tus juegos instalados.** Búscalos por nombre, de Steam, Epic, GOG, Xbox y otras tiendas, y ajústalos sin abrirlos.
 - **Ajustes de NVIDIA por juego.** 110 ajustes explicados, también los que NVIDIA no enseña (Resizable BAR, Smooth Motion, RTX HDR…), con buscador, presets listos y los tuyos propios, con copia y vuelta atrás.
 - **Ajustes del juego.** Cambia texturas, sombras, límite de FPS y más en juegos de Unreal Engine y en Cyberpunk 2077, con presets, tus propias combinaciones o lo que usan otros con tu gráfica.
@@ -43,7 +45,7 @@
 
 1. Descarga el archivo `.exe` de la [última versión](https://github.com/JackGoldWind/streamer-tuner-tool/releases/latest).
 2. Ábrelo. Windows puede avisar de «editor desconocido», porque la app no está firmada. Comprueba que la descargaste de esta página antes de continuar. Elige español o inglés.
-3. Elige el juego en «En vivo» y tu meta en «Inicio».
+3. Sigue la bienvenida y elige un juego en «Juegos». Para medir en directo, entra en «Directo».
 4. Pulsa «Revisar antes de transmitir».
 5. Deja la app abierta mientras transmites. El informe aparece en «Directos».
 
@@ -75,7 +77,7 @@ Las carpetas de los juegos de Unreal salen de [ludusavi-manifest](src-tauri/data
 Los ajustes ocultos de NVIDIA salen de [nvidiaProfileInspector](src-tauri/data/LEEME.md), de Orbmu2k (MIT).
 No tiene relación con OBS, NVIDIA, Meta, Valve ni Aitum.
 
-![Pestaña Inicio · Home tab](docs/capturas/inicio.jpg)
+![Pantalla de Inicio · Home screen](docs/capturas/inicio.jpg)
 
 <sub>Datos de ejemplo · Sample data</sub>
 
@@ -83,15 +85,17 @@ No tiene relación con OBS, NVIDIA, Meta, Valve ni Aitum.
 
 # English
 
-> The app is in English and Spanish. Pick the language in the installer; change it later at the bottom of the window.
+> The app is in English and Spanish. Pick the language in the installer; change it later in Settings.
 
-![Live tab](docs/capturas/live-en.jpg)
+![Game page](docs/capturas/game-en.jpg)
 
 <sub>Sample data</sub>
 
 ## What it does
 
 - **Profiles per game.** Save how you play, for just playing or streaming, test each profile and compare FPS. You can also start from what works for other people with your graphics card.
+- **Optimize in one click.** Choose better image, balanced or smoother; you see the changes first and can undo them.
+- **Your way.** Three Home screens, five colors and only the parts you use.
 - **Your installed games.** Find them by name, from Steam, Epic, GOG, Xbox and other stores, and tune them without opening them.
 - **NVIDIA settings per game.** 110 explained settings, including ones NVIDIA doesn't show (Resizable BAR, Smooth Motion, RTX HDR…), with search, ready-made presets and your own, with a backup and a way back.
 - **Game settings.** Change textures, shadows, FPS limit and more in Unreal Engine games and Cyberpunk 2077, with presets, your own combinations or what others with your graphics card use.
@@ -116,7 +120,7 @@ No tiene relación con OBS, NVIDIA, Meta, Valve ni Aitum.
 
 1. Download the `.exe` from the [latest release](https://github.com/JackGoldWind/streamer-tuner-tool/releases/latest).
 2. Run it. Windows may warn about an “unknown publisher” because the app is not signed. Make sure you downloaded it from this page before continuing. Choose English or Spanish.
-3. Pick your game in “Live” and your goal in “Home”.
+3. Follow the welcome and pick a game in “Games”. To measure while live, go to “Streaming”.
 4. Click “Check before streaming”.
 5. Leave the app open while you stream. The report appears in “Streams”.
 

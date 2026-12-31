@@ -13,7 +13,7 @@ const WINDOW_S = 60;
 const label = (p: Profile) => `${p.name || t("goal.n_" + p.id)} · ${p.fps} FPS`;
 
 /** Meta de FPS y si se está cumpliendo ahora mismo. `go` lleva a otra pestaña. */
-export function mountGoals(box: HTMLElement, go: (tab: "live" | "obs") => void): { onSnapshot(s: Snapshot): void; refresh(): Promise<void>; profile(): Profile; state(): Verdict["state"] } {
+export function mountGoals(box: HTMLElement, go: (tab: "live" | "obs") => void): { onSnapshot(s: Snapshot): void; refresh(): Promise<void>; profile(): Profile; state(): Verdict["state"]; choose(id: string): void } {
   let store: GoalStore = parseStore(localStorage.getItem(KEY));
   let game: string | null = null;
   let samples: Sample[] = [];
@@ -156,6 +156,11 @@ export function mountGoals(box: HTMLElement, go: (tab: "live" | "obs") => void):
   let ticks = 0;
   return {
     refresh,
+    /** Meta general; la propia de cada juego no cambia. */
+    choose(id) {
+      store.selected = id;
+      save();
+    },
     profile: now,
     state: () => verdictNow().state,
     onSnapshot(s) {

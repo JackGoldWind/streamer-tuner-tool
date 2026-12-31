@@ -6,6 +6,7 @@ import {
   cancelSession,
   errorText,
   finishSession,
+  getGame,
   getBaseline,
   listSessions,
   listWindowedProcesses,
@@ -26,11 +27,15 @@ import {
 import { createProgress } from "../progress";
 import { keepSelection } from "../select";
 import { missingObsData, obsOutputs, obsWasIdle, streamVerdict, warnObsBeforeTest, warnObsIdle } from "../session-checks";
+import { onPrefs } from "../prefs";
 import { modeOf } from "../profiles";
+import { toolName } from "../tools";
 import { meets } from "../nvidia";
 import { mountPlayCommunity } from "./community-play";
 import { mountGameFile } from "./gamefile";
 import { mountNvidia } from "./nvidia";
+import { coverUrl } from "./covers";
+import { mountOptimize } from "./optimize";
 import { mountPicker, type Picked } from "./picker";
 import { mountProfiles } from "./profiles";
 import { mountGameVrCard } from "./vrsearch";
@@ -217,7 +222,7 @@ function resultCard(gs: GameSession, baseline: Baseline | null, goBaseline: () =
 export function mountGames(
   root: HTMLElement,
   goBaseline: () => void,
-): { refresh(): void; onSnapshot(s: Snapshot): void; onDone(gs: GameSession): void; onError(code: string): void } {
+): { refresh(): void; open(id: string): void; onSnapshot(s: Snapshot): void; onDone(gs: GameSession): void; onError(code: string): void } {
   const procSelect = h("select", { id: "game-proc" });
   const manual = h("input", { type: "text", placeholder: t("games.manual_placeholder"), id: "game-manual" });
   const modeSelect = h(
@@ -276,6 +281,24 @@ export function mountGames(
   const say = (text: string, error = false) =>
     replace(message, text ? h("div", { class: error ? "alert-text" : "sub" }, text) : null);
 
+  const heading = h("h1", null);
+  const art = h("div", { class: "game-art" });
+  /** Nombre y fondo del juego elegido, arriba de todo. */
+  const paintHead = () => {
+    const exe = chosen()?.exe ?? null;
+    const mine = found && exe?.toLowerCase() === found.exe ? found : null;
+    replace(heading, mine?.name ?? (exe ? toolName(exe) : t("tab.games")));
+    picker.mark(exe?.toLowerCase() ?? null);
+    art.style.backgroundImage = "";
+    head.classList.remove("with-art");
+    if (!mine) return;
+    void coverUrl(mine.id, true).then((url) => {
+      if (!url || found !== mine) return;
+      art.style.backgroundImage = `url("${url}")`;
+      head.classList.add("with-art");
+    });
+  };
+
   /** Recarga la lista y mantiene el juego elegido si sigue en marcha. */
   const loadProcs = async () => {
     const prev = procSelect.value;
@@ -284,6 +307,9 @@ export function mountGames(
     } catch {
       procs = [];
     }
+    // Una ventana cualquiera no es un juego: sin elegir nada, solo vale el que ya se vigila.
+    const live = (await getGame().catch(() => null))?.toLowerCase();
+    const watched = procs.find((p) => p.exe.toLowerCase() === live);
     // El del buscador pasa a la lista de abiertos en cuanto arranca.
     const open = found && procs.find((p) => p.exe.toLowerCase() === found?.exe);
     const closed = found && !open ? CLOSED + found.exe : null;
@@ -294,12 +320,16 @@ export function mountGames(
       ...procs.map((p) => h("option", { value: String(p.pid) }, `${p.exe} — ${p.title}`)),
       h("option", { value: MANUAL }, t("games.manual")),
     );
-    procSelect.value = keepSelection(prev.startsWith(CLOSED) && open ? String(open.pid) : prev, [...values, MANUAL], values[0] ?? MANUAL);
+    procSelect.value = keepSelection(prev.startsWith(CLOSED) && open ? String(open.pid) : prev, [...values, MANUAL], closed ?? (watched ? String(watched.pid) : MANUAL));
     syncManual();
     void loadHistory();
     void loadVrCard();
     paintProfiles();
     others.select();
+    paintHead();
+    // Lo elegido puede haber cambiado solo, al abrir o cerrar un juego.
+    const exe = chosen()?.exe ?? null;
+    if (exe !== shownExe) refreshGame();
   };
   const syncManual = () => {
     manual.hidden = procSelect.value !== MANUAL;
@@ -403,6 +433,13 @@ export function mountGames(
     void loadVrCard();
     paintProfiles();
     others.select();
+    paintHead();
+    refreshGame();
+  };
+  let shownExe: string | null = null;
+  const refreshGame = () => {
+    shownExe = chosen()?.exe ?? null;
+    void optimize.refresh();
     void gameFile.refresh();
     void nvidia.refresh();
   };
@@ -427,26 +464,26 @@ export function mountGames(
     paintProfiles(p.id);
     modeSelect.value = modeOf(p);
     paintObs();
+    showTab("test");
     say(tf(running ? "games.ready" : "games.ready_closed", { name: p.name }));
     testBox.scrollIntoView({ behavior: "smooth", block: "center" });
     // Sin sus ajustes de NVIDIA puestos, la prueba no contaría para este perfil.
     if (p.nvidia) void nvidiaState(p.game).then((s) => !meets(p.nvidia ?? {}, s.setup) && say(tf("games.nv_missing", { name: p.name }), true), () => undefined);
   };
   const [profilesBox, othersBox] = [h("div", { class: "card" }), h("div", { class: "card" })];
-  const profiles = mountProfiles(profilesBox, { game: () => chosen()?.exe ?? null, test: prepare, changed: () => paintProfiles(), nvidia: () => void nvidia.refresh(true) });
+  const profiles = mountProfiles(profilesBox, { game: () => chosen()?.exe ?? null, test: prepare, changed: () => paintProfiles(), nvidia: () => (void nvidia.refresh(true), void optimize.refresh()) });
   const nvidiaBox = h("div", { class: "card" });
   const nvidia = mountNvidia(nvidiaBox, { game: () => chosen()?.exe ?? null });
-  void nvidia.refresh();
   const fileBox = h("div", { class: "card" });
   const gameFile = mountGameFile(fileBox, { game: () => chosen()?.exe ?? null });
-  void gameFile.refresh();
+  const optBox = h("div", { class: "card" });
+  const optimize = mountOptimize(optBox, { game: () => chosen()?.exe ?? null, changed: () => (void nvidia.refresh(true), void gameFile.refresh()), advanced: () => showTab("more") });
   const others = mountPlayCommunity(othersBox, { game: () => chosen()?.exe ?? null, saved: () => void profiles.reload() });
   void others.refresh();
 
   replace(
     testBox,
       h("h2", null, t("games.title")),
-      picker.el,
       h(
         "div",
         { class: "form" },
@@ -463,7 +500,30 @@ export function mountGames(
       startBtn,
       message,
   );
-  replace(root, testBox, progress.el, resultBox, profilesBox, fileBox, nvidiaBox, othersBox, historyBox, vrCard.el, lagGuide());
+  const GROUPS = { opt: [optBox], more: [fileBox, nvidiaBox], test: [testBox, resultBox, historyBox, lagGuide()], profiles: [profilesBox, othersBox], vr: [vrCard.el] };
+  type Group = keyof typeof GROUPS;
+  const tabs = {} as Record<Group, HTMLElement>;
+  const groups = {} as Record<Group, HTMLElement>;
+  const showTab = (id: Group) => {
+    for (const g of Object.keys(GROUPS) as Group[]) {
+      groups[g].hidden = g !== id;
+      tabs[g].setAttribute("aria-selected", String(g === id));
+    }
+    // En los dos sitios se cambia lo mismo: al entrar se vuelve a leer.
+    if (id === "opt") void optimize.refresh();
+    if (id === "more") {
+      void nvidia.refresh();
+      void gameFile.refresh();
+    }
+  };
+  for (const g of Object.keys(GROUPS) as Group[]) {
+    tabs[g] = h("button", { role: "tab", class: "tab", onclick: () => showTab(g) }, t("gtab." + g));
+    groups[g] = h("div", { role: "tabpanel" }, ...GROUPS[g]);
+  }
+  onPrefs((p) => (tabs.vr.hidden = !p.vr));
+  const head = h("header", { class: "game-head" }, art, h("div", null, heading, picker.status));
+  replace(root, h("div", { class: "games" }, picker.el, h("div", { class: "game-main" }, head, h("nav", { class: "tabs", role: "tablist" }, ...Object.values(tabs)), progress.el, ...Object.values(groups))));
+  showTab("opt");
 
   paintObs();
   void loadProcs();
@@ -481,8 +541,11 @@ export function mountGames(
     refresh() {
       void profiles.reload();
       void others.refresh();
-      void nvidia.refresh();
-      void gameFile.refresh();
+      refreshGame();
+    },
+    open(id) {
+      showTab("opt");
+      void picker.choose(id);
     },
     onSnapshot(s) {
       const next = s.obs ? obsOutputs(s.obs) : null;

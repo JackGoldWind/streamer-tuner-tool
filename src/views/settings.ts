@@ -1,6 +1,7 @@
 import { h, replace } from "../dom";
 import { tf } from "../format";
 import { lang, langFromInstaller, setLang, t, type Lang } from "../i18n";
+import { ACCENTS, HOMES, onPrefs, prefs, setPrefs } from "../prefs";
 import { installerLang, newVersion, openLink } from "../ipc";
 import { dueCheck } from "../updates";
 
@@ -23,7 +24,37 @@ const save = (key: string, value: string) => {
   }
 };
 
-/** Idioma y aviso de versión nueva. `notice` es la franja de arriba; `box`, la fila del pie. */
+/** Pantalla de inicio, color y secciones que se enseñan. Se aplica al momento. */
+export function mountLook(box: HTMLElement): void {
+  const homes = HOMES.map((id) => h("button", { class: "look", onclick: () => setPrefs({ home: id }) }, h("span", { class: `sketch ${id}`, "aria-hidden": "true" }, ...Array.from({ length: 6 }, () => h("i"))), h("strong", null, t("look.h_" + id)), h("span", { class: "sub" }, t("look.d_" + id))));
+  const colors = ACCENTS.map((id) => h("button", { class: `swatch ${id}`, title: t("look.c_" + id), "aria-label": t("look.c_" + id), onclick: () => setPrefs({ accent: id }) }));
+  const box1 = h("input", { type: "checkbox", id: "use-stream" });
+  const box2 = h("input", { type: "checkbox", id: "use-vr" });
+  box1.addEventListener("change", () => setPrefs({ stream: box1.checked }));
+  box2.addEventListener("change", () => setPrefs({ vr: box2.checked }));
+  replace(
+    box,
+    h("h2", null, t("look.title")),
+    h("p", { class: "sub" }, t("look.intro")),
+    h("div", { class: "look-list", role: "group", "aria-label": t("look.title") }, ...homes),
+    h("h3", null, t("look.color")),
+    h("div", { class: "swatches", role: "group", "aria-label": t("look.color") }, ...colors),
+    h("h3", null, t("look.use")),
+    h("label", { class: "inline", for: "use-stream" }, box1, t("look.use_stream")),
+    h("label", { class: "inline", for: "use-vr" }, box2, t("look.use_vr")),
+    h("p", { class: "sub" }, t("look.use_note")),
+    h("button", { class: "btn secondary", onclick: () => setPrefs({ met: false }) }, t("look.again")),
+  );
+  onPrefs(() => {
+    const p = prefs();
+    homes.forEach((b, i) => b.setAttribute("aria-pressed", String(HOMES[i] === p.home)));
+    colors.forEach((b, i) => b.setAttribute("aria-pressed", String(ACCENTS[i] === p.accent)));
+    box1.checked = p.stream;
+    box2.checked = p.vr;
+  });
+}
+
+/** Idioma y aviso de versión nueva. `notice` es la franja de arriba. */
 export function mountSettings(box: HTMLElement, notice: HTMLElement): void {
   const status = h("span", { class: "sub", role: "status" });
 

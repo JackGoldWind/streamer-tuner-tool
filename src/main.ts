@@ -1,5 +1,6 @@
 import "./style.css";
 import { h, replace } from "./dom";
+import { parseStore } from "./goals";
 import { lang, t } from "./i18n";
 import icon from "./icon.png";
 import {
@@ -11,108 +12,118 @@ import {
   openLink,
   sessionOwner,
 } from "./ipc";
+import { onPrefs } from "./prefs";
 import { mountBaseline } from "./views/baseline";
 import { mountGames } from "./views/games";
 import { mountGoals } from "./views/goals";
 import { mountHeadset } from "./views/headset";
+import { mountHome } from "./views/home";
 import { mountLive } from "./views/live";
 import { mountLiveReport } from "./views/live-report";
 import { mountObs } from "./views/obs";
 import { mountLiveAlerts } from "./views/live-alerts";
 import { mountPc } from "./views/pc";
 import { mountPrecheck } from "./views/precheck";
-import { mountSettings } from "./views/settings";
+import { mountLook, mountSettings } from "./views/settings";
 import { mountShare } from "./views/share";
+import { mountShell, type SectionId } from "./views/shell";
 import { mountStutter } from "./views/stutter";
 import { mountTools } from "./views/tools";
 import { mountVrSearch } from "./views/vrsearch";
+import { mountWelcome } from "./views/welcome";
 
 document.title = t("app.title");
 document.documentElement.lang = lang;
+onPrefs((p) => (document.documentElement.dataset.accent = p.accent));
 const app = document.getElementById("app");
 
 if (app) {
-  const TABS = [
-    ["home", "tab.home"],
-    ["live", "tab.live"],
-    ["streams", "tab.streams"],
-    ["headset", "tab.headset"],
-    ["vrsearch", "tab.vrsearch"],
-    ["obs", "tab.obs"],
-    ["baseline", "tab.baseline"],
-    ["games", "tab.games"],
-  ] as const;
-  type TabId = (typeof TABS)[number][0];
-
-  const panels = {} as Record<TabId, HTMLElement>;
-  const buttons = {} as Record<TabId, HTMLElement>;
-  let headset: { refresh(): void } | null = null;
-  let obs: ReturnType<typeof mountObs> | null = null;
-  const select = (id: TabId) => {
-    if (id === "headset" && panels.headset.hidden) headset?.refresh();
-    if (id === "home") {
-      void goals.refresh();
-      void tools.refresh();
-    }
-    if (id === "live") {
-      void pc.refresh();
-      void stutter.refresh();
-    }
-    if (id === "streams") void report.refresh();
-    if (id === "games") games.refresh();
-    if (id === "obs" && panels.obs.hidden) obs?.refresh();
-    for (const [tid] of TABS) {
-      panels[tid].hidden = tid !== id;
-      buttons[tid].setAttribute("aria-selected", String(tid === id));
-    }
-  };
-
-  const nav = h("nav", { class: "tabs", role: "tablist" });
-  for (const [id, key] of TABS) {
-    buttons[id] = h("button", { role: "tab", class: "tab", onclick: () => select(id) }, t(key));
-    panels[id] = h("section", { role: "tabpanel", class: "panel" });
-    nav.appendChild(buttons[id]);
-  }
+  const card = () => h("div", { class: "card" });
   const link = (name: Parameters<typeof openLink>[0], css = "link") => h("button", { class: css, onclick: () => void openLink(name).catch(() => undefined) }, t("foot." + name));
-  const banner = h("div", { class: "live-alerts", role: "alert" });
-  const [notice, settings] = [h("div", { role: "status" }), h("div", { class: "settings" })];
-  const [shareAsk, shareFoot] = [h("div", { class: "card" }), h("div", { class: "settings" })];
-  const version = h("span", { class: "sub" });
-  void appVersion().then((v) => replace(version, `${t("app.title")} ${v}`), () => undefined);
-  app.append(
-    h("h1", null, h("img", { src: icon, alt: "", width: "28", height: "28" }), t("app.title")),
-    nav,
-    banner,
-    notice,
-    ...TABS.map(([id]) => panels[id]),
-    h("footer", null, version, link("releases"), link("repo"), link("issues"), link("kofi", "btn kofi"), settings, shareFoot),
-  );
+  const brand = h("div", { class: "brand" }, h("img", { src: icon, alt: "", width: "28", height: "28" }), t("app.title"));
 
-  const [preBox, goalsBox, toolsBox] = [h("div", { class: "card" }), h("div", { class: "card" }), h("div", { class: "card" })];
+  const enter: Partial<Record<SectionId, () => void>> = {};
+  const { panels, go, top } = mountShell(app, [link("kofi", "kofi")], (id) => enter[id]?.());
+  app.querySelector(".side")?.prepend(brand);
+  const banner = h("div", { class: "live-alerts", role: "alert" });
+  const notice = h("div", { role: "status" });
+  top.append(banner, notice);
+
+  // Transmitir
+  const [preBox, goalsBox, liveBox, stutterBox, reportBox] = [card(), card(), h("div"), card(), card()];
   const [checkBox, alertsBox] = [h("div"), h("div")];
   preBox.append(checkBox, alertsBox);
-  panels.home.append(shareAsk, preBox, goalsBox, toolsBox);
-  const goals = mountGoals(goalsBox, (tab) => select(tab));
-  const tools = mountTools(toolsBox);
-  const pre = mountPrecheck(checkBox, { go: (tab) => select(tab), goal: () => ({ profile: goals.profile(), state: goals.state() }), tools: () => tools.heavy() });
-  const alerts = mountLiveAlerts(banner, alertsBox, () => goals.profile());
-
-  const [liveBox, stutterBox, pcBox] = [h("div"), h("div", { class: "card" }), h("div", { class: "card" })];
-  panels.live.append(liveBox, stutterBox, pcBox);
+  panels.pre.append(preBox, goalsBox);
+  onPrefs((p) => (preBox.hidden = !p.stream));
+  const goals = mountGoals(goalsBox, go);
+  panels.live.append(liveBox, stutterBox);
   const live = mountLive(liveBox);
-  const pc = mountPc(pcBox);
   const stutter = mountStutter(stutterBox);
-  const reportBox = h("div", { class: "card" });
   panels.streams.append(reportBox);
   const report = mountLiveReport(reportBox);
-  headset = mountHeadset(panels.headset);
-  mountVrSearch(panels.vrsearch);
-  obs = mountObs(panels.obs);
+  const obs = mountObs(panels.obs);
   const baseline = mountBaseline(panels.baseline);
-  const games = mountGames(panels.games, () => select("baseline"));
+
+  // Mi equipo
+  const [pcBox, toolsBox] = [card(), card()];
+  panels.pc.append(pcBox, toolsBox);
+  const pc = mountPc(pcBox);
+  const tools = mountTools(toolsBox);
+  const pre = mountPrecheck(checkBox, { go, goal: () => ({ profile: goals.profile(), state: goals.state() }), tools: () => tools.heavy() });
+  const alerts = mountLiveAlerts(banner, alertsBox, () => goals.profile());
+
+  const headset = mountHeadset(panels.headset);
+  mountVrSearch(panels.vrsearch);
+  const games = mountGames(panels.games, () => go("baseline"));
+
+  // Inicio
+  const [shareAsk, homeBox] = [card(), h("div")];
+  panels.home.append(homeBox, shareAsk);
+  const home = mountHome(homeBox, {
+    go,
+    open(id) {
+      go("games");
+      games.open(id);
+    },
+    goal: () => ({ fps: goals.profile().fps, vr: goals.profile().vr, state: goals.state() }),
+  });
+
+  // Ajustes
+  const [lookBox, setBox, shareBox, aboutBox] = [card(), card(), card(), card()];
+  const [settings, shareFoot] = [h("div", { class: "settings" }), h("div", { class: "settings" })];
+  setBox.append(h("h2", null, t("set.title")), settings);
+  shareBox.append(h("h2", null, t("set.share")), shareFoot);
+  const version = h("p", { class: "sub" });
+  void appVersion().then((v) => replace(version, `${t("app.title")} ${v}`), () => undefined);
+  aboutBox.append(h("h2", null, t("set.about")), version, h("div", { class: "check-actions" }, link("releases"), link("repo"), link("issues"), link("kofi")));
+  panels.settings.append(lookBox, setBox, shareBox, aboutBox);
+  mountLook(lookBox);
   mountSettings(settings, notice);
   mountShare(shareAsk, shareFoot);
-  select("home");
+
+  Object.assign(enter, {
+    home: () => home.refresh(),
+    pre: () => void goals.refresh(),
+    live: () => void stutter.refresh(),
+    streams: () => void report.refresh(),
+    obs: () => obs.refresh(),
+    headset: () => headset.refresh(),
+    games: () => games.refresh(),
+    pc: () => {
+      void pc.refresh();
+      void tools.refresh();
+    },
+  } satisfies typeof enter);
+  void goals.refresh();
+  go("home");
+
+  const welcomeBox = h("div", { class: "welcome", hidden: true });
+  document.body.append(welcomeBox);
+  const welcome = mountWelcome(welcomeBox, { now: () => parseStore(localStorage.getItem("goals")).selected, set: (id) => goals.choose(id) });
+  onPrefs((p) => {
+    app.inert = !p.met;
+    if (!p.met) welcome.open();
+  });
 
   void onSnapshot((s) => {
     goals.onSnapshot(s);
@@ -121,16 +132,17 @@ if (app) {
     tools.onSnapshot(s);
     live.onSnapshot(s);
     games.onSnapshot(s);
-    obs?.onSnapshot(s);
+    obs.onSnapshot(s);
+    home.onSnapshot(s);
   });
   void onSessionDone((r) => {
     if (!isGameSession(r)) return baseline.onDone(r);
     games.onDone(r);
-    obs?.onTestDone();
+    obs.onTestDone();
   });
   void onSessionError((code) => {
     if (sessionOwner.kind === "baseline") return baseline.onError(code);
     games.onError(code);
-    obs?.onTestError(code);
+    obs.onTestError(code);
   });
 }

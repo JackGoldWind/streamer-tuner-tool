@@ -1,5 +1,29 @@
 # Novedades · Changelog
 
+## 0.21.0 — 2026-12-31
+
+**Español**
+
+- **La app se ha rediseñado.** Un menú a la izquierda reúne todo en seis sitios: Inicio, Juegos, Directo, Realidad virtual, Mi equipo y Ajustes. No se ha quitado ninguna función.
+- **Bienvenida la primera vez.** Tres pasos: para qué usas el PC, qué ha encontrado la app y qué prefieres al jugar. Se puede saltar y no cambia nada de tus juegos ni de OBS.
+- **Elige tu estilo en Ajustes.** Tres pantallas de Inicio: Biblioteca (tus juegos con su carátula), Guía (te pregunta qué vas a hacer) y Cabina (datos en grande para el segundo monitor). Y cinco colores.
+- **Botón «Optimizar este juego».** Eliges mejor imagen, equilibrado o más fluidez, y ves qué cambiará antes de aceptar. Junta los ajustes de NVIDIA y los del archivo del juego, y se puede deshacer.
+- **Cada juego tiene su página**, con lo sencillo delante y los ajustes uno a uno en «Avanzado».
+- **Oculta lo que no uses.** Si no transmites o no tienes gafas de VR, esas partes desaparecen del menú. Vuelven desde Ajustes.
+- Las carátulas son las que Steam ya guarda en tu PC: no se descarga nada. Los juegos de otras tiendas salen con su nombre.
+- Conviene saber: «Optimizar» propone según lo que elijas y tu meta de FPS, no midiendo el juego. Aún no se ha comprobado dentro de una partida: mira cómo va y deshazlo si no te convence.
+
+**English**
+
+- **The app has been redesigned.** A menu on the left gathers everything in six places: Home, Games, Streaming, Virtual reality, My PC and Settings. No feature was removed.
+- **A welcome the first time.** Three steps: what you use the PC for, what the app found and what you prefer when you play. You can skip it, and it changes nothing in your games or OBS.
+- **Pick your style in Settings.** Three Home screens: Library (your games with their covers), Guide (asks what you're going to do) and Cockpit (big readings for a second monitor). Plus five colors.
+- **“Optimize this game” button.** Choose better image, balanced or smoother, and see what will change before you accept. It combines the NVIDIA settings with the game's own file, and can be undone.
+- **Each game has its own page**, with the simple part first and every single setting under “Advanced”.
+- **Hide what you don't use.** If you don't stream or don't have a VR headset, those parts leave the menu. Bring them back from Settings.
+- Covers are the ones Steam already keeps on your PC: nothing is downloaded. Games from other stores show their name.
+- Good to know: “Optimize” suggests settings from your choice and your FPS goal, not by measuring the game. It hasn't been checked inside a game yet: see how it runs and undo it if you're not convinced.
+
 ## 0.20.0 — 2026-12-31
 
 **Español**

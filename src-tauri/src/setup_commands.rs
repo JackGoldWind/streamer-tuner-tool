@@ -661,7 +661,7 @@ mod tests {
 
     fn located(exe: &str, install: &Path) -> Located {
         Located {
-            steam: Some(SteamGame { app_id: "1".into(), name: "G".into(), install_dir: install.to_path_buf() }),
+            steam: Some(SteamGame { played: None, app_id: "1".into(), name: "G".into(), install_dir: install.to_path_buf() }),
             exe_path: Some(install.join(exe)),
         }
     }
@@ -901,7 +901,7 @@ mod tests {
                 connection: None,
             },
             located: Located {
-                steam: Some(SteamGame { app_id: "1".into(), name: "G".into(), install_dir: game.clone() }),
+                steam: Some(SteamGame { played: None, app_id: "1".into(), name: "G".into(), install_dir: game.clone() }),
                 exe_path: Some(game.join("g.exe")),
             },
             profile: None,

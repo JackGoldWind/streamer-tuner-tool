@@ -458,7 +458,7 @@ impl Found {
         let Some(path) = path else { return false };
         let parts: Vec<String> = path.components().map(|c| c.as_os_str().to_string_lossy().to_lowercase()).collect();
         let in_project = parts.windows(2).any(|w| w[1] == "binaries" && w[0] == project);
-        let game = self.install.clone().map(|d| SteamGame { app_id: String::new(), name: String::new(), install_dir: d });
+        let game = self.install.clone().map(|d| SteamGame { played: None, app_id: String::new(), name: String::new(), install_dir: d });
         in_project || game.is_some_and(|g| steam::find_by_path(&[g], path).is_some())
     }
 }
@@ -834,7 +834,7 @@ mod tests {
             let game = |id: &str, name: &str, folder: &str| {
                 let d = dir.path().join("steam").join(folder);
                 std::fs::create_dir_all(&d).unwrap();
-                SteamGame { app_id: id.into(), name: name.into(), install_dir: d }
+                SteamGame { played: None, app_id: id.into(), name: name.into(), install_dir: d }
             };
             let library = vec![game("2124490", "SILENT HILL 2", "SH2"), game("1", "Juego Dos", "dos"), game("1623730", "Palworld", "pal")];
             let pc = Self { dir, library };

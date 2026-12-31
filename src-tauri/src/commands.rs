@@ -1026,7 +1026,7 @@ mod tests {
     }
 
     fn sg(id: &str, name: &str) -> SteamGame {
-        SteamGame { app_id: id.into(), name: name.into(), install_dir: std::path::PathBuf::new() }
+        SteamGame { played: None, app_id: id.into(), name: name.into(), install_dir: std::path::PathBuf::new() }
     }
 
     fn sh(id: &str, name: &str) -> StoreHit {

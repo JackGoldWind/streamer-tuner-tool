@@ -899,8 +899,12 @@ export interface InstalledGame {
   id: string;
   name: string;
   store: Store;
+  /** Última partida, en segundos desde 1970; solo Steam lo dice. */
+  played: number | null;
 }
 export const gamesInstalled = () => invoke<InstalledGame[]>("games_installed");
+/** Imagen que Steam guardó en el PC; vacío si no hay. */
+export const gameCover = (id: string, wide: boolean) => invoke<ArrayBuffer>("game_cover", { id, wide });
 /** Programas de ese juego, el más probable primero. */
 export const gamePrograms = (id: string) => invoke<string[]>("game_programs", { id });
 export const nvidiaState = (game: string) => invoke<NvState>("nvidia_state", { game });

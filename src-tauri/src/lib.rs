@@ -175,6 +175,7 @@ pub fn run() {
             profiles::profile_remove,
             library::games_installed,
             library::game_programs,
+            library::game_cover,
             nvidia::nvidia_state,
             nvidia::nvidia_set,
             nvidia::nvidia_restore,

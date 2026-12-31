@@ -9,6 +9,8 @@ pub struct SteamGame {
     pub app_id: String,
     pub name: String,
     pub install_dir: PathBuf,
+    /// Última vez que se jugó, en segundos desde 1970. `None` si nunca.
+    pub played: Option<u64>,
 }
 
 /// Cadenas entre comillas de una línea, desescapando las barras invertidas dobles.
@@ -72,12 +74,13 @@ pub fn library_paths(libraryfolders_vdf: &str) -> Vec<PathBuf> {
 
 /// Juego de un `appmanifest_*.acf`; `None` si falta `appid`, `name` o `installdir`.
 pub fn parse_manifest(acf: &str, library: &Path) -> Option<SteamGame> {
-    let (mut app_id, mut name, mut install) = (None, None, None);
+    let (mut app_id, mut name, mut install, mut played) = (None, None, None, None);
     for (k, v) in parse_vdf_pairs(acf) {
         match k.as_str() {
             "appid" => app_id = app_id.or(Some(v)),
             "name" => name = name.or(Some(v)),
             "installdir" => install = install.or(Some(v)),
+            "LastPlayed" => played = v.parse().ok().filter(|t| *t > 0),
             _ => {}
         }
     }
@@ -85,6 +88,7 @@ pub fn parse_manifest(acf: &str, library: &Path) -> Option<SteamGame> {
         app_id: app_id?,
         name: name?,
         install_dir: library.join("steamapps").join("common").join(install?),
+        played,
     })
 }
 
@@ -280,6 +284,12 @@ mod tests {
     }
 
     #[test]
+    fn manifest_says_when_it_was_played() {
+        let acf = |v: &str| parse_manifest(&format!("\"appid\" \"1\"\n\"name\" \"X\"\n\"installdir\" \"X\"\n\"LastPlayed\" \"{v}\"\n"), Path::new("J:/L")).unwrap().played;
+        assert_eq!((acf("1797147430"), acf("0"), acf("x")), (Some(1797147430), None, None));
+    }
+
+    #[test]
     fn manifest_missing_field_is_none() {
         let acf = "\"AppState\"\n{\n\t\"appid\"\t\t\"1\"\n\t\"name\"\t\t\"X\"\n}\n";
         assert!(parse_manifest(acf, Path::new("J:/SteamLibrary")).is_none());
@@ -317,6 +327,7 @@ mod tests {
             app_id: "1".into(),
             name: "Juego".into(),
             install_dir: dir.clone(),
+            played: None,
         }];
         let (g, p) = find_by_exe(&games, "The Stanley Parable Ultra Deluxe.exe").unwrap();
         assert_eq!(g.app_id, "1");
@@ -328,7 +339,7 @@ mod tests {
     }
 
     fn game(id: &str, dir: &str) -> SteamGame {
-        SteamGame { app_id: id.into(), name: id.into(), install_dir: PathBuf::from(dir) }
+        SteamGame { played: None, app_id: id.into(), name: id.into(), install_dir: PathBuf::from(dir) }
     }
 
     #[test]

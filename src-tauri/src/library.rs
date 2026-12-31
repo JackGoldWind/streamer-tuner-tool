@@ -3,6 +3,7 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -35,6 +36,9 @@ struct Game {
     dir: PathBuf,
     /// Programas que la tienda o Windows ya dicen que son los del juego.
     known: Vec<PathBuf>,
+    /// Número del juego en Steam, para su carátula.
+    app: Option<String>,
+    played: Option<u64>,
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -42,6 +46,8 @@ pub struct Installed {
     id: String,
     name: String,
     store: Store,
+    /// Última vez que se jugó, en segundos desde 1970; solo lo dice Steam.
+    played: Option<u64>,
 }
 
 // ---------- Registro ----------
@@ -100,7 +106,7 @@ fn subfolders(dir: &Path) -> Vec<PathBuf> {
 }
 
 fn game(name: impl Into<String>, store: Store, dir: PathBuf) -> Game {
-    Game { name: name.into(), store, dir, known: Vec::new() }
+    Game { name: name.into(), store, dir, known: Vec::new(), app: None, played: None }
 }
 
 /// Herramientas que Steam lista como si fueran juegos.
@@ -114,7 +120,7 @@ fn steam_games() -> Vec<Game> {
     let named = |g: steam::SteamGame| {
         // Algunas fichas solo traen el número: la carpeta dice más.
         let name = if g.name.starts_with("appid_") { folder_name(&g.install_dir) } else { g.name };
-        game(name, Store::Steam, g.install_dir)
+        Game { app: Some(g.app_id), played: g.played, ..game(name, Store::Steam, g.install_dir) }
     };
     all.into_iter().map(named).filter(|g| !steam_tool(&g.name)).collect()
 }
@@ -345,7 +351,43 @@ fn id_of(g: &Game) -> String {
 #[tauri::command]
 pub async fn games_installed() -> Result<Vec<Installed>, String> {
     let list = tauri::async_runtime::spawn_blocking(all).await.map_err(|_| "games_failed")?;
-    Ok(list.into_iter().map(|g| Installed { id: id_of(&g), name: g.name, store: g.store }).collect())
+    if let Ok(mut apps) = APPS.lock() {
+        *apps = Some(list.iter().filter_map(|g| Some((id_of(g), g.app.clone()?))).collect());
+    }
+    Ok(list.into_iter().map(|g| Installed { id: id_of(&g), name: g.name, store: g.store, played: g.played }).collect())
+}
+
+// ---------- Carátulas ----------
+
+/// Número en Steam de cada juego de la última lista, para no recorrer todo por cada carátula.
+static APPS: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
+const MAX_COVER: u64 = 8_000_000;
+
+/// Imagen que Steam ya guardó en el PC: la carátula o, con `wide`, el fondo ancho. No descarga nada.
+fn cover(cache: &Path, app: &str, wide: bool) -> Option<Vec<u8>> {
+    if app.is_empty() || !app.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let dir = cache.join(app);
+    // Steam guarda unas sueltas y otras dentro de una carpeta con nombre propio.
+    let folders: Vec<PathBuf> = std::iter::once(dir.clone()).chain(subfolders(&dir)).collect();
+    let names: &[&str] = if wide { &["library_hero.jpg"] } else { &["library_600x900.jpg", "library_capsule.jpg"] };
+    names.iter().flat_map(|n| folders.iter().map(move |f| f.join(n))).find_map(|p| {
+        let size = p.metadata().ok()?.len();
+        let bytes = (size <= MAX_COVER).then(|| std::fs::read(&p).ok())??;
+        (bytes.starts_with(&[0xFF, 0xD8]) || bytes.starts_with(b"\x89PNG")).then_some(bytes)
+    })
+}
+
+/// Vacío si no hay imagen.
+#[tauri::command]
+pub async fn game_cover(id: String, wide: bool) -> Result<tauri::ipc::Response, String> {
+    let find = move || {
+        let app = APPS.lock().ok()?.as_ref()?.get(&id)?.clone();
+        cover(&steam::steam_root()?.join(r"appcache\librarycache"), &app, wide)
+    };
+    let bytes = tauri::async_runtime::spawn_blocking(find).await.map_err(|_| "games_failed")?;
+    Ok(tauri::ipc::Response::new(bytes.unwrap_or_default()))
 }
 
 #[tauri::command]
@@ -390,6 +432,39 @@ mod tests {
         assert_eq!(list.iter().map(|g| (g.name.as_str(), g.store)).collect::<Vec<_>>(), [("emulador", Store::Windows), ("Mi Juego", Store::Steam)]);
         assert_eq!((programs(&list[0]), programs(&list[1])), (vec!["emulador.exe".to_string()], vec!["raro.exe".to_string(), "mijuego.exe".to_string()]));
         assert_ne!(id_of(&list[0]), id_of(&list[1]));
+    }
+
+    #[test]
+    fn covers_come_only_from_the_steam_folder() {
+        let tmp = tempfile::tempdir().unwrap();
+        let c = tmp.path().join("cache");
+        let put = |p: &str, b: &[u8]| {
+            let p = tmp.path().join(p);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, b).unwrap();
+        };
+        put("cache/1/library_600x900.jpg", b"\xFF\xD8a");
+        put("cache/1/abc/library_hero.jpg", b"\xFF\xD8b");
+        put("cache/2/abc/library_capsule.jpg", b"\xFF\xD8c");
+        put("cache/3/library_600x900.jpg", b"<html>");
+        put("library_600x900.jpg", b"\xFF\xD8z");
+        assert_eq!((cover(&c, "1", false), cover(&c, "1", true)), (Some(b"\xFF\xD8a".to_vec()), Some(b"\xFF\xD8b".to_vec())));
+        assert_eq!((cover(&c, "2", false), cover(&c, "2", true)), (Some(b"\xFF\xD8c".to_vec()), None));
+        assert!([cover(&c, "3", false), cover(&c, "9", false), cover(&c, "..", false), cover(&c, "", false)].iter().all(Option::is_none));
+    }
+
+    /// Carátulas reales de este PC (solo lectura).
+    #[test]
+    #[ignore]
+    fn live_covers() {
+        let cache = steam::steam_root().unwrap().join(r"appcache\librarycache");
+        let mut list = steam_games();
+        list.sort_by_key(|g| std::cmp::Reverse(g.played));
+        let has = |g: &Game, w| cover(&cache, g.app.as_deref().unwrap_or(""), w).map(|b| b.len());
+        for g in list.iter().take(25) {
+            println!("{:?} | {} | {:?} | {:?}", g.played, g.name, has(g, false), has(g, true));
+        }
+        println!("{} de {} con carátula", list.iter().filter(|g| has(g, false).is_some()).count(), list.len());
     }
 
     #[test]
