@@ -284,6 +284,10 @@ fn from_play(s: &GameSession, rid: &str, hw: &Hardware) -> Option<PlayRecord> {
         return None;
     }
     let played = s.played.as_ref()?;
+    // Con un límite puesto, los FPS no dicen de qué es capaz el equipo.
+    if played.nvidia.as_ref().is_some_and(|n| n.caps_fps()) {
+        return None;
+    }
     let (width, height) = if vr { (0, 0) } else { played.screen? };
     let avg = if vr { sum.headset.as_ref().map(|h| h.fps) } else { sum.game_fps.as_ref().map(|f| f.avg) };
     // El 95 % de los frames tardaron menos que esto.
@@ -909,6 +913,7 @@ mod tests {
                 profile: Some("perfil-secreto".into()),
                 setup: crate::profiles::GameSetup { quality: Some("high".into()), upscale: Some("quality".into()), framegen: false, mods: Some("none".into()) },
                 screen: Some((2560, 1440)),
+                nvidia: None,
             }),
         }
     }
@@ -936,7 +941,9 @@ mod tests {
         vague.played.as_mut().unwrap().setup.mods = None;
         let mut blind = base();
         blind.played.as_mut().unwrap().screen = None;
-        for s in [vague, blind, GameSession { played: None, ..base() }, GameSession { duration_s: 60, ..base() }, GameSession { mode: Mode::FlatStream, ..base() }] {
+        let mut capped = base();
+        capped.played.as_mut().unwrap().nvidia = Some(crate::nvidia::NvSetup { limit: Some(60), vsync: Some("app".into()), ..Default::default() });
+        for s in [vague, blind, capped, GameSession { played: None, ..base() }, GameSession { duration_s: 60, ..base() }, GameSession { mode: Mode::FlatStream, ..base() }] {
             assert!(from_play(&s, "", &hw()).is_none());
         }
     }

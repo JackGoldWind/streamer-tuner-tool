@@ -9,6 +9,7 @@
 **Reglas:** cada consejo sale de algo medido; ningún cambio se hace sin permiso ni sin copia; solo se comparten resultados con tu permiso.
 
 ### Hecho
+- Ajustes de NVIDIA por juego, con copia y vuelta atrás (0.17).
 - Pruebas de solo jugar, perfiles por juego y opiniones de la comunidad (0.16).
 - Resultados compartidos con permiso y «Equipos como el tuyo» (0.15).
 - Interfaz en inglés, gráficas AMD e Intel y aviso opcional de versión nueva (0.14).
@@ -23,7 +24,6 @@
 - VR: conexión, mods y diagnóstico.
 
 ### Más adelante
-- Ajustes de NVIDIA por juego, con copia y botón para volver atrás (0.17).
 - Ajustes dentro del juego, empezando por los de Unreal Engine (0.18).
 - Buscar el mejor ajuste también con AMD e Intel.
 - Leer los FPS sin depender de RivaTuner.
@@ -33,6 +33,7 @@
 - Pruebas automáticas en cada cambio publicado.
 
 ### Falta comprobar con uso real
+- Ajustes de NVIDIA aplicados a un juego real, con el permiso de administrador.
 - Resultados compartidos con muchos equipos.
 - Gráficas AMD e Intel.
 - El informe y los avisos con un directo de verdad.
@@ -47,6 +48,7 @@
 **Rules:** every suggestion comes from something measured; nothing changes without permission and a backup; results are only shared with your permission.
 
 ### Done
+- NVIDIA settings per game, with a backup and a way back (0.17).
 - Just-playing tests, profiles per game and community opinions (0.16).
 - Shared results with permission and “PCs like yours” (0.15).
 - English interface, AMD and Intel graphics, and optional new-version notice (0.14).
@@ -61,7 +63,6 @@
 - VR: connection, mods and diagnosis.
 
 ### Later
-- NVIDIA settings per game, with a backup and an undo button (0.17).
 - In-game settings, starting with Unreal Engine games (0.18).
 - Best-setting search for AMD and Intel too.
 - Read FPS without RivaTuner.
@@ -71,6 +72,7 @@
 - Automatic tests on every published change.
 
 ### Still to be checked in real use
+- NVIDIA settings applied to a real game, with administrator permission.
 - Shared results with many PCs.
 - AMD and Intel graphics.
 - The report and the warnings with a real stream.

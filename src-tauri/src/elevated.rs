@@ -1,5 +1,6 @@
 //! Ayudante con permiso de administrador. Solo se eleva escribir
-//! `HKLM\SOFTWARE\Khronos\OpenXR\1\ActiveRuntime` y abrir Stuttometer (`stutter.rs`).
+//! `HKLM\SOFTWARE\Khronos\OpenXR\1\ActiveRuntime`, abrir Stuttometer (`stutter.rs`) y los
+//! ajustes de NVIDIA de un juego (`nvidia.rs`).
 use serde::Serialize;
 
 pub const ARG_SET_OPENXR: &str = "--set-openxr-runtime";

@@ -9,6 +9,7 @@ import {
   getBaseline,
   listSessions,
   listWindowedProcesses,
+  nvidiaState,
   MODES,
   obsState,
   sessionOwner,
@@ -26,7 +27,9 @@ import { createProgress } from "../progress";
 import { keepSelection } from "../select";
 import { missingObsData, obsOutputs, obsWasIdle, streamVerdict, warnObsBeforeTest, warnObsIdle } from "../session-checks";
 import { modeOf } from "../profiles";
+import { sameNv } from "../nvidia";
 import { mountPlayCommunity } from "./community-play";
+import { mountNvidia } from "./nvidia";
 import { mountProfiles } from "./profiles";
 import { mountGameVrCard } from "./vrsearch";
 
@@ -390,6 +393,7 @@ export function mountGames(
     void loadVrCard();
     paintProfiles();
     others.select();
+    void nvidia.refresh();
   };
   procSelect.addEventListener("change", changed);
   manual.addEventListener("change", changed);
@@ -406,9 +410,14 @@ export function mountGames(
     paintObs();
     say(tf(running ? "games.ready" : "games.ready_closed", { name: p.name }));
     testBox.scrollIntoView({ behavior: "smooth", block: "center" });
+    // Sin sus ajustes de NVIDIA puestos, la prueba no contaría para este perfil.
+    if (p.nvidia) void nvidiaState(p.game).then((s) => !sameNv(s.setup, p.nvidia) && say(tf("games.nv_missing", { name: p.name }), true), () => undefined);
   };
   const [profilesBox, othersBox] = [h("div", { class: "card" }), h("div", { class: "card" })];
-  const profiles = mountProfiles(profilesBox, { game: () => chosen()?.exe ?? null, test: prepare, changed: () => paintProfiles() });
+  const profiles = mountProfiles(profilesBox, { game: () => chosen()?.exe ?? null, test: prepare, changed: () => paintProfiles(), nvidia: () => void nvidia.refresh(true) });
+  const nvidiaBox = h("div", { class: "card" });
+  const nvidia = mountNvidia(nvidiaBox, { game: () => chosen()?.exe ?? null });
+  void nvidia.refresh();
   const others = mountPlayCommunity(othersBox, { game: () => chosen()?.exe ?? null, saved: () => void profiles.reload() });
   void others.refresh();
 
@@ -431,7 +440,7 @@ export function mountGames(
       startBtn,
       message,
   );
-  replace(root, testBox, progress.el, resultBox, profilesBox, othersBox, historyBox, vrCard.el, lagGuide());
+  replace(root, testBox, progress.el, resultBox, profilesBox, nvidiaBox, othersBox, historyBox, vrCard.el, lagGuide());
 
   paintObs();
   void loadProcs();
@@ -449,6 +458,7 @@ export function mountGames(
     refresh() {
       void profiles.reload();
       void others.refresh();
+      void nvidia.refresh();
     },
     onSnapshot(s) {
       const next = s.obs ? obsOutputs(s.obs) : null;

@@ -305,7 +305,8 @@ pub fn start_test(
         None => return Err("game_not_running".into()),
     };
     let profile = profile.and_then(|id| Profiles::new(state.store.root()).get(&id)).filter(|p| p.game.eq_ignore_ascii_case(&game_exe));
-    let played = profile.map(|p| Played { profile: Some(p.id), setup: p.setup, screen: None }).unwrap_or_default();
+    let played = profile.map(|p| Played { profile: Some(p.id), setup: p.setup, ..Default::default() }).unwrap_or_default();
+    let played = Played { nvidia: crate::nvidia::Nvidia::new(state.store.root()).setup(&game_exe), ..played };
     let now = chrono::Local::now();
     let job = Job::Test {
         id: session_id(&now, &game_exe),

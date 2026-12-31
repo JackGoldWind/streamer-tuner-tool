@@ -6,6 +6,7 @@ pub mod conntest_commands;
 pub mod crash;
 pub mod elevated;
 pub mod gamedvr;
+pub mod nvidia;
 pub mod headset;
 pub mod issues;
 pub mod modcfg;
@@ -170,6 +171,9 @@ pub fn run() {
             profiles::profiles_list,
             profiles::profile_save,
             profiles::profile_remove,
+            nvidia::nvidia_state,
+            nvidia::nvidia_set,
+            nvidia::nvidia_restore,
             share::share_status,
             share::share_preview,
             share::share_set,

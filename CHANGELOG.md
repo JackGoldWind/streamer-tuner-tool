@@ -1,5 +1,27 @@
 # Novedades · Changelog
 
+## 0.17.0 — 2026-12-31
+
+**Español**
+
+- **Ajustes de NVIDIA por juego**, en la pestaña Juegos: límite de FPS, sincronización vertical, latencia baja, energía y calidad de texturas. Son los mismos del Panel de control de NVIDIA, solo para el juego que elijas.
+- **Con copia y vuelta atrás.** Antes de cambiar nada se guarda lo que tenías. «Volver a como estaba» lo deja igual, y si después cambiaste algo tú en el Panel de NVIDIA, eso se respeta.
+- **Dos sugerencias con un botón:** para solo jugar, o para jugar y transmitir. La segunda limita los FPS a tu meta para dejar sitio a OBS. Tú revisas antes de aplicar, y cada ajuste explica qué hace.
+- **Tus perfiles también guardan los ajustes de NVIDIA** y los ponen con un botón. Si al probar un perfil no están puestos, la app te avisa.
+- Te dice si tienes Resizable BAR activo.
+- Las pruebas con un límite de FPS o la sincronización vertical forzados en NVIDIA ya no se comparten como «solo jugar», porque no dicen hasta dónde llega un equipo.
+- Conviene saber: solo para gráficas NVIDIA. Windows puede pedirte permiso de administrador, y por eso no se puede cambiar nada mientras OBS transmite o graba. El cambio, la copia y la vuelta atrás se probaron sobre una copia de los ajustes de un controlador real, no aplicándolos en un juego. Si algo no te va bien, cuéntamelo en Issues.
+
+**English**
+
+- **NVIDIA settings per game**, in the Games tab: FPS limit, vertical sync, low latency, power and texture quality. They are the same ones as in the NVIDIA Control Panel, only for the game you pick.
+- **With a backup and a way back.** What you had is saved before anything changes. “Go back to how it was” restores it, and if you changed something yourself later in the NVIDIA Control Panel, that is respected.
+- **Two one-button suggestions:** for just playing, or for playing and streaming. The second one limits FPS to your goal to leave room for OBS. You review before applying, and each setting explains what it does.
+- **Your profiles also store NVIDIA settings** and apply them with one button. If they aren't applied when you test a profile, the app tells you.
+- It tells you whether Resizable BAR is on.
+- Tests with an FPS limit or vertical sync forced in NVIDIA are no longer shared as “just playing”, because they don't show how far a PC can go.
+- Good to know: NVIDIA graphics cards only. Windows may ask for administrator permission, which is why nothing can be changed while OBS is streaming or recording. Changing, backing up and going back were tested on a copy of a real driver's settings, not by applying them to a game. If something goes wrong, tell me in Issues.
+
 ## 0.16.0 — 2026-12-31
 
 **Español**

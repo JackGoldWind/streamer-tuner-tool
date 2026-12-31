@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use tauri::State;
 
 use crate::commands::SessionState;
+use crate::nvidia::NvSetup;
 use crate::obsapply::StreamPlan;
 use crate::share::game_name;
 use crate::store::{write_json_atomic, GameSession};
@@ -43,6 +44,8 @@ pub struct Played {
     pub setup: GameSetup,
     /// Tamaño de la ventana del juego, medido durante la prueba.
     pub screen: Option<(u32, u32)>,
+    /// Ajustes de NVIDIA del juego al empezar. `None` sin NVIDIA o en pruebas antiguas.
+    pub nvidia: Option<NvSetup>,
 }
 
 /// Fila de la comunidad de la que salió el perfil.
@@ -70,6 +73,8 @@ pub struct Profile {
     #[serde(default)]
     pub obs: Option<StreamPlan>,
     #[serde(default)]
+    pub nvidia: Option<NvSetup>,
+    #[serde(default)]
     pub from: Option<Origin>,
     /// Opinión ya enviada.
     #[serde(default)]
@@ -84,6 +89,7 @@ impl Profile {
             && self.note.chars().count() <= 600
             && self.setup.valid()
             && (self.stream || self.obs.is_none())
+            && self.nvidia.as_ref().is_none_or(NvSetup::valid)
             && self.from.as_ref().is_none_or(origin)
     }
 }
@@ -179,7 +185,7 @@ impl Profiles {
 /// ¿Hay una prueba completa de este perfil con sus ajustes de ahora?
 pub fn tested(p: &Profile, sessions: &[GameSession]) -> bool {
     sessions.iter().any(|s| {
-        !s.incomplete && s.duration_s >= 120 && s.played.as_ref().is_some_and(|x| x.profile.as_deref() == Some(&p.id) && x.setup == p.setup)
+        !s.incomplete && s.duration_s >= 120 && s.played.as_ref().is_some_and(|x| x.profile.as_deref() == Some(&p.id) && x.setup == p.setup && (p.nvidia.is_none() || x.nvidia == p.nvidia))
     })
 }
 
@@ -212,6 +218,7 @@ mod tests {
             setup: GameSetup { quality: Some("high".into()), upscale: Some("quality".into()), framegen: false, mods: Some("none".into()) },
             note: String::new(),
             obs: None,
+            nvidia: None,
             from: Some(Origin { kind: "play".into(), combo: "re4.exe|RTX 3070 Ti|0|2560|1440|high|quality|0|none".into() }),
             vote: None,
         }

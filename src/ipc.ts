@@ -131,7 +131,7 @@ export interface GameSession {
   /** Ajustes de OBS en la prueba; falta en las anteriores a la 0.5.0. */
   obs_setup?: ObsSetup | null;
   /** Ajustes del juego en la prueba; falta en las anteriores a la 0.16. */
-  played?: { profile: string | null; setup: GameSetup; screen: [number, number] | null } | null;
+  played?: { profile: string | null; setup: GameSetup; screen: [number, number] | null; nvidia?: NvSetup | null } | null;
 }
 /** `null`: el usuario no lo dijo. */
 export interface GameSetup {
@@ -139,6 +139,24 @@ export interface GameSetup {
   upscale: "native" | "quality" | "balanced" | "performance" | "ultra" | null;
   framegen: boolean;
   mods: "none" | "textures" | "graphics" | "performance" | "other" | null;
+}
+/** Ajustes de NVIDIA de un juego. `null`: un valor que la app no conoce y no toca. */
+export interface NvSetup {
+  /** 0 = sin límite. */
+  limit: number | null;
+  vsync: string | null;
+  latency: string | null;
+  power: string | null;
+  texture: string | null;
+}
+export interface NvState {
+  profile: string | null;
+  shared: boolean;
+  setup: NvSetup;
+  /** Los que son propios del juego; el resto sale de los generales. */
+  own: string[];
+  can_restore: boolean;
+  rebar: boolean | null;
 }
 /** Perfil local de un juego. */
 export interface GameProfile {
@@ -150,6 +168,7 @@ export interface GameProfile {
   setup: GameSetup;
   note: string;
   obs: StreamPlan | null;
+  nvidia?: NvSetup | null;
   /** Fila de la comunidad de la que salió. */
   from: { kind: "stream" | "play"; combo: string } | null;
   vote: boolean | null;
@@ -879,6 +898,11 @@ export const shareDetails = (game: string, quality: string | null, mods: string 
 export const shareVote = (id: string, ok: boolean) => invoke<void>("share_vote", { id, ok });
 export const profilesList = () => invoke<GameProfile[]>("profiles_list");
 export const profileSave = (profile: GameProfile) => invoke<GameProfile>("profile_save", { profile });
+export const nvidiaState = (game: string) => invoke<NvState>("nvidia_state", { game });
+/** Devuelve cuántos ajustes cambió. */
+export const nvidiaSet = (game: string, setup: NvSetup) => invoke<number>("nvidia_set", { game, setup });
+/** Devuelve cuántos dejó como estaban porque se cambiaron fuera de la app. */
+export const nvidiaRestore = (game: string) => invoke<number>("nvidia_restore", { game });
 export const profileRemove = (id: string) => invoke<void>("profile_remove", { id });
 export const shareRun = () => invoke<number>("share_run");
 export const shareForget = () => invoke<void>("share_forget");
@@ -915,7 +939,7 @@ export const isGameSession = (r: Baseline | GameSession): r is GameSession => "i
 /** Qué vista arrancó la sesión en curso, para llevarle los errores que llegan por evento. */
 export const sessionOwner: { kind: "baseline" | "test" | null } = { kind: null };
 
-const KNOWN_ERRORS = ["profiles_unreadable", "share_off", "not_tested", "network", "rejected", 
+const KNOWN_ERRORS = ["nv_missing", "nv_failed", "nv_ambiguous", "nv_backup", "profiles_unreadable", "share_off", "not_tested", "network", "rejected", 
   "obs_not_connected",
   "session_running",
   "game_not_running",

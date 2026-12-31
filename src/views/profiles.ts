@@ -1,9 +1,10 @@
 import { h, replace } from "../dom";
 import { formatDate, tf } from "../format";
 import { t } from "../i18n";
-import { errorText, listSessions, obsApplyPlan, obsReport, profileRemove, profileSave, profilesList, shareStatus, shareVote, type GameProfile, type GameSetup, type StreamPlan } from "../ipc";
+import { errorText, listSessions, nvidiaSet, nvidiaState, obsApplyPlan, obsReport, profileRemove, profileSave, profilesList, shareStatus, shareVote, type GameProfile, type GameSetup, type NvSetup, type StreamPlan } from "../ipc";
 import { described, lastResult, MODS, planNow, QUALITIES, UPSCALES, type Result } from "../profiles";
 import { toolName } from "../tools";
+import { nvLine } from "./nvidia";
 
 /** "Altos · DLSS/FSR calidad · sin mods", con lo que falte dicho como tal. */
 export function setupLine(s: GameSetup): string {
@@ -23,7 +24,7 @@ export interface ProfilesView {
 }
 
 /** «Tus perfiles»: cómo juegas a cada juego y cuántos FPS te dio la última prueba. */
-export function mountProfiles(box: HTMLElement, hooks: { game(): string | null; test(p: GameProfile): void; changed(): void }): ProfilesView {
+export function mountProfiles(box: HTMLElement, hooks: { game(): string | null; test(p: GameProfile): void; changed(): void; nvidia(): void }): ProfilesView {
   let all: GameProfile[] = [];
   let results = new Map<string, Result | null>();
   let sharing = false;
@@ -82,6 +83,26 @@ export function mountProfiles(box: HTMLElement, hooks: { game(): string | null; 
     };
     use.addEventListener("change", paintObs);
     paintObs();
+    let nvidia = p.nvidia ?? null;
+    const nvidiaLine = h("div");
+    const paintNvidia = () => {
+      const read = async () => {
+        if (!game.value.trim()) return say(t("gp.need_name"), true);
+        await attempt(async () => (nvidia = (await nvidiaState(game.value.trim())).setup), "");
+        paintNvidia();
+      };
+      replace(
+        nvidiaLine,
+        h("p", { class: "sub" }, nvidia ? tf("gp.nv_saved", { line: nvLine(nvidia) }) : t("gp.nv_none")),
+        h(
+          "div",
+          { class: "check-actions" },
+          h("button", { class: "btn secondary", onclick: () => void read() }, t("gp.nv_read")),
+          nvidia ? h("button", { class: "link", onclick: () => ((nvidia = null), paintNvidia()) }, t("gp.obs_clear")) : null,
+        ),
+      );
+    };
+    paintNvidia();
     const save = async () => {
       if (!name.value.trim() || !game.value.trim()) return say(t("gp.need_name"), true);
       const next: GameProfile = {
@@ -93,6 +114,7 @@ export function mountProfiles(box: HTMLElement, hooks: { game(): string | null; 
         setup: { quality: quality.value || null, upscale: upscale.value || null, framegen: framegen.checked, mods: mods.value || null } as GameSetup,
         note: note.value,
         obs: use.value === "stream" ? obs : null,
+        nvidia,
       };
       if (!(await attempt(() => profileSave(next), t("gp.saved")))) return;
       editor.hidden = true;
@@ -119,6 +141,7 @@ export function mountProfiles(box: HTMLElement, hooks: { game(): string | null; 
         h("label", { class: "inline", for: "gp-framegen" }, framegen, t("gp.framegen")),
       ),
       h("label", { class: "stack", for: "gp-note" }, t("gp.note"), note),
+      nvidiaLine,
       obsLine,
       h(
         "div",
@@ -139,6 +162,10 @@ export function mountProfiles(box: HTMLElement, hooks: { game(): string | null; 
   const applyObs = async (p: GameProfile) => {
     if (!p.obs || !window.confirm(tf("gp.obs_confirm", { plan: planLine(p.obs) }))) return;
     await attempt(() => obsApplyPlan(p.obs as StreamPlan), t("plan.applied"));
+  };
+  const applyNvidia = async (p: GameProfile) => {
+    if (!p.nvidia || !window.confirm(tf("nv.confirm", { game: toolName(p.game), line: nvLine(p.nvidia) }))) return;
+    if (await attempt(() => nvidiaSet(p.game, p.nvidia as NvSetup), t("nv.done"))) hooks.nvidia();
   };
   const vote = async (p: GameProfile, ok: boolean) => {
     if (await attempt(() => shareVote(p.id, ok), t("gp.voted"))) await reload();
@@ -164,6 +191,7 @@ export function mountProfiles(box: HTMLElement, hooks: { game(): string | null; 
         h("div", null, h("strong", null, p.name), " ", h("span", { class: "chip" }, t(p.stream ? "gp.use_stream" : "gp.use_play")), p.vr ? h("span", { class: "chip" }, "VR") : null, best ? h("span", { class: "chip ok" }, t("gp.best")) : null),
         h("div", { class: "sub" }, setupLine(p.setup)),
         p.obs ? h("div", { class: "sub" }, `OBS: ${planLine(p.obs)}`) : null,
+        p.nvidia ? h("div", { class: "sub" }, `NVIDIA: ${nvLine(p.nvidia)}`) : null,
         p.note ? h("div", { class: "sub note-text" }, p.note) : null,
         p.from ? h("div", { class: "sub" }, t("gp.from")) : null,
         p.stream || described(p.setup) ? null : h("div", { class: "sub" }, t("gp.incomplete")),
@@ -181,6 +209,7 @@ export function mountProfiles(box: HTMLElement, hooks: { game(): string | null; 
         { class: "check-actions profile-actions" },
         h("button", { class: "btn", onclick: () => hooks.test(p) }, t("gp.test")),
         p.obs ? h("button", { class: "btn secondary", onclick: () => void applyObs(p) }, t("gp.obs_use")) : null,
+        p.nvidia ? h("button", { class: "btn secondary", onclick: () => void applyNvidia(p) }, t("gp.nv_use")) : null,
         h("button", { class: "link", onclick: () => edit(p) }, t("gp.edit")),
         h("button", { class: "link", onclick: () => void remove(p) }, t("gp.remove")),
         opinion(p, r),
