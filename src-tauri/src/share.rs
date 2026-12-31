@@ -284,8 +284,8 @@ fn from_play(s: &GameSession, rid: &str, hw: &Hardware) -> Option<PlayRecord> {
         return None;
     }
     let played = s.played.as_ref()?;
-    // Con un límite puesto, los FPS no dicen de qué es capaz el equipo.
-    if played.nvidia.as_ref().is_some_and(|n| n.caps_fps()) {
+    // Con un límite o el escalado cambiado desde NVIDIA, los FPS no dicen de qué es capaz el equipo.
+    if played.nvidia.as_ref().is_some_and(|n| !n.fair()) {
         return None;
     }
     let (width, height) = if vr { (0, 0) } else { played.screen? };
@@ -942,7 +942,7 @@ mod tests {
         let mut blind = base();
         blind.played.as_mut().unwrap().screen = None;
         let mut capped = base();
-        capped.played.as_mut().unwrap().nvidia = Some(crate::nvidia::NvSetup { limit: Some(60), vsync: Some("app".into()), ..Default::default() });
+        capped.played.as_mut().unwrap().nvidia = serde_json::from_str(r#"{"limit":60,"vsync":"app"}"#).unwrap();
         for s in [vague, blind, capped, GameSession { played: None, ..base() }, GameSession { duration_s: 60, ..base() }, GameSession { mode: Mode::FlatStream, ..base() }] {
             assert!(from_play(&s, "", &hw()).is_none());
         }

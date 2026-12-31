@@ -19,7 +19,7 @@
 ## Qué hace
 
 - **Perfiles por juego.** Guarda cómo juegas, para solo jugar o para directo, prueba cada perfil y compara los FPS. También puedes partir de lo que les funciona a otras personas con tu misma gráfica.
-- **Ajustes de NVIDIA por juego.** Límite de FPS, sincronización vertical, latencia baja, energía y texturas, con copia y un botón para volver a como estaba.
+- **Ajustes de NVIDIA por juego.** 26 ajustes explicados (FPS, sincronización, DLSS, texturas…), presets listos y los tuyos propios, con copia y vuelta atrás.
 - **Metas de FPS.** Elige una meta (60, 90, 120, 144, VR…) o crea el tuyo, también por juego. Te dice si lo cumples y qué lo impide: gráfica, VRAM, procesador, un límite puesto u OBS.
 - **Revisión antes de transmitir.** Un botón comprueba OBS, micrófono, disco, subida y programas, y te dice qué arreglar.
 - **Avisos durante el directo.** Si algo empeora, te avisa sin poner nada encima del juego.
@@ -88,7 +88,7 @@ No tiene relación con OBS, NVIDIA, Meta, Valve ni Aitum.
 ## What it does
 
 - **Profiles per game.** Save how you play, for just playing or streaming, test each profile and compare FPS. You can also start from what works for other people with your graphics card.
-- **NVIDIA settings per game.** FPS limit, vertical sync, low latency, power and textures, with a backup and a button to go back to how it was.
+- **NVIDIA settings per game.** 26 explained settings (FPS, sync, DLSS, textures…), ready-made presets and your own, with a backup and a way back.
 - **FPS goals.** Pick a goal (60, 90, 120, 144, VR…) or create your own, even per game. It tells you whether you reach it and what stops you: GPU, VRAM, CPU, a frame cap or OBS.
 - **Check before going live.** One button checks OBS, microphone, disk, upload and programs, and tells you what to fix.
 - **Warnings while live.** If something gets worse it lets you know, with nothing drawn over the game.

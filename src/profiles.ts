@@ -1,5 +1,5 @@
 import type { CommunityRow, GameProfile, GameSession, GameSetup, Mode, ObsReport, PlayRow, StreamPlan } from "./ipc";
-import { sameNv } from "./nvidia";
+import { meets } from "./nvidia";
 
 export const QUALITIES = ["low", "medium", "high", "ultra"] as const;
 export const UPSCALES = ["native", "quality", "balanced", "performance", "ultra"] as const;
@@ -27,7 +27,7 @@ export interface Result {
 /** Última prueba completa de ese perfil con los ajustes que tiene ahora. `sessions`: la más reciente primero. */
 export function lastResult(p: GameProfile, sessions: GameSession[]): Result | null {
   for (const s of sessions) {
-    const same = s.played?.profile === p.id && JSON.stringify(key(s.played.setup)) === JSON.stringify(key(p.setup)) && (!p.nvidia || sameNv(p.nvidia, s.played.nvidia));
+    const same = s.played?.profile === p.id && JSON.stringify(key(s.played.setup)) === JSON.stringify(key(p.setup)) && (!p.nvidia || meets(p.nvidia, s.played.nvidia));
     if (!same || s.incomplete || s.duration_s < 120) continue;
     const fps = p.vr ? s.summary.headset?.fps : s.summary.game_fps?.avg;
     if (!fps) continue;

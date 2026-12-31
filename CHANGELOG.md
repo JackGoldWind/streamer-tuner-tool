@@ -1,5 +1,37 @@
 # Novedades · Changelog
 
+## 0.18.0 — 2026-12-31
+
+**Español**
+
+- **Editor de ajustes de NVIDIA por juego**, al estilo de NVIDIA Profile Inspector pero explicado. Son 26 ajustes por temas: FPS y retraso, sincronización, DLSS, texturas, bordes y otros. Cada uno dice qué hace, cómo afecta a los FPS y cuándo no sirve.
+- **Seis presets para empezar:** Normal de NVIDIA, Más FPS, Menos retraso, Mejor imagen, Jugar y transmitir a tu meta de FPS, y VR.
+- **Presets tuyos:** guarda lo que has elegido con un nombre y úsalo en otros juegos.
+- **Fácil o completo:** ves lo básico, o los 26 ajustes con un clic.
+- **Antes de aplicar ves cada cambio**, de qué valor a qué valor.
+- **Vuelta atrás ajuste por ajuste**, o todo el juego de una vez.
+- **DLSS:** elige el modelo y la calidad aunque el juego no traiga esa opción. Algunos juegos no hacen caso.
+- Tus ajustes generales de NVIDIA no se tocan. Si NVIDIA junta varios programas en un mismo perfil, el cambio les afecta a todos, y la app te avisa.
+- Tus perfiles de la 0.17 siguen funcionando, y ahora guardan todos estos ajustes.
+- Las pruebas con la calidad de DLSS o el suavizado de bordes forzados desde NVIDIA no se comparten con la comunidad.
+- Corregido: la app decía que NVIDIA no permite cambiar Resizable BAR por juego. En realidad no lo documenta; la app todavía no lo cambia.
+- Conviene saber: solo para gráficas NVIDIA. Los 26 ajustes se probaron sobre una copia de los de un controlador real, no uno a uno dentro de juegos. Si algo se ve raro, pulsa «Volver todo a como estaba» y cuéntamelo en Issues.
+
+**English**
+
+- **NVIDIA settings editor per game**, in the style of NVIDIA Profile Inspector but explained. It has 26 settings by topic: FPS and delay, sync, DLSS, textures, edges and other. Each one says what it does, how it affects FPS and when it's no use.
+- **Six presets to start with:** NVIDIA default, More FPS, Less delay, Better image, Play and stream at your FPS goal, and VR.
+- **Your own presets:** save what you picked with a name and use it in other games.
+- **Easy or complete:** see the basics, or all 26 settings with one click.
+- **You see every change before applying**, from which value to which value.
+- **Go back setting by setting**, or the whole game at once.
+- **DLSS:** pick the model and quality even if the game doesn't offer that option. Some games ignore it.
+- Your general NVIDIA settings aren't touched. If NVIDIA groups several programs in one profile, the change affects all of them, and the app tells you.
+- Your 0.17 profiles still work, and now store all these settings.
+- Tests with DLSS quality or edge smoothing forced from NVIDIA aren't shared with the community.
+- Fixed: the app said NVIDIA doesn't allow changing Resizable BAR per game. In fact it just doesn't document it; the app doesn't change it yet.
+- Good to know: NVIDIA graphics cards only. The 26 settings were tested on a copy of a real driver's settings, not one by one inside games. If something looks odd, press “Put everything back to how it was” and tell me in Issues.
+
 ## 0.17.0 — 2026-12-31
 
 **Español**

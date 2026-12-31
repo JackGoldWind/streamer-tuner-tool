@@ -185,7 +185,7 @@ impl Profiles {
 /// ¿Hay una prueba completa de este perfil con sus ajustes de ahora?
 pub fn tested(p: &Profile, sessions: &[GameSession]) -> bool {
     sessions.iter().any(|s| {
-        !s.incomplete && s.duration_s >= 120 && s.played.as_ref().is_some_and(|x| x.profile.as_deref() == Some(&p.id) && x.setup == p.setup && (p.nvidia.is_none() || x.nvidia == p.nvidia))
+        !s.incomplete && s.duration_s >= 120 && s.played.as_ref().is_some_and(|x| x.profile.as_deref() == Some(&p.id) && x.setup == p.setup && p.nvidia.as_ref().is_none_or(|n| x.nvidia.as_ref().is_some_and(|now| n.met_by(now))))
     })
 }
 

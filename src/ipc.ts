@@ -140,22 +140,16 @@ export interface GameSetup {
   framegen: boolean;
   mods: "none" | "textures" | "graphics" | "performance" | "other" | null;
 }
-/** Ajustes de NVIDIA de un juego. `null`: un valor que la app no conoce y no toca. */
-export interface NvSetup {
-  /** 0 = sin límite. */
-  limit: number | null;
-  vsync: string | null;
-  latency: string | null;
-  power: string | null;
-  texture: string | null;
-}
+/** Valor de cada ajuste de NVIDIA (lista en nvidia.ts). `null`: uno que la app no conoce y no toca. */
+export type NvSetup = Record<string, string | number | null>;
 export interface NvState {
   profile: string | null;
   shared: boolean;
   setup: NvSetup;
   /** Los que son propios del juego; el resto sale de los generales. */
   own: string[];
-  can_restore: boolean;
+  /** Los que cambió la app y puede devolver a como estaban. */
+  changed: string[];
   rebar: boolean | null;
 }
 /** Perfil local de un juego. */
@@ -902,7 +896,7 @@ export const nvidiaState = (game: string) => invoke<NvState>("nvidia_state", { g
 /** Devuelve cuántos ajustes cambió. */
 export const nvidiaSet = (game: string, setup: NvSetup) => invoke<number>("nvidia_set", { game, setup });
 /** Devuelve cuántos dejó como estaban porque se cambiaron fuera de la app. */
-export const nvidiaRestore = (game: string) => invoke<number>("nvidia_restore", { game });
+export const nvidiaRestore = (game: string, key: string | null) => invoke<number>("nvidia_restore", { game, key });
 export const profileRemove = (id: string) => invoke<void>("profile_remove", { id });
 export const shareRun = () => invoke<number>("share_run");
 export const shareForget = () => invoke<void>("share_forget");

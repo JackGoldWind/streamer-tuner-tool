@@ -27,7 +27,7 @@ import { createProgress } from "../progress";
 import { keepSelection } from "../select";
 import { missingObsData, obsOutputs, obsWasIdle, streamVerdict, warnObsBeforeTest, warnObsIdle } from "../session-checks";
 import { modeOf } from "../profiles";
-import { sameNv } from "../nvidia";
+import { meets } from "../nvidia";
 import { mountPlayCommunity } from "./community-play";
 import { mountNvidia } from "./nvidia";
 import { mountProfiles } from "./profiles";
@@ -411,7 +411,7 @@ export function mountGames(
     say(tf(running ? "games.ready" : "games.ready_closed", { name: p.name }));
     testBox.scrollIntoView({ behavior: "smooth", block: "center" });
     // Sin sus ajustes de NVIDIA puestos, la prueba no contaría para este perfil.
-    if (p.nvidia) void nvidiaState(p.game).then((s) => !sameNv(s.setup, p.nvidia) && say(tf("games.nv_missing", { name: p.name }), true), () => undefined);
+    if (p.nvidia) void nvidiaState(p.game).then((s) => !meets(p.nvidia ?? {}, s.setup) && say(tf("games.nv_missing", { name: p.name }), true), () => undefined);
   };
   const [profilesBox, othersBox] = [h("div", { class: "card" }), h("div", { class: "card" })];
   const profiles = mountProfiles(profilesBox, { game: () => chosen()?.exe ?? null, test: prepare, changed: () => paintProfiles(), nvidia: () => void nvidia.refresh(true) });

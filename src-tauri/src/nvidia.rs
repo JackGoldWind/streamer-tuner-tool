@@ -23,16 +23,53 @@ struct Setting {
     default: u32,
     /// Vacío: el valor es un número.
     values: &'static [(&'static str, u32)],
+    /// Interruptor de otro ajuste: se pone solo con él y no se enseña.
+    owner: &'static str,
 }
 
-/// Identificadores y valores de NvApiDriverSettings.h.
-const SETTINGS: [Setting; 5] = [
-    Setting { key: "limit", id: 0x1083_5002, default: 0, values: &[] },
-    Setting { key: "vsync", id: 0x00A8_79CF, default: 0x6092_5292, values: &[("app", 0x6092_5292), ("off", 0x0841_6747), ("on", 0x4781_4940), ("fast", 0x1888_8888)] },
+const fn pick(key: &'static str, id: u32, default: u32, values: &'static [(&'static str, u32)]) -> Setting {
+    Setting { key, id, default, values, owner: "" }
+}
+const fn switch(key: &'static str, id: u32, owner: &'static str) -> Setting {
+    Setting { key, id, default: 0, values: &[], owner }
+}
+const OFF_ON: &[(&str, u32)] = &[("off", 0), ("on", 1)];
+const LATEST: u32 = 0x00ff_ffff;
+
+/// Identificadores y valores de NvApiDriverSettings.h, con las mismas claves que `src/nvidia.ts`.
+static SETTINGS: [Setting; 30] = [
+    pick("limit", 0x1083_5002, 0, &[]),
     // «Fotogramas pre-renderizados»: 1 es lo que el Panel llama latencia baja «Activado».
-    Setting { key: "latency", id: 0x007B_A09E, default: 0, values: &[("app", 0), ("low", 1)] },
-    Setting { key: "power", id: 0x1057_EB71, default: 5, values: &[("normal", 5), ("max", 1)] },
-    Setting { key: "texture", id: 0x00CE_2691, default: 0, values: &[("high_quality", 0xffff_fff6), ("quality", 0), ("performance", 0xa), ("high_performance", 0x14)] },
+    pick("latency", 0x007B_A09E, 0, &[("app", 0), ("low", 1)]),
+    pick("power", 0x1057_EB71, 5, &[("normal", 5), ("max", 1), ("adaptive", 0)]),
+    pick("threads", 0x20C1_221E, 0, &[("auto", 0), ("on", 1), ("off", 2)]),
+    pick("vsync", 0x00A8_79CF, 0x6092_5292, &[("app", 0x6092_5292), ("off", 0x0841_6747), ("on", 0x4781_4940), ("fast", 0x1888_8888), ("half", 0x3261_0244)]),
+    pick("tear", 0x005A_375C, 0x9686_1077, &[("off", 0x9686_1077), ("on", 0x9994_1284)]),
+    pick("gsync", 0x10A8_79CF, 0, &[("allow", 0), ("off", 1), ("fixed", 4)]),
+    pick("refresh", 0x0064_B541, 0, &[("app", 0), ("max", 1)]),
+    pick("triple", 0x20FD_D1F9, 0, OFF_ON),
+    pick("dlss_model", 0x10E4_1DF3, 0, &[("game", 0), ("latest", LATEST), ("e", 5), ("j", 10), ("k", 11), ("l", 12), ("m", 13)]),
+    switch("dlss_dll", 0x10E4_1E01, "dlss_model"),
+    pick("dlss_mode", 0x10AF_B768, 3, &[("game", 3), ("dlaa", 4), ("quality", 2), ("balanced", 1), ("performance", 0), ("ultra", 5)]),
+    pick("rr_model", 0x10E4_1DF7, 0, &[("game", 0), ("latest", LATEST)]),
+    switch("rr_dll", 0x10E4_1E02, "rr_model"),
+    pick("fg_dll", 0x10E4_1E03, 0, OFF_ON),
+    pick("texture", 0x00CE_2691, 0, &[("high_quality", 0xffff_fff6), ("quality", 0), ("performance", 0xa), ("high_performance", 0x14)]),
+    pick("aniso", 0x101E_61A9, 1, &[("app", 1), ("x2", 2), ("x4", 4), ("x8", 8), ("x16", 16)]),
+    switch("aniso_mode", 0x10D2_BB16, "aniso"),
+    pick("lod", 0x0019_BB68, 0, &[("allow", 0), ("clamp", 1)]),
+    pick("aniso_opt", 0x00E7_3211, 0, OFF_ON),
+    // El controlador lo guarda al revés: «desactivar la optimización».
+    pick("trilinear", 0x002E_CAF2, 0, &[("on", 0), ("off", 1)]),
+    pick("fxaa", 0x1074_C972, 0, OFF_ON),
+    pick("mfaa", 0x0098_C1AC, 0, OFF_ON),
+    pick("aa", 0x10D7_73D2, 0, &[("app", 0), ("x2", 0xe), ("x4", 0x10), ("x8", 0x25)]),
+    switch("aa_mode", 0x107E_FC5B, "aa"),
+    pick("ao", 0x0066_7329, 0, &[("off", 0), ("performance", 1), ("quality", 2), ("high_quality", 3)]),
+    pick("shader_cache", 0x0019_8FFF, 1, &[("on", 1), ("off", 0)]),
+    pick("present", 0x20D6_90F8, 2, &[("auto", 2), ("native", 0), ("dxgi", 1)]),
+    pick("vr_frames", 0x1011_1133, 1, &[("n1", 1), ("app", 0), ("n2", 2), ("n3", 3)]),
+    pick("ansel", 0x1075_D972, 1, &[("on", 1), ("off", 0)]),
 ];
 const LIMIT: std::ops::RangeInclusive<u32> = 20..=1000;
 
@@ -40,53 +77,72 @@ fn setting(key: &str) -> Option<&'static Setting> {
     SETTINGS.iter().find(|s| s.key == key)
 }
 
-/// `None` en un ajuste = la app no conoce ese valor, y no lo toca.
-#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
-#[serde(default)]
-pub struct NvSetup {
-    /// 0 = sin límite.
-    pub limit: Option<u32>,
-    pub vsync: Option<String>,
-    pub latency: Option<String>,
-    pub power: Option<String>,
-    pub texture: Option<String>,
+fn shown() -> impl Iterator<Item = &'static Setting> {
+    SETTINGS.iter().filter(|s| s.owner.is_empty())
 }
 
-impl NvSetup {
-    fn from_raw(get: impl Fn(&Setting) -> u32) -> Self {
-        let name = |i: usize| {
-            let s = &SETTINGS[i];
-            let v = get(s);
-            s.values.iter().find(|(_, x)| *x == v).map(|(n, _)| n.to_string())
-        };
-        let limit = get(&SETTINGS[0]);
-        Self { limit: (limit == 0 || LIMIT.contains(&limit)).then_some(limit), vsync: name(1), latency: name(2), power: name(3), texture: name(4) }
+impl Setting {
+    fn switch(&self) -> Option<&'static Setting> {
+        SETTINGS.iter().find(|s| s.owner == self.key)
     }
 
+    fn name(&self, v: u32) -> Option<Value> {
+        if self.values.is_empty() {
+            return (v == 0 || LIMIT.contains(&v)).then_some(Value::Number(v));
+        }
+        self.values.iter().find(|(_, x)| *x == v).map(|(n, _)| Value::Name(n.to_string()))
+    }
+
+    fn raw(&self, v: &Value) -> Option<u32> {
+        match v {
+            Value::Number(n) => (self.values.is_empty() && (*n == 0 || LIMIT.contains(n))).then_some(*n),
+            Value::Name(n) => self.values.iter().find(|(x, _)| x == n).map(|(_, v)| *v),
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(untagged)]
+pub enum Value {
+    Number(u32),
+    Name(String),
+}
+
+/// Valor de cada ajuste. `None` = la app no conoce el que hay puesto, y no lo toca.
+/// Los que faltan no dicen nada: los perfiles de la 0.17 solo guardaban cinco.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(transparent)]
+pub struct NvSetup(BTreeMap<String, Option<Value>>);
+
+impl NvSetup {
     /// Valores para el controlador; error si alguno no está en la lista.
     fn raw(&self) -> Result<Vec<(&'static Setting, u32)>, &'static str> {
-        let mut out = Vec::new();
-        if let Some(l) = self.limit {
-            if l != 0 && !LIMIT.contains(&l) {
-                return Err("invalid_value");
-            }
-            out.push((&SETTINGS[0], l));
-        }
-        for (s, v) in SETTINGS[1..].iter().zip([&self.vsync, &self.latency, &self.power, &self.texture]) {
-            if let Some(v) = v {
-                out.push((s, s.values.iter().find(|(n, _)| n == v).ok_or("invalid_value")?.1));
-            }
-        }
-        Ok(out)
+        let known = self.0.iter().filter_map(|(k, v)| Some((k, v.as_ref()?)));
+        known.map(|(k, v)| setting(k).filter(|s| s.owner.is_empty()).and_then(|s| Some((s, s.raw(v)?))).ok_or("invalid_value")).collect()
     }
 
     pub fn valid(&self) -> bool {
-        self.raw().is_ok()
+        self.0.len() <= SETTINGS.len() && self.raw().is_ok()
     }
 
-    /// ¿Recorta los FPS? Entonces no dicen de qué es capaz el equipo.
-    pub fn caps_fps(&self) -> bool {
-        self.limit != Some(0) || !matches!(self.vsync.as_deref(), Some("app" | "off" | "fast"))
+    /// Lo puesto ahora cumple todo lo que pide este. Lo que `now` no trae cuenta como normal.
+    pub fn met_by(&self, now: &NvSetup) -> bool {
+        self.0.iter().all(|(k, v)| match (v, now.0.get(k)) {
+            (None, _) => true,
+            (want, Some(have)) => want == have,
+            (Some(want), None) => setting(k).is_some_and(|s| s.raw(want) == Some(s.default)),
+        })
+    }
+
+    fn is(&self, key: &str, names: &[&str]) -> bool {
+        matches!(self.0.get(key), Some(Some(Value::Name(n))) if names.contains(&n.as_str()))
+    }
+
+    /// ¿Dicen los FPS de qué es capaz el equipo con los ajustes que cuenta el jugador?
+    /// No si hay un límite, ni si NVIDIA cambia por su cuenta el escalado o los bordes.
+    pub fn fair(&self) -> bool {
+        let same = |key, normal| !self.0.contains_key(key) || self.is(key, &[normal]);
+        self.0.get("limit") == Some(&Some(Value::Number(0))) && self.is("vsync", &["app", "off", "fast"]) && same("dlss_mode", "game") && same("aa", "app")
     }
 }
 
@@ -120,7 +176,22 @@ type Ops = Vec<(&'static Setting, Op)>;
 
 /// Los ajustes que hay que escribir para llegar a `want`; los que ya valen eso no se tocan.
 fn plan(now: &Current, want: &NvSetup) -> Result<Ops, &'static str> {
-    Ok(want.raw()?.into_iter().filter(|(s, v)| now.value(s) != *v).map(|(s, v)| (s, Op::Set(v))).collect())
+    let mut ops = Vec::new();
+    for (s, v) in want.raw()? {
+        if now.effective(s) == v {
+            continue;
+        }
+        if now.value(s) != v {
+            ops.push((s, Op::Set(v)));
+        }
+        if let Some(sw) = s.switch() {
+            let on = v != s.default;
+            if on != (now.value(sw) != 0) {
+                ops.push((sw, Op::Set(on.into())));
+            }
+        }
+    }
+    Ok(ops)
 }
 
 /// Cómo volver atrás, y cuántos ajustes se dejan porque alguien los cambió después.
@@ -183,8 +254,14 @@ impl Current {
         self.own.get(s.key).map(|(v, _)| *v).or_else(|| self.base.get(s.key).copied()).unwrap_or(s.default)
     }
 
+    /// Lo que de verdad hace: un nivel sin su modo activado no cuenta.
+    fn effective(&self, s: &Setting) -> u32 {
+        let idle = s.switch().is_some_and(|sw| sw.key.ends_with("_mode") && self.value(sw) == 0);
+        if idle { s.default } else { self.value(s) }
+    }
+
     fn setup(&self) -> NvSetup {
-        NvSetup::from_raw(|s| self.value(s))
+        NvSetup(shown().map(|s| (s.key.to_string(), s.name(self.effective(s)))).collect())
     }
 
     fn before(&self, s: &Setting) -> Before {
@@ -609,10 +686,22 @@ impl Nvidia {
     }
 
     /// Número de ajustes que se dejaron porque se cambiaron fuera de la app.
-    fn restore(&self, game: &str) -> Result<usize, &'static str> {
+    /// Con `key`, solo ese ajuste.
+    fn restore(&self, game: &str, key: Option<&str>) -> Result<usize, &'static str> {
         let _one = LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let mut all = self.backups()?;
-        let saved = all.remove(game).ok_or("nothing_to_undo")?;
+        let mut saved = all.remove(game).ok_or("nothing_to_undo")?;
+        if let Some(key) = key {
+            let mine = |k: &String| k == key || setting(k).is_some_and(|s| s.owner == key);
+            let (these, rest): (BTreeMap<_, _>, BTreeMap<_, _>) = saved.into_iter().partition(|(k, _)| mine(k));
+            if these.is_empty() {
+                return Err("nothing_to_undo");
+            }
+            if !rest.is_empty() {
+                all.insert(game.to_string(), rest);
+            }
+            saved = these;
+        }
         let (ops, kept) = undo(&self.read(game)?, &saved);
         if !ops.is_empty() {
             self.write(game, &ops)?;
@@ -629,8 +718,8 @@ impl Nvidia {
         let now = self.read(game)?;
         Ok(NvState {
             setup: now.setup(),
-            own: now.own.keys().copied().collect(),
-            can_restore: self.backups()?.contains_key(game),
+            own: shown().map(|s| s.key).filter(|k| now.own.contains_key(k)).collect(),
+            changed: self.backups()?.get(game).map(|b| b.keys().map(|k| setting(k).map_or(k.clone(), |s| if s.owner.is_empty() { k.clone() } else { s.owner.into() })).collect()).unwrap_or_default(),
             shared: now.programs > 1,
             profile: now.profile,
             rebar: rebar(),
@@ -647,7 +736,8 @@ pub struct NvState {
     setup: NvSetup,
     /// Ajustes propios del juego; el resto sale de los generales.
     own: Vec<&'static str>,
-    can_restore: bool,
+    /// Los que cambió la app y puede devolver a como estaban.
+    changed: std::collections::BTreeSet<String>,
     /// Resizable BAR activo en el equipo.
     rebar: Option<bool>,
 }
@@ -688,20 +778,28 @@ pub async fn nvidia_set(game: String, setup: NvSetup, app: AppHandle, state: Sta
 }
 
 #[tauri::command]
-pub async fn nvidia_restore(game: String, app: AppHandle, state: State<'_, SessionState>, sampler: State<'_, crate::sampler::Sampler>) -> Result<usize, String> {
+pub async fn nvidia_restore(game: String, key: Option<String>, app: AppHandle, state: State<'_, SessionState>, sampler: State<'_, crate::sampler::Sampler>) -> Result<usize, String> {
     if state.busy() {
         return Err("session_running".into());
     }
     let live = sampler.subscribe();
-    job(&app, game, move |nv, g| quiet(&live).and_then(|()| nv.restore(&g))).await
+    job(&app, game, move |nv, g| quiet(&live).and_then(|()| nv.restore(&g, key.as_deref()))).await
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    fn nv(pairs: &[(&str, &str)]) -> NvSetup {
+        NvSetup(pairs.iter().map(|(k, v)| (k.to_string(), Some(v.parse().map_or_else(|_| Value::Name(v.to_string()), Value::Number)))).collect())
+    }
+
     fn want(limit: u32, vsync: &str, power: &str) -> NvSetup {
-        NvSetup { limit: Some(limit), vsync: Some(vsync.into()), latency: None, power: Some(power.into()), texture: None }
+        nv(&[("limit", &limit.to_string()), ("vsync", vsync), ("power", power)])
+    }
+
+    fn get(s: &NvSetup, key: &str) -> Option<Value> {
+        s.0[key].clone()
     }
 
     #[test]
@@ -713,13 +811,13 @@ mod tests {
     #[test]
     fn inherited_values_come_from_the_general_settings() {
         let mut c = Current::default();
-        let all_default = NvSetup { limit: Some(0), vsync: Some("app".into()), latency: Some("app".into()), power: Some("normal".into()), texture: Some("quality".into()) };
-        assert_eq!(c.setup(), all_default);
+        assert_eq!(c.setup().0.len(), shown().count());
+        assert!(shown().all(|s| get(&c.setup(), s.key) == s.name(s.default) && s.name(s.default).is_some()));
         c.base.insert("power", 1);
         c.own.insert("limit", (60, false));
         c.own.insert("texture", (0x1234, false));
         let s = c.setup();
-        assert_eq!((s.power.as_deref(), s.limit, s.texture), (Some("max"), Some(60), None));
+        assert_eq!((get(&s, "power"), get(&s, "limit"), get(&s, "texture")), (Some(Value::Name("max".into())), Some(Value::Number(60)), None));
     }
 
     #[test]
@@ -727,7 +825,7 @@ mod tests {
         let c = Current::default();
         assert_eq!(plan(&c, &want(0, "app", "normal")).unwrap().len(), 0);
         assert_eq!(encode(&plan(&c, &want(60, "off", "normal")).unwrap()), "limit=3c,vsync=8416747");
-        for bad in [want(5, "app", "normal"), want(2000, "app", "normal"), want(60, "raro", "normal")] {
+        for bad in [want(5, "app", "normal"), want(2000, "app", "normal"), want(60, "raro", "normal"), nv(&[("aniso_mode", "1")]), nv(&[("otro", "1")]), nv(&[("limit", "app")])] {
             assert!(plan(&c, &bad).is_err());
         }
     }
@@ -750,7 +848,8 @@ mod tests {
 
     #[test]
     fn elevated_side_only_accepts_known_settings() {
-        let ops: Ops = vec![(&SETTINGS[0], Op::Set(60)), (&SETTINGS[1], Op::Clear), (&SETTINGS[3], Op::Factory)];
+        let ops: Ops = vec![(&SETTINGS[0], Op::Set(60)), (&SETTINGS[4], Op::Clear), (&SETTINGS[2], Op::Factory)];
+        assert!(SETTINGS.iter().all(|s| std::ptr::eq(setting(s.key).unwrap(), s) && (s.owner.is_empty() || setting(s.owner).is_some())));
         assert_eq!(encode(&decode(&encode(&ops)).unwrap()), encode(&ops));
         assert!(["", "otro=1", "limit", "limit=zz", "limit=3c,"].iter().all(|t| decode(t).is_none()));
         let os = |v: &[&str]| v.iter().map(std::ffi::OsString::from).collect::<Vec<_>>();
@@ -762,11 +861,42 @@ mod tests {
     }
 
     #[test]
-    fn capped_tests_are_recognised() {
-        let free = Current::default().setup();
-        assert!(!free.caps_fps());
-        assert!(NvSetup { limit: Some(60), ..free.clone() }.caps_fps());
-        assert!(NvSetup { vsync: Some("on".into()), ..free }.caps_fps());
+    fn switches_follow_their_setting() {
+        let mut c = Current::default();
+        let ops = plan(&c, &nv(&[("aniso", "x16"), ("dlss_model", "k")])).unwrap();
+        assert_eq!(encode(&ops), "aniso=10,aniso_mode=1,dlss_model=b,dlss_dll=1");
+        // Un nivel puesto sin su modo no hace nada: se enseña como «lo que diga el juego».
+        c.own.insert("aniso", (16, false));
+        assert_eq!(get(&c.setup(), "aniso"), Some(Value::Name("app".into())));
+        assert_eq!(encode(&plan(&c, &nv(&[("aniso", "x16")])).unwrap()), "aniso_mode=1");
+        c.own.insert("aniso_mode", (2, false));
+        assert_eq!(encode(&plan(&c, &nv(&[("aniso", "x8")])).unwrap()), "aniso=8", "respeta un modo distinto ya activo");
+        assert_eq!(encode(&plan(&c, &nv(&[("aniso", "app")])).unwrap()), "aniso=1,aniso_mode=0");
+    }
+
+    #[test]
+    fn profiles_from_0_17_still_work() {
+        let old: NvSetup = serde_json::from_str(r#"{"limit":60,"vsync":"app","latency":"low","power":null,"texture":"quality"}"#).unwrap();
+        assert!(old.valid());
+        let mut now = Current::default().setup();
+        assert!(!old.met_by(&now));
+        now.0.extend(nv(&[("limit", "60"), ("latency", "low"), ("power", "max")]).0);
+        assert!(old.met_by(&now));
+        assert!(!now.met_by(&old), "la prueba antigua no dice qué energía había");
+        now.0.extend(nv(&[("power", "normal")]).0);
+        assert!(nv(&[("limit", "60"), ("fxaa", "off")]).met_by(&old) && !nv(&[("fxaa", "on")]).met_by(&old));
+    }
+
+    #[test]
+    fn unfair_tests_are_recognised() {
+        let with = |k, v| {
+            let mut s = Current::default().setup();
+            s.0.extend(nv(&[(k, v)]).0);
+            s.fair()
+        };
+        assert!(with("limit", "0") && with("power", "max"));
+        assert!(!with("limit", "60") && !with("vsync", "on") && !with("dlss_mode", "ultra") && !with("aa", "x8"));
+        assert!(nv(&[("limit", "0"), ("vsync", "app")]).fair(), "pruebas de la 0.17");
     }
 
     /// Recorrido completo sobre una copia de los ajustes de este PC. Nunca guarda en el controlador.
@@ -780,20 +910,27 @@ mod tests {
         for game in ["zz-sin-perfil.exe", "re4.exe", "rainbowsix.exe"] {
             let start = nv.read(game).unwrap();
             println!("{game}: {start:?}\n{:?}", nv.state(game).unwrap());
-            let full = NvSetup { latency: Some("low".into()), texture: Some("performance".into()), ..want(60, "off", "max") };
+            // Un valor distinto del normal en todos los ajustes a la vez.
+            let full = NvSetup(shown().map(|s| (s.key.to_string(), if s.key == "limit" { Some(Value::Number(60)) } else { s.values.iter().find(|(_, v)| *v != s.default).map(|(n, _)| Value::Name(n.to_string())) })).collect());
             assert!(nv.set(game, &full).unwrap() > 0);
             assert_eq!((nv.setup(game).unwrap(), nv.set(game, &full).unwrap()), (full, 0));
             nv.set(game, &want(120, "off", "max")).unwrap();
-            assert_eq!(nv.restore(game), Ok(0));
+            assert_eq!(nv.restore(game, None), Ok(0));
             assert_eq!(nv.read(game).unwrap(), start);
-            assert_eq!(nv.restore(game), Err("nothing_to_undo"));
+            assert_eq!(nv.restore(game, None), Err("nothing_to_undo"));
         }
+        let game = "re4.exe";
+        nv.set(game, &NvSetup(BTreeMap::from([("aniso".into(), Some(Value::Name("x16".into()))), ("fxaa".into(), Some(Value::Name("on".into())))]))).unwrap();
+        assert_eq!(nv.restore(game, Some("aniso")), Ok(0));
+        let left = nv.state(game).unwrap();
+        assert_eq!((left.own, left.changed.len()), (vec!["fxaa"], 1));
+        assert_eq!(nv.restore(game, None), Ok(0));
         // Alguien cambia el límite en el Panel de NVIDIA después de la app.
         let game = "zz-sin-perfil.exe";
         nv.set(game, &want(60, "off", "normal")).unwrap();
         nv.write(game, &vec![(&SETTINGS[0], Op::Set(90))]).unwrap();
-        assert_eq!(nv.restore(game), Ok(1));
-        assert_eq!(nv.setup(game).unwrap().limit, Some(90));
+        assert_eq!(nv.restore(game, None), Ok(1));
+        assert_eq!(get(&nv.setup(game).unwrap(), "limit"), Some(Value::Number(90)));
         assert_eq!(Nvidia::new(dir.path()).read(game).unwrap().profile, None, "el controlador no cambió");
     }
 }

@@ -1,10 +1,12 @@
 import { h, replace } from "../dom";
 import { formatDate, tf } from "../format";
 import { t } from "../i18n";
-import { errorText, listSessions, nvidiaSet, nvidiaState, obsApplyPlan, obsReport, profileRemove, profileSave, profilesList, shareStatus, shareVote, type GameProfile, type GameSetup, type NvSetup, type StreamPlan } from "../ipc";
+import { errorText, listSessions, nvidiaSet, nvidiaState, obsApplyPlan, obsReport, profileRemove, profileSave, profilesList, shareStatus, shareVote, type GameProfile, type GameSetup, type NvSetup, type NvState, type StreamPlan } from "../ipc";
 import { described, lastResult, MODS, planNow, QUALITIES, UPSCALES, type Result } from "../profiles";
+import { meets } from "../nvidia";
 import { toolName } from "../tools";
-import { nvLine } from "./nvidia";
+import { nvLine } from "../nvidia-text";
+import { confirmNvidia } from "./nvidia";
 
 /** "Altos · DLSS/FSR calidad · sin mods", con lo que falte dicho como tal. */
 export function setupLine(s: GameSetup): string {
@@ -164,7 +166,10 @@ export function mountProfiles(box: HTMLElement, hooks: { game(): string | null; 
     await attempt(() => obsApplyPlan(p.obs as StreamPlan), t("plan.applied"));
   };
   const applyNvidia = async (p: GameProfile) => {
-    if (!p.nvidia || !window.confirm(tf("nv.confirm", { game: toolName(p.game), line: nvLine(p.nvidia) }))) return;
+    let now: NvState | undefined;
+    if (!p.nvidia || !(await attempt(async () => (now = await nvidiaState(p.game)), "")) || !now) return;
+    if (meets(p.nvidia, now.setup)) return say(t("gp.nv_already"));
+    if (!confirmNvidia(p.game, now, p.nvidia)) return;
     if (await attempt(() => nvidiaSet(p.game, p.nvidia as NvSetup), t("nv.done"))) hooks.nvidia();
   };
   const vote = async (p: GameProfile, ok: boolean) => {

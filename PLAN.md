@@ -9,6 +9,7 @@
 **Reglas:** cada consejo sale de algo medido; ningún cambio se hace sin permiso ni sin copia; solo se comparten resultados con tu permiso.
 
 ### Hecho
+- Editor de ajustes de NVIDIA explicado, con presets propios y DLSS (0.18).
 - Ajustes de NVIDIA por juego, con copia y vuelta atrás (0.17).
 - Pruebas de solo jugar, perfiles por juego y opiniones de la comunidad (0.16).
 - Resultados compartidos con permiso y «Equipos como el tuyo» (0.15).
@@ -24,7 +25,8 @@
 - VR: conexión, mods y diagnóstico.
 
 ### Más adelante
-- Ajustes dentro del juego, empezando por los de Unreal Engine (0.18).
+- Ajustes dentro del juego, empezando por los de Unreal Engine (0.19).
+- Resizable BAR por juego, como experimental.
 - Buscar el mejor ajuste también con AMD e Intel.
 - Leer los FPS sin depender de RivaTuner.
 - Unir los tirones de Stuttometer al informe del directo.
@@ -48,6 +50,7 @@
 **Rules:** every suggestion comes from something measured; nothing changes without permission and a backup; results are only shared with your permission.
 
 ### Done
+- Explained NVIDIA settings editor, with your own presets and DLSS (0.18).
 - NVIDIA settings per game, with a backup and a way back (0.17).
 - Just-playing tests, profiles per game and community opinions (0.16).
 - Shared results with permission and “PCs like yours” (0.15).
@@ -63,7 +66,8 @@
 - VR: connection, mods and diagnosis.
 
 ### Later
-- In-game settings, starting with Unreal Engine games (0.18).
+- In-game settings, starting with Unreal Engine games (0.19).
+- Resizable BAR per game, as experimental.
 - Best-setting search for AMD and Intel too.
 - Read FPS without RivaTuner.
 - Add Stuttometer's stutters to the stream report.
