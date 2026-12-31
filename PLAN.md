@@ -9,6 +9,7 @@
 **Reglas:** cada consejo sale de algo medido; ningún cambio se hace sin permiso ni sin copia; solo se comparten resultados con tu permiso.
 
 ### Hecho
+- Ajustes del archivo de cada juego: Unreal Engine y Cyberpunk 2077 (0.19).
 - Editor de ajustes de NVIDIA explicado, con presets propios y DLSS (0.18).
 - Ajustes de NVIDIA por juego, con copia y vuelta atrás (0.17).
 - Pruebas de solo jugar, perfiles por juego y opiniones de la comunidad (0.16).
@@ -25,7 +26,9 @@
 - VR: conexión, mods y diagnóstico.
 
 ### Más adelante
-- Ajustes dentro del juego, empezando por los de Unreal Engine (0.19).
+- Compartir con la comunidad cada ajuste del juego, no solo el nivel general, pidiendo permiso otra vez.
+- Más juegos con archivo propio: los de Capcom (RE Engine) y los de FromSoftware.
+- Poner la resolución y el escalado desde la app en los juegos que lo permitan.
 - Resizable BAR por juego, como experimental.
 - Buscar el mejor ajuste también con AMD e Intel.
 - Leer los FPS sin depender de RivaTuner.
@@ -35,6 +38,7 @@
 - Pruebas automáticas en cada cambio publicado.
 
 ### Falta comprobar con uso real
+- Ajustes del archivo de cada juego, vistos dentro de la partida.
 - Ajustes de NVIDIA aplicados a un juego real, con el permiso de administrador.
 - Resultados compartidos con muchos equipos.
 - Gráficas AMD e Intel.
@@ -50,6 +54,7 @@
 **Rules:** every suggestion comes from something measured; nothing changes without permission and a backup; results are only shared with your permission.
 
 ### Done
+- Settings in each game's file: Unreal Engine and Cyberpunk 2077 (0.19).
 - Explained NVIDIA settings editor, with your own presets and DLSS (0.18).
 - NVIDIA settings per game, with a backup and a way back (0.17).
 - Just-playing tests, profiles per game and community opinions (0.16).
@@ -66,7 +71,9 @@
 - VR: connection, mods and diagnosis.
 
 ### Later
-- In-game settings, starting with Unreal Engine games (0.19).
+- Share each game setting with the community, not only the overall level, asking for permission again.
+- More games with their own file: Capcom (RE Engine) and FromSoftware games.
+- Set resolution and upscaling from the app in games that allow it.
 - Resizable BAR per game, as experimental.
 - Best-setting search for AMD and Intel too.
 - Read FPS without RivaTuner.
@@ -76,6 +83,7 @@
 - Automatic tests on every published change.
 
 ### Still to be checked in real use
+- Settings from each game's file, seen inside the game.
 - NVIDIA settings applied to a real game, with administrator permission.
 - Shared results with many PCs.
 - AMD and Intel graphics.

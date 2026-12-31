@@ -1,5 +1,29 @@
 # Novedades · Changelog
 
+## 0.19.0 — 2026-12-31
+
+**Español**
+
+- **Ajustes del juego**, en la pestaña Juegos: cambia texturas, sombras, reflejos, efectos, límite de FPS y más en el archivo donde el propio juego los guarda, sin abrirlo. Cada ajuste dice qué hace y cuánto pesa.
+- **Base de datos de juegos:** la app sabe dónde guardan sus ajustes 1193 juegos de Unreal Engine en Steam, y además busca los que haya en tu PC. También funciona con Cyberpunk 2077, con su trazado de rayos.
+- **Cinco presets:** Más FPS, Equilibrado, Buena imagen, Máximo, y Jugar y transmitir a tu meta de FPS. Las texturas se eligen según la memoria de tu gráfica, salvo en Máximo.
+- **Tú decides:** cambia cualquier ajuste a mano y guarda tus combinaciones con un nombre.
+- **Lo que usan otros con tu gráfica:** elige una configuración de la comunidad y la app pone ese nivel de calidad. La resolución, el escalado y la generación de imágenes te las dice para que las pongas dentro del juego.
+- **Con copia y vuelta atrás,** ajuste por ajuste o todo. Lo que cambiaste tú después se respeta.
+- **Cuidado con lo delicado:** no cambia nada con el juego abierto, en directo, ni en archivos de solo lectura. En los juegos donde detecta antitrampas solo enseña los ajustes.
+- Conviene saber: se probó sobre copias de los archivos de 26 juegos, pero aún no dentro de las partidas. Algunos juegos ignoran estos ajustes o los vuelven a poner. Si pasa, cuéntamelo en Issues con el nombre del juego.
+
+**English**
+
+- **Game settings**, in the Games tab: change textures, shadows, reflections, effects, FPS limit and more in the file where the game itself keeps them, without opening it. Each setting says what it does and how heavy it is.
+- **Game database:** the app knows where 1193 Unreal Engine games on Steam keep their settings, and also looks for others on your PC. It works with Cyberpunk 2077 too, including its ray tracing.
+- **Five presets:** More FPS, Balanced, Good image, Maximum, and Play and stream at your FPS goal. Textures are chosen to suit your graphics card's memory, except in Maximum.
+- **You decide:** change any setting by hand and save your combinations with a name.
+- **What others with your graphics card use:** pick a community setup and the app sets that quality level. It tells you the resolution, upscaling and frame generation so you can set them inside the game.
+- **With a backup and a way back,** setting by setting or everything. Anything you changed later is respected.
+- **Careful where it matters:** it changes nothing while the game is open, while you're live, or in read-only files. In games where it detects anti-cheat it only shows the settings.
+- Good to know: it was tested on copies of the files of 26 games, but not yet inside the games themselves. Some games ignore these settings or set them back. If that happens, tell me in Issues with the name of the game.
+
 ## 0.18.0 — 2026-12-31
 
 **Español**

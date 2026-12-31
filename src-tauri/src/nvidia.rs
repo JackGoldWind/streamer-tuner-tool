@@ -761,7 +761,7 @@ pub async fn nvidia_state(game: String, app: AppHandle) -> Result<NvState, Strin
 }
 
 /// Nunca en directo: el permiso de Windows tapa la pantalla.
-fn quiet(live: &std::sync::mpsc::Receiver<crate::model::Snapshot>) -> Result<(), &'static str> {
+pub(crate) fn quiet(live: &std::sync::mpsc::Receiver<crate::model::Snapshot>) -> Result<(), &'static str> {
     if live.recv_timeout(std::time::Duration::from_secs(2)).ok().and_then(|s| s.obs).is_some_and(|o| crate::obsmeasure::busy(&o)) {
         return Err("obs_busy");
     }

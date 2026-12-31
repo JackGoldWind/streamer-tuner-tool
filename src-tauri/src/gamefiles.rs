@@ -1,0 +1,965 @@
+//! Ajustes del archivo de cada juego. Solo se tocan los de `UNREAL` y `CYBERPUNK`, y solo si el
+//! archivo ya los trae: nunca se añaden líneas. Antes de cambiar nada se guarda una copia entera y
+//! el valor de cada ajuste; al deshacer se respeta lo que se haya cambiado después.
+//! `data/unreal.tsv` dice dónde guarda sus ajustes cada juego de Unreal (de Ludusavi y PCGamingWiki).
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Manager};
+
+use crate::changes::write_atomic;
+use crate::commands::SessionState;
+use crate::share::game_name;
+use crate::steam::{self, SteamGame};
+use crate::store::write_json_atomic;
+
+const UNREAL_PATHS: &str = include_str!("../data/unreal.tsv");
+const SETTINGS_INI: &str = "GameUserSettings.ini";
+const MAX_FILE: u64 = 2 * 1024 * 1024;
+
+/// Juegos en línea que no se tocan aunque no se vea su antitrampas en el disco.
+const ONLINE: [&str; 8] = ["fortnitegame", "shootergame", "tslgame", "deadbydaylight", "pioneergame", "marvel", "discovery", "hawkengame"];
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Kind {
+    /// 0 bajo … 3 épico, 4 cinemático.
+    Level,
+    Switch,
+    Limit,
+    Percent,
+}
+
+const UNREAL: [(&str, &str, Kind); 15] = [
+    ("textures", "sg.TextureQuality", Kind::Level),
+    ("shadows", "sg.ShadowQuality", Kind::Level),
+    ("gi", "sg.GlobalIlluminationQuality", Kind::Level),
+    ("reflections", "sg.ReflectionQuality", Kind::Level),
+    ("effects", "sg.EffectsQuality", Kind::Level),
+    ("post", "sg.PostProcessQuality", Kind::Level),
+    ("view", "sg.ViewDistanceQuality", Kind::Level),
+    ("foliage", "sg.FoliageQuality", Kind::Level),
+    ("shading", "sg.ShadingQuality", Kind::Level),
+    ("landscape", "sg.LandscapeQuality", Kind::Level),
+    ("aa", "sg.AntiAliasingQuality", Kind::Level),
+    ("scale", "sg.ResolutionQuality", Kind::Percent),
+    ("limit", "FrameRateLimit", Kind::Limit),
+    ("vsync", "bUseVSync", Kind::Switch),
+    ("dynres", "bUseDynamicResolution", Kind::Switch),
+];
+
+/// El propio archivo trae los valores posibles de cada opción.
+const CYBERPUNK: [(&str, &str); 23] = [
+    ("textures", "TextureQuality"),
+    ("shadows_local", "LocalShadowsQuality"),
+    ("shadows_range", "CascadedShadowsRange"),
+    ("shadows_res", "CascadedShadowsResolution"),
+    ("shadows_far", "DistantShadowsResolution"),
+    ("shadows_mesh", "ShadowMeshQuality"),
+    ("reflections", "ScreenSpaceReflectionsQuality"),
+    ("ao", "AmbientOcclusion"),
+    ("fog", "VolumetricFogResolution"),
+    ("clouds", "VolumetricCloudsQuality"),
+    ("decals", "MaxDynamicDecals"),
+    ("skin", "SubsurfaceScatteringQuality"),
+    ("mirrors", "MirrorQuality"),
+    ("view", "LODPreset"),
+    ("crowd", "CrowdDensity"),
+    ("aniso", "Anisotropy"),
+    ("rt", "RayTracing"),
+    ("rt_reflections", "RayTracedReflections"),
+    ("rt_sun", "RayTracedSunShadows"),
+    ("rt_local", "RayTracedLocalShadows"),
+    ("rt_light", "RayTracedLighting"),
+    ("pt", "RayTracedPathTracing"),
+    ("blur", "MotionBlur"),
+];
+const CYBERPUNK_EXE: &str = "cyberpunk2077.exe";
+const CP_LIMIT: (&str, &str) = ("MaximumFPS_OnOff", "MaximumFPS_Value");
+
+#[derive(Clone, Copy, PartialEq, Debug, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Engine {
+    Unreal,
+    Cyberpunk,
+}
+
+pub type Setup = BTreeMap<String, String>;
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct Field {
+    key: &'static str,
+    value: String,
+    /// De menos a más. Vacío: es un número entre `min` y `max` (0 en el límite = sin límite).
+    options: Vec<String>,
+    min: u32,
+    max: u32,
+}
+
+impl Field {
+    fn pick(key: &'static str, value: impl Into<String>, options: &[&str]) -> Self {
+        Self { key, value: value.into(), options: options.iter().map(|s| s.to_string()).collect(), min: 0, max: 0 }
+    }
+
+    fn accepts(&self, v: &str) -> bool {
+        if !self.options.is_empty() {
+            return self.options.iter().any(|o| o == v);
+        }
+        v.parse::<u32>().is_ok_and(|n| (self.key == "limit" && n == 0) || (self.min..=self.max).contains(&n))
+    }
+}
+
+// ---------- Leer y cambiar el texto ----------
+
+/// Posición del valor de `key` en un .ini; `None` si no está o está repetido.
+fn ini_value<'a>(text: &'a str, key: &str) -> Option<(usize, &'a str)> {
+    let mut found = None;
+    let mut at = 0;
+    for line in text.split_inclusive('\n') {
+        if let Some((k, v)) = line.split_once('=') {
+            if k.trim().eq_ignore_ascii_case(key) {
+                if found.is_some() {
+                    return None;
+                }
+                let start = at + k.len() + 1 + (v.len() - v.trim_start().len());
+                found = Some((start, v.trim()));
+            }
+        }
+        at += line.len();
+    }
+    found
+}
+
+fn on_off(on: bool) -> &'static str {
+    if on { "on" } else { "off" }
+}
+
+fn unreal_field(text: &str, (key, name, kind): (&'static str, &str, Kind)) -> Option<Field> {
+    let (_, raw) = ini_value(text, name)?;
+    let number = raw.parse::<f64>().ok().filter(|n| n.is_finite());
+    match kind {
+        Kind::Level => {
+            let n = number.filter(|n| n.fract() == 0.0 && (0.0..=4.0).contains(n))? as usize;
+            let all = ["0", "1", "2", "3", "4"];
+            // El nivel cinemático no está pensado para jugar: solo se ofrece si ya estaba puesto.
+            Some(Field::pick(key, all[n], &all[..if n == 4 { 5 } else { 4 }]))
+        }
+        Kind::Switch => {
+            let on = if raw.eq_ignore_ascii_case("true") { true } else if raw.eq_ignore_ascii_case("false") { false } else { return None };
+            Some(Field::pick(key, on_off(on), &["off", "on"]))
+        }
+        Kind::Limit => {
+            let n = number.filter(|n| (0.0..=1000.0).contains(n))?;
+            Some(Field { key, value: format!("{n:.0}"), options: vec![], min: 20, max: 500 })
+        }
+        // En UE5, 0 es «lo que decida el juego» y no se toca.
+        Kind::Percent => {
+            let n = number.filter(|n| (10.0..=100.0).contains(n))?;
+            Some(Field { key, value: format!("{n:.0}"), options: vec![], min: 50, max: 100 })
+        }
+    }
+}
+
+fn unreal_raw(old: &str, kind: Kind, v: &str) -> String {
+    match kind {
+        Kind::Switch if old.starts_with(|c: char| c.is_ascii_lowercase()) => if v == "on" { "true" } else { "false" }.into(),
+        Kind::Switch => if v == "on" { "True" } else { "False" }.into(),
+        _ if old.contains('.') => format!("{v}.000000"),
+        _ => v.to_string(),
+    }
+}
+
+/// Trozo `{ … }` de una opción de UserSettings.json; `None` si falta o está repetida.
+fn json_option(text: &str, name: &str) -> Option<std::ops::Range<usize>> {
+    let mark = format!("\"name\": \"{name}\"");
+    let at = text.find(&mark)?;
+    if text[at + mark.len()..].contains(&mark) {
+        return None;
+    }
+    let start = text[..at].rfind('{')?;
+    let end = at + text[at..].find('}')? + 1;
+    Some(start..end)
+}
+
+fn json_token(option: &str, key: &str) -> Option<std::ops::Range<usize>> {
+    let mark = format!("\"{key}\": ");
+    let start = option.find(&mark)? + mark.len();
+    let len = option[start..].find([',', '\n', '\r', '}'])?;
+    Some(start..start + option[start..].get(..len)?.trim_end().len())
+}
+
+fn json_read(text: &str, name: &str) -> Option<serde_json::Value> {
+    serde_json::from_str(&text[json_option(text, name)?]).ok()
+}
+
+fn plain(v: &serde_json::Value) -> Option<String> {
+    match v {
+        serde_json::Value::String(s) => Some(s.clone()),
+        serde_json::Value::Number(n) => Some(n.to_string()),
+        _ => None,
+    }
+}
+
+fn cyberpunk_field(text: &str, (key, name): (&'static str, &str)) -> Option<Field> {
+    let o = json_read(text, name)?;
+    if let Some(on) = o["value"].as_bool() {
+        return Some(Field::pick(key, on_off(on), &["off", "on"]));
+    }
+    let options: Vec<String> = o["values"].as_array()?.iter().map(plain).collect::<Option<_>>()?;
+    let f = Field { key, value: plain(&o["value"])?, options, min: 0, max: 0 };
+    (f.options.len() > 1 && f.accepts(&f.value)).then_some(f)
+}
+
+fn json_set(text: &mut String, name: &str, key: &str, new: &str) -> Option<()> {
+    let o = json_option(text, name)?;
+    let t = json_token(&text[o.clone()], key)?;
+    text.replace_range(o.start + t.start..o.start + t.end, new);
+    Some(())
+}
+
+impl Engine {
+    fn fields(self, text: &str) -> Vec<Field> {
+        match self {
+            Self::Unreal => UNREAL.iter().filter_map(|d| unreal_field(text, *d)).collect(),
+            Self::Cyberpunk => {
+                let limit = || {
+                    let (on, n) = (json_read(text, CP_LIMIT.0)?["value"].as_bool()?, json_read(text, CP_LIMIT.1)?["value"].as_u64()?);
+                    Some(Field { key: "limit", value: if on { n.to_string() } else { "0".into() }, options: vec![], min: 20, max: 240 })
+                };
+                CYBERPUNK.iter().filter_map(|d| cyberpunk_field(text, *d)).chain(limit()).collect()
+            }
+        }
+    }
+
+    /// Lo que pide el usuario tiene que estar entre lo que se ofrece.
+    fn edit(self, text: &str, want: &Setup) -> Result<String, &'static str> {
+        let fields = self.fields(text);
+        if want.iter().all(|(k, v)| fields.iter().any(|f| f.key == k && f.accepts(v))) { self.replace(text, want) } else { Err("invalid_value") }
+    }
+
+    /// Texto nuevo con esos valores. Al releerlo tiene que decir justo lo pedido y nada más.
+    fn replace(self, text: &str, want: &Setup) -> Result<String, &'static str> {
+        let before = self.fields(text);
+        let mut out = text.to_string();
+        for (k, v) in want {
+            let f = before.iter().find(|f| f.key == k).ok_or("invalid_value")?;
+            if f.value == *v {
+                continue;
+            }
+            match self {
+                Self::Unreal => {
+                    let (_, name, kind) = UNREAL.iter().find(|d| d.0 == k).ok_or("invalid_value")?;
+                    let (at, old) = ini_value(&out, name).ok_or("gf_failed")?;
+                    let (new, end) = (unreal_raw(old, *kind, v), at + old.len());
+                    out.replace_range(at..end, &new);
+                }
+                Self::Cyberpunk if k == "limit" => {
+                    json_set(&mut out, CP_LIMIT.0, "value", if v == "0" { "false" } else { "true" }).ok_or("gf_failed")?;
+                    if v != "0" {
+                        json_set(&mut out, CP_LIMIT.1, "value", v).ok_or("gf_failed")?;
+                    }
+                }
+                Self::Cyberpunk => {
+                    let (_, name) = CYBERPUNK.iter().find(|d| d.0 == k).ok_or("invalid_value")?;
+                    let option = json_read(&out, name).ok_or("gf_failed")?;
+                    let new = match &option["value"] {
+                        serde_json::Value::Bool(_) => (v == "on").to_string(),
+                        serde_json::Value::Number(_) => v.clone(),
+                        _ => serde_json::to_string(v).map_err(|_| "gf_failed")?,
+                    };
+                    json_set(&mut out, name, "value", &new).ok_or("gf_failed")?;
+                    if option["index"].is_i64() {
+                        let i = f.options.iter().position(|o| o == v).ok_or("gf_failed")?;
+                        json_set(&mut out, name, "index", &i.to_string()).ok_or("gf_failed")?;
+                    }
+                }
+            }
+        }
+        let after = self.fields(&out);
+        let right = after.len() == before.len() && after.iter().zip(&before).all(|(a, b)| a.key == b.key && a.value == *want.get(b.key).unwrap_or(&b.value));
+        let sound = self == Self::Unreal || serde_json::from_str::<serde_json::Value>(&out).is_ok();
+        if right && sound { Ok(out) } else { Err("gf_failed") }
+    }
+}
+
+/// Texto y si era UTF-16 (algunos juegos de Unreal lo usan).
+fn decode(bytes: &[u8]) -> Option<(String, bool)> {
+    if let Some(rest) = bytes.strip_prefix(&[0xff, 0xfe]) {
+        let units: Vec<u16> = rest.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+        return (rest.len() % 2 == 0).then(|| String::from_utf16(&units).ok()).flatten().map(|t| (t, true));
+    }
+    String::from_utf8(bytes.to_vec()).ok().filter(|t| !t.contains('\0')).map(|t| (t, false))
+}
+
+fn encode(text: &str, utf16: bool) -> Vec<u8> {
+    if !utf16 {
+        return text.as_bytes().to_vec();
+    }
+    [0xff, 0xfe].into_iter().chain(text.encode_utf16().flat_map(u16::to_le_bytes)).collect()
+}
+
+// ---------- Encontrar los juegos ----------
+
+struct Roots {
+    local: PathBuf,
+    roaming: PathBuf,
+    home: PathBuf,
+    documents: PathBuf,
+}
+
+impl Roots {
+    fn real() -> Option<Self> {
+        let var = |k| std::env::var_os(k).map(PathBuf::from);
+        let home = var("USERPROFILE")?;
+        Some(Self { local: var("LOCALAPPDATA")?, roaming: var("APPDATA")?, documents: documents().unwrap_or_else(|| home.join("Documents")), home })
+    }
+}
+
+/// Documentos puede estar en otro disco.
+fn documents() -> Option<PathBuf> {
+    use windows::Win32::System::Com::CoTaskMemFree;
+    use windows::Win32::UI::Shell::{FOLDERID_Documents, SHGetKnownFolderPath, KNOWN_FOLDER_FLAG};
+    // SAFETY: Windows devuelve una cadena suya que hay que liberar tras copiarla.
+    unsafe {
+        let p = SHGetKnownFolderPath(&FOLDERID_Documents, KNOWN_FOLDER_FLAG(0), None).ok()?;
+        let s = p.to_string().ok();
+        CoTaskMemFree(Some(p.0 as *const _));
+        s.map(PathBuf::from)
+    }
+}
+
+fn dirs(p: &Path) -> Vec<PathBuf> {
+    std::fs::read_dir(p).map(|d| d.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect()).unwrap_or_default()
+}
+
+/// Carpetas que cumplen una ruta de la lista; `*` vale por una carpeta cualquiera.
+fn expand(template: &str, roots: &Roots, install: &Path) -> Vec<PathBuf> {
+    let Some((root, rest)) = template.split_once('/') else { return vec![] };
+    let start = match root {
+        "<winLocalAppData>" => &roots.local,
+        "<winAppData>" => &roots.roaming,
+        "<winDocuments>" => &roots.documents,
+        "<home>" => &roots.home,
+        "<base>" => install,
+        _ => return vec![],
+    };
+    rest.split('/').fold(vec![start.to_path_buf()], |at, part| match part {
+        ".." => vec![],
+        "*" => at.iter().flat_map(|p| dirs(p)).collect(),
+        _ => at.into_iter().map(|p| p.join(part)).filter(|p| p.is_dir()).collect(),
+    })
+}
+
+/// El archivo de ajustes más reciente de una carpeta `Saved/Config`.
+fn newest_ini(config: &Path) -> Option<PathBuf> {
+    let files = dirs(config).into_iter().chain([config.to_path_buf()]).map(|d| d.join(SETTINGS_INI));
+    files.filter_map(|f| Some((std::fs::metadata(&f).ok()?.modified().ok()?, f))).max().map(|(_, f)| f)
+}
+
+#[derive(Clone, Debug)]
+struct Found {
+    id: String,
+    name: String,
+    engine: Engine,
+    path: PathBuf,
+    /// Carpeta del proyecto de Unreal, que suele dar nombre al programa.
+    project: String,
+    install: Option<PathBuf>,
+}
+
+fn id_of(path: &Path) -> String {
+    use sha2::{Digest, Sha256};
+    let hash = Sha256::digest(path.to_string_lossy().to_lowercase().replace('/', "\\").as_bytes());
+    hash[..8].iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn discover(roots: &Roots, library: &[SteamGame]) -> Vec<Found> {
+    let mut out: Vec<Found> = Vec::new();
+    let mut add = |path: PathBuf, engine, project: String, game: Option<&SteamGame>| {
+        let id = id_of(&path);
+        if !out.iter().any(|f| f.id == id) {
+            // Algún juego dice llamarse «appid_…»: su carpeta tiene mejor nombre.
+            let folder = |g: &SteamGame| g.install_dir.file_name().map(|n| n.to_string_lossy().into_owned());
+            let name = game.and_then(|g| if g.name.starts_with("appid_") { folder(g) } else { Some(g.name.clone()) }).unwrap_or_else(|| project.clone());
+            out.push(Found { id, name, engine, path, project, install: game.map(|g| g.install_dir.clone()) });
+        }
+    };
+    let project = |config: &Path| config.ancestors().nth(2).and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned());
+    let known: BTreeMap<&str, Vec<&str>> = UNREAL_PATHS.lines().filter_map(|l| l.split_once('\t')).fold(BTreeMap::new(), |mut m, (id, p)| {
+        m.entry(id).or_insert_with(Vec::new).push(p);
+        m
+    });
+    for g in library {
+        for config in known.get(g.app_id.as_str()).into_iter().flatten().flat_map(|t| expand(t, roots, &g.install_dir)) {
+            if let Some((ini, name)) = newest_ini(&config).zip(project(&config)) {
+                add(ini, Engine::Unreal, name, Some(g));
+            }
+        }
+    }
+    let places = [&roots.local, &roots.documents, &roots.documents.join("My Games")];
+    for config in places.into_iter().flat_map(|p| dirs(p)).map(|p| p.join("Saved").join("Config")).filter(|p| p.is_dir()) {
+        if let Some((ini, name)) = newest_ini(&config).zip(project(&config)) {
+            let game = library.iter().find(|g| g.install_dir.join(&name).is_dir());
+            add(ini, Engine::Unreal, name, game);
+        }
+    }
+    let cp = roots.local.join("CD Projekt Red").join("Cyberpunk 2077").join("UserSettings.json");
+    if cp.is_file() {
+        add(cp, Engine::Cyberpunk, "Cyberpunk 2077".into(), library.iter().find(|g| g.app_id == "1091500"));
+    }
+    out.sort_by_key(|f| (f.install.is_none(), f.name.to_lowercase()));
+    out
+}
+
+/// ¿Lleva antitrampas? Entonces solo se mira.
+fn protected(f: &Found) -> bool {
+    fn seen(dir: &Path, depth: u8, left: &mut u32) -> bool {
+        let Ok(entries) = std::fs::read_dir(dir) else { return false };
+        let mut inner = Vec::new();
+        for e in entries.flatten() {
+            *left = left.saturating_sub(1);
+            if *left == 0 {
+                return false;
+            }
+            let n = e.file_name().to_string_lossy().to_lowercase();
+            if n.starts_with("easyanticheat") || n.starts_with("battleye") || n.starts_with("start_protected_game") {
+                return true;
+            }
+            if depth > 0 && e.file_type().is_ok_and(|t| t.is_dir()) {
+                inner.push(e.path());
+            }
+        }
+        inner.iter().any(|d| seen(d, depth - 1, left))
+    }
+    ONLINE.contains(&f.project.to_lowercase().as_str()) || f.install.as_deref().is_some_and(|d| seen(d, 3, &mut 5000))
+}
+
+/// Programas en marcha: nombre en minúsculas y ruta, si se deja leer.
+fn processes() -> Vec<(String, Option<PathBuf>)> {
+    use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, UpdateKind};
+    let Ok(mut sys) = sysinfo::System::new() else { return vec![] };
+    sys.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing().with_exe(UpdateKind::OnlyIfNotSet));
+    sys.processes().values().map(|p| (p.name().to_string_lossy().to_lowercase(), p.exe().map(PathBuf::from))).collect()
+}
+
+impl Found {
+    /// Por la carpeta donde está instalado o por la del proyecto (`…/Proyecto/Binaries/Win64/x.exe`).
+    fn owns(&self, exe: &str, path: Option<&Path>) -> bool {
+        let project = self.project.to_lowercase();
+        let exe = exe.to_lowercase();
+        if self.engine == Engine::Cyberpunk {
+            return exe == CYBERPUNK_EXE;
+        }
+        if ["-win64-shipping.exe", "-wingdk-shipping.exe", ".exe"].iter().any(|end| exe.strip_suffix(end) == Some(&project)) {
+            return true;
+        }
+        let Some(path) = path else { return false };
+        let parts: Vec<String> = path.components().map(|c| c.as_os_str().to_string_lossy().to_lowercase()).collect();
+        let in_project = parts.windows(2).any(|w| w[1] == "binaries" && w[0] == project);
+        let game = self.install.clone().map(|d| SteamGame { app_id: String::new(), name: String::new(), install_dir: d });
+        in_project || game.is_some_and(|g| steam::find_by_path(&[g], path).is_some())
+    }
+}
+
+// ---------- Copia y cambios ----------
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+struct Saved {
+    before: String,
+    after: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+struct Book {
+    /// Programa → juego, visto en marcha alguna vez.
+    links: BTreeMap<String, String>,
+    changes: BTreeMap<String, BTreeMap<String, Saved>>,
+}
+
+static LOCK: Mutex<()> = Mutex::new(());
+
+struct Files {
+    root: PathBuf,
+    games: Vec<Found>,
+    running: Vec<(String, Option<PathBuf>)>,
+}
+
+impl Files {
+    fn real(root: PathBuf) -> Result<Self, &'static str> {
+        let library = steam::steam_root().map(|r| steam::installed_games(&r)).unwrap_or_default();
+        Ok(Self { root, games: discover(&Roots::real().ok_or("gf_failed")?, &library), running: processes() })
+    }
+
+    fn book_path(&self) -> PathBuf {
+        self.root.join("archivos-juegos.json")
+    }
+
+    fn book(&self) -> Result<Book, &'static str> {
+        match std::fs::read(self.book_path()) {
+            Ok(b) => serde_json::from_slice(&b).map_err(|_| "gf_backup"),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Book::default()),
+            Err(_) => Err("gf_backup"),
+        }
+    }
+
+    fn keep(&self, b: &Book) -> Result<(), &'static str> {
+        write_json_atomic(&self.book_path(), b).map_err(|_| "gf_backup")
+    }
+
+    fn get(&self, id: &str) -> Result<&Found, &'static str> {
+        self.games.iter().find(|g| g.id == id).ok_or("gf_missing")
+    }
+
+    fn load(&self, f: &Found) -> Result<(String, bool), &'static str> {
+        let size = std::fs::metadata(&f.path).map_err(|_| "gf_missing")?.len();
+        if size > MAX_FILE {
+            return Err("gf_failed");
+        }
+        decode(&std::fs::read(&f.path).map_err(|_| "gf_missing")?).ok_or("gf_failed")
+    }
+
+    fn is_running(&self, f: &Found, book: &Book) -> bool {
+        let linked: BTreeSet<&str> = book.links.iter().filter(|(_, id)| **id == f.id).map(|(exe, _)| exe.as_str()).collect();
+        self.running.iter().any(|(exe, path)| linked.contains(exe.as_str()) || f.owns(exe, path.as_deref()))
+    }
+
+    /// Juego de ese programa; lo recuerda para cuando esté cerrado.
+    fn find(&self, exe: &str) -> Option<String> {
+        let exe = game_name(exe)?;
+        let _one = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let mut book = self.book().ok()?;
+        if let Some(id) = book.links.get(&exe).filter(|id| self.get(id).is_ok()) {
+            return Some(id.clone());
+        }
+        let path = self.running.iter().find(|(n, _)| *n == exe).and_then(|(_, p)| p.as_deref());
+        let id = self.games.iter().find(|g| g.owns(&exe, path))?.id.clone();
+        book.links.insert(exe, id.clone());
+        let _ = self.keep(&book);
+        Some(id)
+    }
+
+    fn state(&self, id: &str) -> Result<State, &'static str> {
+        let f = self.get(id)?;
+        let fields = f.engine.fields(&self.load(f)?.0);
+        let book = self.book()?;
+        let saved = book.changes.get(id).cloned().unwrap_or_default();
+        let now = |k: &str| fields.iter().find(|x| x.key == k).map(|x| x.value.as_str());
+        Ok(State {
+            changed: saved.iter().filter(|(k, s)| now(k) == Some(&s.after)).map(|(k, _)| k.clone()).collect(),
+            lost: saved.iter().filter(|(k, s)| now(k) != Some(&s.after)).map(|(k, _)| k.clone()).collect(),
+            id: f.id.clone(),
+            name: f.name.clone(),
+            engine: f.engine,
+            locked: protected(f),
+            read_only: std::fs::metadata(&f.path).is_ok_and(|m| m.permissions().readonly()),
+            running: self.is_running(f, &book),
+            fields,
+            vram_gb: None,
+        })
+    }
+
+    fn writable(&self, f: &Found, book: &Book) -> Result<(), &'static str> {
+        if self.is_running(f, book) {
+            return Err("gf_running");
+        }
+        if protected(f) {
+            return Err("gf_locked");
+        }
+        if std::fs::metadata(&f.path).map_err(|_| "gf_missing")?.permissions().readonly() {
+            return Err("gf_readonly");
+        }
+        Ok(())
+    }
+
+    fn write(&self, f: &Found, text: &str, utf16: bool) -> Result<(), &'static str> {
+        write_atomic(&f.path, &encode(text, utf16)).map_err(|_| "gf_failed")?;
+        if self.load(f)?.0 == text { Ok(()) } else { Err("gf_failed") }
+    }
+
+    /// Número de ajustes cambiados.
+    fn set(&self, id: &str, want: &Setup) -> Result<usize, &'static str> {
+        let _one = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let f = self.get(id)?;
+        let old = self.book()?;
+        self.writable(f, &old)?;
+        let (text, utf16) = self.load(f)?;
+        let new = f.engine.edit(&text, want)?;
+        let changed: Vec<Field> = f.engine.fields(&text).into_iter().filter(|x| want.get(x.key).is_some_and(|v| *v != x.value)).collect();
+        if changed.is_empty() {
+            return Ok(0);
+        }
+        let mut book = old.clone();
+        let saved = book.changes.entry(id.to_string()).or_default();
+        if saved.is_empty() {
+            let ext = f.path.extension().unwrap_or_default().to_string_lossy().into_owned();
+            let copy = self.root.join("archivos").join(id).join(format!("original.{ext}"));
+            std::fs::create_dir_all(copy.parent().ok_or("gf_backup")?).map_err(|_| "gf_backup")?;
+            write_atomic(&copy, &encode(&text, utf16)).map_err(|_| "gf_backup")?;
+        }
+        for x in &changed {
+            let after = want[x.key].clone();
+            // Si lo de ahora no es lo que puso la app, eso es lo que hay que recordar.
+            let before = saved.get(x.key).filter(|s| s.after == x.value).map_or_else(|| x.value.clone(), |s| s.before.clone());
+            saved.insert(x.key.to_string(), Saved { before, after });
+        }
+        self.keep(&book)?;
+        self.write(f, &new, utf16).inspect_err(|_| {
+            if self.load(f).is_ok_and(|(now, _)| now == text) {
+                let _ = self.keep(&old);
+            }
+        })?;
+        Ok(changed.len())
+    }
+
+    /// Número de ajustes que se dejaron porque cambiaron fuera de la app. Con `key`, solo ese.
+    fn restore(&self, id: &str, key: Option<&str>) -> Result<usize, &'static str> {
+        let _one = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let f = self.get(id)?;
+        let mut book = self.book()?;
+        self.writable(f, &book)?;
+        let saved = book.changes.remove(id).ok_or("nothing_to_undo")?;
+        let (these, rest): (BTreeMap<_, _>, BTreeMap<_, _>) = saved.into_iter().partition(|(k, _)| key.is_none_or(|x| x == k));
+        if these.is_empty() {
+            return Err("nothing_to_undo");
+        }
+        if !rest.is_empty() {
+            book.changes.insert(id.to_string(), rest);
+        }
+        let (text, utf16) = self.load(f)?;
+        let now = f.engine.fields(&text);
+        let back: Setup = these.iter().filter(|(k, s)| now.iter().any(|x| x.key == k.as_str() && x.value == s.after)).map(|(k, s)| (k.clone(), s.before.clone())).collect();
+        if !back.is_empty() {
+            // Lo que había puede salirse de lo que ofrece la app y hay que devolverlo igual.
+            self.write(f, &f.engine.replace(&text, &back)?, utf16)?;
+        }
+        self.keep(&book)?;
+        Ok(these.len() - back.len())
+    }
+}
+
+#[derive(Serialize, Debug)]
+pub struct State {
+    id: String,
+    name: String,
+    engine: Engine,
+    fields: Vec<Field>,
+    /// Los que puso la app y siguen así.
+    changed: Vec<String>,
+    /// Los que puso la app y el juego u otra persona volvió a cambiar.
+    lost: Vec<String>,
+    /// Lleva antitrampas: solo se mira.
+    locked: bool,
+    read_only: bool,
+    running: bool,
+    vram_gb: Option<f64>,
+}
+
+#[derive(Serialize)]
+pub struct Item {
+    id: String,
+    name: String,
+    /// Está en la biblioteca de Steam; el resto puede ser de otra tienda o estar desinstalado.
+    steam: bool,
+    /// Su programa, si se ha visto abierto.
+    exe: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct List {
+    games: Vec<Item>,
+    /// El del programa elegido arriba.
+    current: Option<String>,
+}
+
+async fn job<T: Send + 'static>(app: &AppHandle, f: impl FnOnce(Files) -> Result<T, &'static str> + Send + 'static) -> Result<T, String> {
+    let root = app.state::<SessionState>().store.root().to_path_buf();
+    tauri::async_runtime::spawn_blocking(move || f(Files::real(root)?)).await.map_err(|_| "gf_failed")?.map_err(String::from)
+}
+
+#[tauri::command]
+pub async fn gamefiles_list(exe: Option<String>, app: AppHandle) -> Result<List, String> {
+    job(&app, move |x| {
+        let current = exe.and_then(|e| x.find(&e));
+        let links = x.book()?.links;
+        let exe = |id: &str| links.iter().find(|(_, i)| *i == id).map(|(e, _)| e.clone());
+        Ok(List { current, games: x.games.iter().map(|g| Item { exe: exe(&g.id).or_else(|| (g.engine == Engine::Cyberpunk).then(|| CYBERPUNK_EXE.into())), id: g.id.clone(), name: g.name.clone(), steam: g.install.is_some() }).collect() })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn gamefiles_state(id: String, app: AppHandle) -> Result<State, String> {
+    job(&app, move |x| {
+        let vram_gb = nvml_wrapper::Nvml::init().ok().and_then(|n| Some(n.device_by_index(0).ok()?.memory_info().ok()?.total as f64 / 1024f64.powi(3))).or_else(|| crate::sources::gpu::main_adapter().map(|a| a.total_mb() / 1024.0));
+        Ok(State { vram_gb, ..x.state(&id)? })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn gamefiles_set(id: String, setup: Setup, app: AppHandle, state: tauri::State<'_, SessionState>, sampler: tauri::State<'_, crate::sampler::Sampler>) -> Result<usize, String> {
+    if state.busy() {
+        return Err("session_running".into());
+    }
+    let live = sampler.subscribe();
+    job(&app, move |x| crate::nvidia::quiet(&live).and_then(|()| x.set(&id, &setup))).await
+}
+
+#[tauri::command]
+pub async fn gamefiles_restore(id: String, key: Option<String>, app: AppHandle, state: tauri::State<'_, SessionState>, sampler: tauri::State<'_, crate::sampler::Sampler>) -> Result<usize, String> {
+    if state.busy() {
+        return Err("session_running".into());
+    }
+    let live = sampler.subscribe();
+    job(&app, move |x| crate::nvidia::quiet(&live).and_then(|()| x.restore(&id, key.as_deref()))).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const INI: &str = ";METADATA=(Diff=true)\r\n[ScalabilityGroups]\r\nsg.ResolutionQuality=100.000000\r\nsg.ShadowQuality=3\r\nsg.TextureQuality=-1758521065\r\nsg.EffectsQuality=2\r\n\r\n[/Script/Engine.GameUserSettings]\r\nbUseVSync=False\r\nFrameRateLimit=60.000000\r\nName=Ñandú\r\n";
+    const JSON: &str = r#"{
+    "data": [
+        {
+            "group_name": "/graphics",
+            "options": [
+                {
+                    "name": "TextureQuality",
+                    "type": "string_list",
+                    "value": "High",
+                    "index": 2,
+                    "values": [
+                        "Low",
+                        "Medium",
+                        "High"
+                    ]
+                },
+                {
+                    "name": "DLSS",
+                    "value": "Quality",
+                    "index": 2
+                },
+                {
+                    "name": "Anisotropy",
+                    "value": 16,
+                    "index": 1,
+                    "values": [
+                        1,
+                        16
+                    ]
+                },
+                {
+                    "name": "RayTracing",
+                    "value": true,
+                    "default_value": false
+                },
+                {
+                    "name": "MaximumFPS_OnOff",
+                    "value": false
+                },
+                {
+                    "name": "MaximumFPS_Value",
+                    "value": 30
+                }
+            ]
+        }
+    ]
+}"#;
+
+    fn setup(p: &[(&str, &str)]) -> Setup {
+        p.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
+    }
+
+    fn values(e: Engine, text: &str) -> Setup {
+        e.fields(text).into_iter().map(|f| (f.key.to_string(), f.value)).collect()
+    }
+
+    #[test]
+    fn unreal_reads_only_what_it_understands() {
+        assert_eq!(values(Engine::Unreal, INI), setup(&[("scale", "100"), ("shadows", "3"), ("effects", "2"), ("vsync", "off"), ("limit", "60")]));
+        assert!(values(Engine::Unreal, "bUseVSync=True\nbUseVSync=False\nsg.ResolutionQuality=0").is_empty(), "repetido o sin valor claro: no se toca");
+    }
+
+    #[test]
+    fn unreal_changes_only_those_values() {
+        let new = Engine::Unreal.edit(INI, &setup(&[("shadows", "1"), ("vsync", "on"), ("limit", "0"), ("effects", "2")])).unwrap();
+        assert_eq!(new, INI.replace("ShadowQuality=3", "ShadowQuality=1").replace("VSync=False", "VSync=True").replace("60.000000", "0.000000"));
+        for bad in [("shadows", "9"), ("shadows", "4"), ("textures", "1"), ("limit", "5"), ("scale", "20"), ("vsync", "1"), ("otro", "1"), ("limit", "60\nx=1")] {
+            assert_eq!(Engine::Unreal.edit(INI, &setup(&[bad])), Err("invalid_value"), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn cyberpunk_uses_the_values_in_its_file() {
+        assert_eq!(values(Engine::Cyberpunk, JSON), setup(&[("textures", "High"), ("aniso", "16"), ("rt", "on"), ("limit", "0")]));
+        let new = Engine::Cyberpunk.edit(JSON, &setup(&[("textures", "Low"), ("aniso", "1"), ("rt", "off"), ("limit", "60")])).unwrap();
+        let want = JSON
+            .replacen("\"High\",\n                    \"index\": 2", "\"Low\",\n                    \"index\": 0", 1)
+            .replace("\"value\": 16,\n                    \"index\": 1", "\"value\": 1,\n                    \"index\": 0")
+            .replace("\"value\": true", "\"value\": false")
+            .replace("\"MaximumFPS_OnOff\",\n                    \"value\": false", "\"MaximumFPS_OnOff\",\n                    \"value\": true")
+            .replace("\"value\": 30", "\"value\": 60");
+        assert_eq!(new, want);
+        assert_eq!(Engine::Cyberpunk.edit(JSON, &setup(&[("textures", "Ultra")])), Err("invalid_value"));
+    }
+
+    #[test]
+    fn encoding_survives() {
+        for utf16 in [false, true] {
+            assert_eq!(decode(&encode(INI, utf16)), Some((INI.to_string(), utf16)));
+        }
+        assert_eq!((decode(&[0xff, 0xfe, 1]), decode(b"a\0b"), decode(&[0xc3, 0x28])), (None, None, None));
+    }
+
+    #[test]
+    fn the_list_is_well_formed() {
+        for l in UNREAL_PATHS.lines() {
+            let (id, p) = l.split_once('\t').unwrap();
+            assert!(id.parse::<u32>().is_ok() && p.ends_with("/Saved/Config") && !p.contains(".."), "{l}");
+        }
+    }
+
+    struct Pc {
+        dir: tempfile::TempDir,
+        library: Vec<SteamGame>,
+    }
+
+    impl Pc {
+        fn new() -> Self {
+            let dir = tempfile::tempdir().unwrap();
+            let game = |id: &str, name: &str, folder: &str| {
+                let d = dir.path().join("steam").join(folder);
+                std::fs::create_dir_all(&d).unwrap();
+                SteamGame { app_id: id.into(), name: name.into(), install_dir: d }
+            };
+            let library = vec![game("2124490", "SILENT HILL 2", "SH2"), game("1", "Juego Dos", "dos"), game("1623730", "Palworld", "pal")];
+            let pc = Self { dir, library };
+            std::fs::create_dir_all(pc.at("steam/dos/Dos/Binaries/Win64")).unwrap();
+            std::fs::create_dir_all(pc.at("steam/pal/EasyAntiCheat")).unwrap();
+            for p in ["local/SilentHill2/Saved/Config/Windows", "docs/My Games/Dos/Saved/Config/WindowsNoEditor", "local/Pal/Saved/Config/Windows", "local/Suelto/Saved/Config/Windows"] {
+                std::fs::create_dir_all(pc.at(p)).unwrap();
+                std::fs::write(pc.at(p).join(SETTINGS_INI), INI).unwrap();
+            }
+            pc
+        }
+
+        fn at(&self, p: &str) -> PathBuf {
+            self.dir.path().join(p)
+        }
+
+        fn files(&self, running: &[(&str, &str)]) -> Files {
+            let roots = Roots { local: self.at("local"), roaming: self.at("roaming"), home: self.at("home"), documents: self.at("docs") };
+            Files { root: self.at("app"), games: discover(&roots, &self.library), running: running.iter().map(|(n, p)| (n.to_string(), Some(self.at(p)))).collect() }
+        }
+    }
+
+    #[test]
+    fn finds_games_and_remembers_their_program() {
+        let pc = Pc::new();
+        let x = pc.files(&[("shproto-win64-shipping.exe", "steam/SH2/SHProto/Binaries/Win64/shproto-win64-shipping.exe")]);
+        let names: Vec<_> = x.games.iter().map(|g| (g.name.as_str(), g.install.is_some())).collect();
+        assert_eq!(names, [("Juego Dos", true), ("Palworld", true), ("SILENT HILL 2", true), ("Suelto", false)]);
+        let id = x.find("SHProto-Win64-Shipping.exe").unwrap();
+        assert_eq!(x.get(&id).unwrap().name, "SILENT HILL 2");
+        let closed = pc.files(&[]);
+        assert_eq!(closed.find("SHProto-Win64-Shipping.exe"), Some(id));
+        assert_eq!(closed.find("Suelto-Win64-Shipping.exe"), Some(closed.games[3].id.clone()));
+        assert_eq!(closed.find("otro.exe"), None);
+    }
+
+    #[test]
+    fn changes_and_goes_back() {
+        let pc = Pc::new();
+        let x = pc.files(&[]);
+        let (dos, pal) = (x.games[0].id.clone(), x.games[1].id.clone());
+        let ini = x.games[0].path.clone();
+        assert_eq!(x.set(&dos, &setup(&[("shadows", "1"), ("effects", "1"), ("limit", "60")])), Ok(2));
+        assert_eq!(x.set(&dos, &setup(&[("shadows", "0")])), Ok(1));
+        let s = x.state(&dos).unwrap();
+        assert_eq!((s.changed, s.lost.len()), (vec!["effects".to_string(), "shadows".to_string()], 0));
+        assert_eq!(std::fs::read_to_string(pc.at("app/archivos").join(&dos).join("original.ini")).unwrap(), INI);
+        assert_eq!(x.restore(&dos, Some("effects")), Ok(0));
+        assert_eq!(x.restore(&dos, None), Ok(0));
+        assert_eq!(std::fs::read_to_string(&ini).unwrap(), INI);
+        assert_eq!(x.restore(&dos, None), Err("nothing_to_undo"));
+
+        // Un valor que la app no ofrece también se devuelve.
+        std::fs::write(&ini, INI.replace("ShadowQuality=3", "ShadowQuality=4").replace("60.0", "12.0")).unwrap();
+        assert_eq!(x.set(&dos, &setup(&[("shadows", "1"), ("limit", "30")])), Ok(2));
+        assert_eq!(x.restore(&dos, None), Ok(0));
+        assert_eq!(std::fs::read_to_string(&ini).unwrap(), INI.replace("ShadowQuality=3", "ShadowQuality=4").replace("60.0", "12.0"));
+        std::fs::write(&ini, INI).unwrap();
+
+        // El juego vuelve a poner lo suyo en uno de los dos.
+        x.set(&dos, &setup(&[("shadows", "1"), ("effects", "1")])).unwrap();
+        std::fs::write(&ini, std::fs::read_to_string(&ini).unwrap().replace("ShadowQuality=1", "ShadowQuality=2")).unwrap();
+        assert_eq!(x.state(&dos).unwrap().lost, ["shadows"]);
+        assert_eq!(x.restore(&dos, None), Ok(1));
+        assert_eq!(std::fs::read_to_string(&ini).unwrap(), INI.replace("ShadowQuality=3", "ShadowQuality=2"));
+
+        // En marcha, con antitrampas o protegido por el usuario no se toca.
+        let want = setup(&[("shadows", "0")]);
+        assert_eq!(pc.files(&[("dos.exe", "steam/dos/Dos/Binaries/Win64/dos.exe")]).set(&dos, &want), Err("gf_running"));
+        assert_eq!((x.set(&pal, &want), x.state(&pal).unwrap().locked), (Err("gf_locked"), true));
+        let mut p = std::fs::metadata(&ini).unwrap().permissions();
+        p.set_readonly(true);
+        std::fs::set_permissions(&ini, p.clone()).unwrap();
+        assert_eq!(x.set(&dos, &want), Err("gf_readonly"));
+        #[allow(clippy::permissions_set_readonly_false)]
+        p.set_readonly(false);
+        std::fs::set_permissions(&ini, p).unwrap();
+        assert_eq!(x.set("nada", &want), Err("gf_missing"));
+    }
+
+    /// Cambia y deshace de verdad, pero sobre copias de los archivos de este PC.
+    #[test]
+    #[ignore]
+    fn live_on_copies() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut x = Files::real(dir.path().join("app")).unwrap();
+        for g in &mut x.games {
+            let copy = dir.path().join(format!("{}.copia", g.id));
+            std::fs::copy(&g.path, &copy).unwrap();
+            g.path = copy;
+        }
+        x.running.clear();
+        for g in x.games.clone() {
+            let original = std::fs::read(&g.path).unwrap();
+            let fields = x.state(&g.id).unwrap().fields;
+            let want: Setup = fields.iter().filter(|f| !f.options.is_empty()).map(|f| (f.key.into(), f.options.iter().find(|o| **o != f.value).unwrap().clone())).collect();
+            let done = x.set(&g.id, &want);
+            assert_eq!(done, if protected(&g) { Err("gf_locked") } else { Ok(want.len()) }, "{}", g.name);
+            if done.is_ok() {
+                assert_ne!(std::fs::read(&g.path).unwrap(), original);
+                assert_eq!(x.restore(&g.id, None), Ok(0));
+            }
+            assert_eq!(std::fs::read(&g.path).unwrap(), original, "{}", g.name);
+            println!("copia: {} {done:?}", g.name);
+        }
+    }
+
+    /// Los juegos de este PC: lee los archivos reales y ensaya los cambios solo en memoria.
+    #[test]
+    #[ignore]
+    fn live_in_memory() {
+        let dir = tempfile::tempdir().unwrap();
+        let x = Files::real(dir.path().to_path_buf()).unwrap();
+        for g in &x.games {
+            let Ok((text, utf16)) = x.load(g) else {
+                println!("{}: no se puede leer", g.name);
+                continue;
+            };
+            let fields = g.engine.fields(&text);
+            let want: Setup = fields.iter().map(|f| (f.key.into(), f.options.iter().find(|o| **o != f.value).cloned().unwrap_or("60".into()))).collect();
+            let new = g.engine.edit(&text, &want).unwrap();
+            let old: Setup = fields.iter().map(|f| (f.key.into(), f.value.clone())).collect();
+            let back = g.engine.replace(&new, &old);
+            let odd = back.as_ref().map_or(0, |b| b.lines().zip(text.lines()).filter(|(a, b)| a != b).count());
+            println!("{} [{}] {:?} utf16={utf16} antitrampas={} steam={} ajustes={} vuelve={:?} lineas_distintas={odd}", g.name, g.project, g.engine, protected(g), g.install.is_some(), fields.len(), back.map(|b| b == text));
+        }
+    }
+}

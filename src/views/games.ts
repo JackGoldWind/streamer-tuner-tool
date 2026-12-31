@@ -29,6 +29,7 @@ import { missingObsData, obsOutputs, obsWasIdle, streamVerdict, warnObsBeforeTes
 import { modeOf } from "../profiles";
 import { meets } from "../nvidia";
 import { mountPlayCommunity } from "./community-play";
+import { mountGameFile } from "./gamefile";
 import { mountNvidia } from "./nvidia";
 import { mountProfiles } from "./profiles";
 import { mountGameVrCard } from "./vrsearch";
@@ -393,6 +394,7 @@ export function mountGames(
     void loadVrCard();
     paintProfiles();
     others.select();
+    void gameFile.refresh();
     void nvidia.refresh();
   };
   procSelect.addEventListener("change", changed);
@@ -418,6 +420,9 @@ export function mountGames(
   const nvidiaBox = h("div", { class: "card" });
   const nvidia = mountNvidia(nvidiaBox, { game: () => chosen()?.exe ?? null });
   void nvidia.refresh();
+  const fileBox = h("div", { class: "card" });
+  const gameFile = mountGameFile(fileBox, { game: () => chosen()?.exe ?? null });
+  void gameFile.refresh();
   const others = mountPlayCommunity(othersBox, { game: () => chosen()?.exe ?? null, saved: () => void profiles.reload() });
   void others.refresh();
 
@@ -440,7 +445,7 @@ export function mountGames(
       startBtn,
       message,
   );
-  replace(root, testBox, progress.el, resultBox, profilesBox, nvidiaBox, othersBox, historyBox, vrCard.el, lagGuide());
+  replace(root, testBox, progress.el, resultBox, profilesBox, fileBox, nvidiaBox, othersBox, historyBox, vrCard.el, lagGuide());
 
   paintObs();
   void loadProcs();
@@ -459,6 +464,7 @@ export function mountGames(
       void profiles.reload();
       void others.refresh();
       void nvidia.refresh();
+      void gameFile.refresh();
     },
     onSnapshot(s) {
       const next = s.obs ? obsOutputs(s.obs) : null;

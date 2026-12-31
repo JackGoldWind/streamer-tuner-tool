@@ -7,6 +7,7 @@ pub mod crash;
 pub mod elevated;
 pub mod gamedvr;
 pub mod nvidia;
+pub mod gamefiles;
 pub mod headset;
 pub mod issues;
 pub mod modcfg;
@@ -174,6 +175,10 @@ pub fn run() {
             nvidia::nvidia_state,
             nvidia::nvidia_set,
             nvidia::nvidia_restore,
+            gamefiles::gamefiles_list,
+            gamefiles::gamefiles_state,
+            gamefiles::gamefiles_set,
+            gamefiles::gamefiles_restore,
             share::share_status,
             share::share_preview,
             share::share_set,

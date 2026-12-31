@@ -897,6 +897,43 @@ export const nvidiaState = (game: string) => invoke<NvState>("nvidia_state", { g
 export const nvidiaSet = (game: string, setup: NvSetup) => invoke<number>("nvidia_set", { game, setup });
 /** Devuelve cuántos dejó como estaban porque se cambiaron fuera de la app. */
 export const nvidiaRestore = (game: string, key: string | null) => invoke<number>("nvidia_restore", { game, key });
+
+/** Valor de cada ajuste del archivo de un juego (claves en gamefile.ts). */
+export type FileSetup = Record<string, string>;
+export interface FileField {
+  key: string;
+  value: string;
+  /** De menos a más. Vacío: es un número entre `min` y `max`. */
+  options: string[];
+  min: number;
+  max: number;
+}
+export interface FileState {
+  id: string;
+  name: string;
+  engine: "unreal" | "cyberpunk";
+  fields: FileField[];
+  /** Los que puso la app y siguen así. */
+  changed: string[];
+  /** Los que puso la app y después cambiaron por otro lado. */
+  lost: string[];
+  /** Lleva antitrampas: solo se mira. */
+  locked: boolean;
+  read_only: boolean;
+  running: boolean;
+  vram_gb: number | null;
+}
+export interface FileList {
+  games: { id: string; name: string; steam: boolean; exe: string | null }[];
+  /** El del programa pedido. */
+  current: string | null;
+}
+export const gamefilesList = (exe: string | null) => invoke<FileList>("gamefiles_list", { exe });
+export const gamefilesState = (id: string) => invoke<FileState>("gamefiles_state", { id });
+/** Cuántos ajustes cambió. */
+export const gamefilesSet = (id: string, setup: FileSetup) => invoke<number>("gamefiles_set", { id, setup });
+/** Cuántos se dejaron igual porque cambiaron fuera de la app. */
+export const gamefilesRestore = (id: string, key: string | null) => invoke<number>("gamefiles_restore", { id, key });
 export const profileRemove = (id: string) => invoke<void>("profile_remove", { id });
 export const shareRun = () => invoke<number>("share_run");
 export const shareForget = () => invoke<void>("share_forget");
@@ -933,7 +970,7 @@ export const isGameSession = (r: Baseline | GameSession): r is GameSession => "i
 /** Qué vista arrancó la sesión en curso, para llevarle los errores que llegan por evento. */
 export const sessionOwner: { kind: "baseline" | "test" | null } = { kind: null };
 
-const KNOWN_ERRORS = ["nv_missing", "nv_failed", "nv_ambiguous", "nv_backup", "profiles_unreadable", "share_off", "not_tested", "network", "rejected", 
+const KNOWN_ERRORS = ["gf_missing", "gf_failed", "gf_backup", "gf_running", "gf_locked", "gf_readonly", "nv_missing", "nv_failed", "nv_ambiguous", "nv_backup", "profiles_unreadable", "share_off", "not_tested", "network", "rejected", 
   "obs_not_connected",
   "session_running",
   "game_not_running",
