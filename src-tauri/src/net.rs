@@ -14,7 +14,23 @@ pub const ALLOWED_PREFIXES: &[&str] = &[
     "https://store.steampowered.com/api/appdetails?",
     "https://api.github.com/repos/JackGoldWind/streamer-tuner-tool/releases/latest",
     "https://raw.githubusercontent.com/JackGoldWind/streamer-tuner-tool/datos/resultados.json",
+    "https://api.github.com/repos/optiscaler/OptiScaler/releases/latest",
+    "https://api.github.com/repos/artur-graniszewski/DLSS-Enabler/releases/latest",
+    "https://api.github.com/repos/clshortfuse/renodx/releases/tags/snapshot",
 ];
+
+/// De dónde se bajan los mods que elige el usuario.
+const DOWNLOADS: &[&str] = &[
+    "https://github.com/optiscaler/OptiScaler/releases/download/",
+    "https://github.com/artur-graniszewski/DLSS-Enabler/releases/download/",
+    "https://github.com/clshortfuse/renodx/releases/download/snapshot/",
+    "https://reshade.me/downloads/",
+];
+
+/// GitHub guarda los archivos en otro servidor suyo y redirige a él.
+const GITHUB_FILES: &[&str] = &["https://release-assets.githubusercontent.com/", "https://objects.githubusercontent.com/"];
+const NEXUS: &str = "https://api.nexusmods.com/v2/graphql";
+const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 
 /// Dirección del receptor, fija al compilar. Vacía: en esta versión no se comparte nada.
 const SHARE_URL: &str = include_str!("../../servidor/direccion.txt");
@@ -57,6 +73,51 @@ pub fn get_bytes(url: &str) -> Result<Vec<u8>, String> {
     if buf.len() as u64 > MAX_BYTES {
         return Err("network".into());
     }
+    Ok(buf)
+}
+
+fn downloadable(url: &str) -> bool {
+    DOWNLOADS.iter().any(|p| url.starts_with(p)) && !url.contains("..") && !url.contains(['?', '#', '\\', '%'])
+}
+
+/// Baja un archivo de la lista y lo entrega por trozos. Quien llama comprueba su huella.
+pub fn download(url: &str, mut each: impl FnMut(&[u8]) -> Result<(), &'static str>) -> Result<(), &'static str> {
+    if !downloadable(url) {
+        return Err("not_allowed");
+    }
+    let agent: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(DOWNLOAD_TIMEOUT)).timeout_connect(Some(TIMEOUT)).max_redirects(0).https_only(true).build().into();
+    let mut resp = agent.get(url).call().map_err(|_| "network")?;
+    if resp.status().is_redirection() {
+        let to = resp.headers().get("location").and_then(|l| l.to_str().ok()).ok_or("network")?.to_string();
+        if !GITHUB_FILES.iter().any(|p| to.starts_with(p)) {
+            return Err("not_allowed");
+        }
+        resp = agent.get(&to).call().map_err(|_| "network")?;
+    }
+    if resp.status().as_u16() != 200 {
+        return Err("network");
+    }
+    let mut body = resp.body_mut().as_reader();
+    let mut buf = vec![0; 256 * 1024];
+    loop {
+        match body.read(&mut buf).map_err(|_| "network")? {
+            0 => return Ok(()),
+            n => each(&buf[..n])?,
+        }
+    }
+}
+
+/// Consulta de solo lectura a Nexus Mods.
+pub fn nexus(body: &str) -> Result<Vec<u8>, String> {
+    let mut resp = agent()
+        .post(NEXUS)
+        .header("Content-Type", "application/json")
+        .header("Application-Name", "streamer-tuner-tool")
+        .header("Application-Version", env!("CARGO_PKG_VERSION"))
+        .send(body)
+        .map_err(|_| "network".to_string())?;
+    let mut buf = Vec::new();
+    resp.body_mut().as_reader().take(4 * 1024 * 1024).read_to_end(&mut buf).map_err(|_| "network".to_string())?;
     Ok(buf)
 }
 
@@ -139,6 +200,21 @@ mod tests {
             "https://store.steampowered.com/api/appdetails/x?appids=1",
         ] {
             assert!(!allowed(u), "{u}");
+        }
+    }
+
+    #[test]
+    fn mods_come_only_from_their_pages() {
+        assert!(downloadable("https://github.com/optiscaler/OptiScaler/releases/download/v0.9.5/Optiscaler_0.9.5-final.20261116.7z"));
+        assert!(downloadable("https://reshade.me/downloads/ReShade_Setup_6.9.1_Addon.exe"));
+        for u in [
+            "https://github.com/otro/OptiScaler/releases/download/v1/x.7z",
+            "https://github.com/optiscaler/OptiScaler/releases/download/../../../otro/x.7z",
+            "https://github.com/optiscaler/OptiScaler/releases/download/%2e%2e/x.7z",
+            "http://reshade.me/downloads/ReShade_Setup_6.9.1_Addon.exe",
+            "https://reshade.me.evil/downloads/x.exe",
+        ] {
+            assert!(!downloadable(u), "{u}");
         }
     }
 

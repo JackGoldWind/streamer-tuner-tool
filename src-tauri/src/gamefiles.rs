@@ -31,7 +31,7 @@ const MAX_ENTRIES: usize = 300;
 const MAX_FILE: u64 = 2 * 1024 * 1024;
 
 /// Juegos en línea que no se tocan aunque no se vea su antitrampas en el disco.
-const ONLINE: [&str; 8] = ["fortnitegame", "shootergame", "tslgame", "deadbydaylight", "pioneergame", "marvel", "discovery", "hawkengame"];
+pub(crate) const ONLINE: [&str; 8] = ["fortnitegame", "shootergame", "tslgame", "deadbydaylight", "pioneergame", "marvel", "discovery", "hawkengame"];
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Kind {
@@ -532,7 +532,7 @@ fn protected(f: &Found) -> bool {
 }
 
 /// Programas en marcha: nombre en minúsculas y ruta, si se deja leer.
-fn processes() -> Vec<(String, Option<PathBuf>)> {
+pub(crate) fn processes() -> Vec<(String, Option<PathBuf>)> {
     use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, UpdateKind};
     let Ok(mut sys) = sysinfo::System::new() else { return vec![] };
     sys.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing().with_exe(UpdateKind::OnlyIfNotSet));
@@ -588,7 +588,7 @@ struct Extra {
 static LOCK: Mutex<()> = Mutex::new(());
 
 /// ¿Está hecho con Unreal? Lo dicen sus carpetas, aunque aún no haya guardado ajustes.
-fn is_unreal(dir: &Path) -> bool {
+pub(crate) fn is_unreal(dir: &Path) -> bool {
     dir.join("Engine").join("Binaries").is_dir() || dirs(dir).iter().any(|d| d.join("Content").join("Paks").is_dir())
 }
 
@@ -879,7 +879,7 @@ pub async fn gamefiles_list(exe: Option<String>, game: Option<String>, app: AppH
 }
 
 /// Explorador de Windows para señalar el archivo. `None` si se cancela.
-fn ask_file(owner: isize, start: Option<PathBuf>) -> Option<PathBuf> {
+pub(crate) fn ask_file(owner: isize, start: Option<PathBuf>, mods: bool) -> Option<PathBuf> {
     use windows::core::{w, HSTRING};
     use windows::Win32::Foundation::HWND;
     use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED};
@@ -893,7 +893,7 @@ fn ask_file(owner: isize, start: Option<PathBuf>) -> Option<PathBuf> {
             let show = || -> windows::core::Result<PathBuf> {
                 let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
                 let kinds = [
-                    COMDLG_FILTERSPEC { pszName: w!("INI, CFG, XML, JSON, TXT"), pszSpec: w!("*.ini;*.cfg;*.xml;*.json;*.txt;*.conf;*.config;*.mxml;*.ron;*.settings;*.toml") },
+                    if mods { COMDLG_FILTERSPEC { pszName: w!("ZIP, 7Z, RAR, PAK"), pszSpec: w!("*.zip;*.7z;*.rar;*.pak;*.dll;*.asi;*.archive;*.esp") } } else { COMDLG_FILTERSPEC { pszName: w!("INI, CFG, XML, JSON, TXT"), pszSpec: w!("*.ini;*.cfg;*.xml;*.json;*.txt;*.conf;*.config;*.mxml;*.ron;*.settings;*.toml") } },
                     COMDLG_FILTERSPEC { pszName: w!("*.*"), pszSpec: w!("*.*") },
                 ];
                 d.SetFileTypes(&kinds)?;
@@ -940,7 +940,7 @@ pub async fn gamefiles_pick(exe: String, game: Option<String>, window: tauri::We
         let game = chosen(game);
         let now = x.current(&exe, game.as_ref());
         let start = start_folder(&x, now.as_deref(), game.as_ref()).or_else(|| game.as_ref().map(|g| g.dir.clone()));
-        let Some(path) = ask_file(owner, start) else { return Ok(false) };
+        let Some(path) = ask_file(owner, start, false) else { return Ok(false) };
         if off_limits(&path) {
             return Err("gf_off_limits");
         }
@@ -1238,7 +1238,7 @@ mod tests {
         use windows::core::{w, PCWSTR};
         use windows::Win32::Foundation::{LPARAM, WPARAM};
         use windows::Win32::UI::WindowsAndMessaging::{FindWindowExW, GetWindowThreadProcessId, PostMessageW, WM_CLOSE};
-        let asked = std::thread::spawn(|| ask_file(0, Some(std::env::temp_dir())));
+        let asked = std::thread::spawn(|| ask_file(0, Some(std::env::temp_dir()), false));
         let mut seen = false;
         for _ in 0..50 {
             std::thread::sleep(std::time::Duration::from_millis(200));

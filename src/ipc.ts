@@ -966,6 +966,48 @@ export const gamefilesState = (id: string) => invoke<FileState>("gamefiles_state
 export const gamefilesSet = (id: string, setup: FileSetup) => invoke<number>("gamefiles_set", { id, setup });
 /** Cuántos se dejaron igual porque cambiaron fuera de la app. */
 export const gamefilesRestore = (id: string, key: string | null) => invoke<number>("gamefiles_restore", { id, key });
+
+// ---------- Mods ----------
+
+export type ModId = "optiscaler" | "enabler" | "renodx";
+/** Juego de la biblioteca y su programa. */
+export type ModGame = { game: string; exe: string };
+/** `options` vacío: es un número. `auto`: lo que trae el mod. `custom`: se cambió desde el propio mod. */
+export type ModField = { key: string; options: string[]; min: number; max: number; value: string };
+export type ModCard = { id: ModId; state: "none" | "installed" | "broken" | "by_hand"; version: string; blocked: "not_64" | "other" | "no_addon" | null; fields: ModField[]; name: string; names: string[]; quality: string; general: boolean; extra: boolean };
+export type Anticheat = { names: string; seen: boolean };
+export type GameMods = { folder: string; anticheat: Anticheat | null; tech: string[]; running: boolean; gpu: string | null; screen: { hdr: boolean; peak: number | null } | null; mods: ModCard[] };
+export type ModProgress = { phase: string; done: number; total: number };
+export const modsState = (g: ModGame) => invoke<GameMods>("mods_state", g);
+export const modsInstall = (g: ModGame, what: ModId, want: { values: Record<string, string>; name: string | null; accept: boolean }) => invoke<void>("mods_install", { ...g, what, want });
+export const modsSet = (g: ModGame, what: ModId, values: Record<string, string>) => invoke<void>("mods_set", { ...g, what, values });
+/** Cuántos archivos se dejaron porque ya no son los que puso la app. */
+export const modsRemove = (g: ModGame, what: ModId) => invoke<number>("mods_remove", { ...g, what });
+export const modsProgress = () => invoke<ModProgress | null>("mods_progress");
+export const modsCancel = () => invoke<void>("mods_cancel");
+export const modsPage = (what: ModId) => invoke<void>("mods_page", { what });
+export const modsFolder = (g: ModGame) => invoke<void>("mods_folder", g);
+
+export type PackRow = { id: string; name: string; on: boolean; added: string; count: number; replaced: number; beaten_by: string[]; configs: string[]; broken: boolean };
+export type Packs = { mods: PackRow[]; changed: boolean; tool: string | null; anticheat: Anticheat | null };
+export type PackPlace = { folder: string; sure: boolean; count: number; replaces: string[]; replaced: number; clashes: string[]; blocked: boolean };
+export type PackPreview = { name: string; parts: string[]; part: string | null; places: PackPlace[]; programs: number; guided: boolean; tool: string | null };
+export const packsList = (g: ModGame) => invoke<Packs>("packs_list", g);
+export const packsPick = (g: ModGame) => invoke<PackPreview | null>("packs_pick", g);
+export const packsPreview = (g: ModGame, part: string | null) => invoke<PackPreview>("packs_preview", { ...g, part });
+export const packsDrop = () => invoke<void>("packs_drop");
+export const packsAdd = (g: ModGame, name: string, part: string | null, folder: string, accept: boolean) => invoke<void>("packs_add", { ...g, name, part, folder, accept });
+export const packsDo = (g: ModGame, id: string, act: "on" | "off" | "earlier" | "later" | "remove", accept: boolean) => invoke<void>("packs_do", { ...g, id, act, accept });
+/** Cuántos archivos se dejaron porque ya no son los que puso la app. */
+export const packsVanilla = (g: ModGame) => invoke<number>("packs_vanilla", g);
+export const packsConfig = (g: ModGame, id: string, file: string) => invoke<void>("packs_config", { ...g, id, file });
+export const packsTool = (id: string) => invoke<void>("packs_tool", { id });
+
+export type ModFound = { id: number; name: string; summary: string; author: string; version: string; downloads: number; likes: number; updated: string; adult: boolean };
+export type ModPage = { games: { domain: string; name: string; mods: number }[]; total: number; mods: ModFound[] };
+export const modsearch = (game: string, site: string | null, words: string, order: string, page: number, adult: boolean) => invoke<ModPage>("modsearch", { game, site, words, order, page, adult });
+export const modsearchOpen = (game: string, place: "workshop" | "gamebanana" | "nexus" | { mod: { site: string; id: number } }) => invoke<void>("modsearch_open", { game, place });
+
 export const profileRemove = (id: string) => invoke<void>("profile_remove", { id });
 export const shareRun = () => invoke<number>("share_run");
 export const shareForget = () => invoke<void>("share_forget");
@@ -1002,7 +1044,7 @@ export const isGameSession = (r: Baseline | GameSession): r is GameSession => "i
 /** Qué vista arrancó la sesión en curso, para llevarle los errores que llegan por evento. */
 export const sessionOwner: { kind: "baseline" | "test" | null } = { kind: null };
 
-const KNOWN_ERRORS = ["games_failed", "game_gone", "nv_unknown", "gf_missing", "gf_failed", "gf_backup", "gf_running", "gf_locked", "gf_readonly", "gf_no_fields", "gf_off_limits", "nv_missing", "nv_failed", "nv_ambiguous", "nv_backup", "profiles_unreadable", "share_off", "not_tested", "network", "rejected", 
+const KNOWN_ERRORS = ["mod_book", "mod_in_use", "mod_space", "mod_denied", "mod_failed", "mod_missing", "mod_name_taken", "mod_no_addon", "mod_changed", "mod_damaged", "mod_no_program", "mod_not_finished", "mod_blocked", "mod_latest", "mod_busy", "mod_anticheat", "mod_clash", "mod_rar", "mod_is_program", "mod_too_big", "games_failed", "game_gone", "nv_unknown", "gf_missing", "gf_failed", "gf_backup", "gf_running", "gf_locked", "gf_readonly", "gf_no_fields", "gf_off_limits", "nv_missing", "nv_failed", "nv_ambiguous", "nv_backup", "profiles_unreadable", "share_off", "not_tested", "network", "rejected", 
   "obs_not_connected",
   "session_running",
   "game_not_running",

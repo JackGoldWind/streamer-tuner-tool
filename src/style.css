@@ -280,3 +280,14 @@ label.stack textarea { font: inherit; color: var(--text); background: var(--bg);
 
 @media (max-width: 1080px) { .shelf { grid-template-columns: repeat(4, minmax(0, 1fr)); } .shelf-game:nth-child(n + 9) { display: none; } .gauges { grid-template-columns: repeat(2, minmax(0, 1fr)); } .games { grid-template-columns: 210px minmax(0, 1fr); gap: 18px; } }
 @media (max-width: 860px) { #app { grid-template-columns: 150px minmax(0, 1fr); } main { padding: 18px 18px 0; } .games { grid-template-columns: 1fr; } .lib { position: static; height: 300px; } .choices, .look-list { grid-template-columns: 1fr; } .choice { min-height: 0; } }
+
+/* Mods */
+.mod { border-top: 1px solid var(--line); padding: 10px 0; }
+.mod > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; cursor: pointer; }
+.mod > summary .chip { margin-left: auto; }
+.mod-danger { border: 1px solid var(--alert); }
+.mod-list { list-style: none; margin: 8px 0; padding: 0; }
+.mod-row { border-top: 1px solid var(--line); padding: 10px 0; overflow-wrap: anywhere; }
+.mod-row .row { gap: 16px; }
+.mod-files { max-height: 30vh; overflow: auto; font-size: 13px; overflow-wrap: anywhere; }
+.msg progress { width: 100%; margin: 6px 0; accent-color: var(--accent); }

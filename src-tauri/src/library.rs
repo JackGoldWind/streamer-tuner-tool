@@ -307,12 +307,12 @@ fn score(rel: &Path, size: u64, name: &str) -> i64 {
 }
 
 /// Programas del juego, el más probable primero.
-fn programs(g: &Game) -> Vec<String> {
-    let mut found: Vec<(i64, String)> = Vec::new();
+fn ranked(g: &Game) -> Vec<(String, PathBuf)> {
+    let mut found: Vec<(i64, String, PathBuf)> = Vec::new();
     let mut add = |exe: &Path, bonus: i64| {
         let Ok(meta) = exe.metadata() else { return };
         let Some(name) = exe.file_name().and_then(|n| game_name(&n.to_string_lossy())) else { return };
-        found.push((bonus + score(exe.strip_prefix(&g.dir).unwrap_or(exe), meta.len(), &g.name), name));
+        found.push((bonus + score(exe.strip_prefix(&g.dir).unwrap_or(exe), meta.len(), &g.name), name, exe.to_path_buf()));
     };
     for exe in &g.known {
         add(exe, 200);
@@ -340,7 +340,16 @@ fn programs(g: &Game) -> Vec<String> {
     }
     found.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
     let mut once = HashSet::new();
-    found.into_iter().map(|(_, n)| n).filter(|n| once.insert(n.clone())).take(MAX_SHOWN).collect()
+    found.into_iter().map(|(_, n, p)| (n, p)).filter(|(n, _)| once.insert(n.clone())).take(MAX_SHOWN).collect()
+}
+
+fn programs(g: &Game) -> Vec<String> {
+    ranked(g).into_iter().map(|(n, _)| n).collect()
+}
+
+/// Dónde está uno de los programas del juego.
+pub fn program_path(id: &str, exe: &str) -> Option<PathBuf> {
+    ranked(all().iter().find(|g| id_of(g) == id)?).into_iter().find(|(n, _)| n.eq_ignore_ascii_case(exe)).map(|(_, p)| p)
 }
 
 fn id_of(g: &Game) -> String {

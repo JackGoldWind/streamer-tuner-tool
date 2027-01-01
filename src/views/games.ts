@@ -38,6 +38,7 @@ import { toolName } from "../tools";
 import { meets } from "../nvidia";
 import { mountPlayCommunity } from "./community-play";
 import { mountGameFile } from "./gamefile";
+import { mountMods } from "./mods";
 import { mountNvidia } from "./nvidia";
 import { coverUrl } from "./covers";
 import { mountOptimize } from "./optimize";
@@ -467,6 +468,8 @@ export function mountGames(
   const current = (): Picked | null => (found && (chosen()?.exe.toLowerCase() === found.exe || procSelect.value === CLOSED) ? found : null);
   const gameId = () => current()?.id ?? null;
   const refreshGame = () => {
+    // Mirar sus carpetas lleva tiempo: solo si se está viendo.
+    if (!modsBox.parentElement?.hidden) void mods.refresh();
     shownExe = chosen()?.exe ?? null;
     void optimize.refresh();
     void gameFile.refresh();
@@ -530,7 +533,9 @@ export function mountGames(
       startBtn,
       message,
   );
-  const GROUPS = { opt: [optBox], more: [fileBox, nvidiaBox], test: [testBox, resultBox, historyBox, lagGuide()], profiles: [profilesBox, othersBox], vr: [vrCard.el] };
+  const modsBox = h("div");
+  const mods = mountMods(modsBox, { game: () => chosen()?.exe ?? null, id: gameId, name: () => current()?.name ?? null });
+  const GROUPS = { opt: [optBox], more: [fileBox, nvidiaBox], mods: [modsBox], test: [testBox, resultBox, historyBox, lagGuide()], profiles: [profilesBox, othersBox], vr: [vrCard.el] };
   type Group = keyof typeof GROUPS;
   const tabs = {} as Record<Group, HTMLElement>;
   const groups = {} as Record<Group, HTMLElement>;
@@ -545,6 +550,7 @@ export function mountGames(
       void detectEnvironment().then((e) => (noRtss.checked = !e.rtss_running), () => undefined);
     }
     if (id === "opt") void optimize.refresh();
+    if (id === "mods") void mods.refresh();
     if (id === "more") {
       void nvidia.refresh();
       void gameFile.refresh();

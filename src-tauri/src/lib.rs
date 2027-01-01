@@ -14,6 +14,9 @@ pub mod headset;
 pub mod issues;
 pub mod modcfg;
 pub mod model;
+pub mod mods;
+pub mod modsearch;
+pub mod packs;
 pub mod modstate;
 pub mod net;
 pub mod obs_commands;
@@ -180,6 +183,25 @@ pub fn run() {
             nvidia::nvidia_state,
             nvidia::nvidia_set,
             nvidia::nvidia_restore,
+            mods::mods_state,
+            mods::mods_install,
+            mods::mods_set,
+            mods::mods_remove,
+            mods::mods_progress,
+            mods::mods_cancel,
+            mods::mods_page,
+            mods::mods_folder,
+            packs::packs_list,
+            packs::packs_pick,
+            packs::packs_preview,
+            packs::packs_drop,
+            packs::packs_add,
+            packs::packs_do,
+            packs::packs_vanilla,
+            packs::packs_config,
+            packs::packs_tool,
+            modsearch::modsearch,
+            modsearch::modsearch_open,
             gamefiles::gamefiles_list,
             gamefiles::gamefiles_pick,
             gamefiles::gamefiles_forget,

@@ -1,5 +1,31 @@
 # Novedades · Changelog
 
+## 0.23.0 — 2027-01-01
+
+**Español**
+
+- **Pestaña «Mods» en cada juego.** Todo lo de los mods, sin salir de la app.
+- **OptiScaler, DLSS Enabler y RenoDX (HDR).** Se instalan y se quitan desde la app, bajados de su página oficial. Eliges sus ajustes antes de empezar: escalador, fotogramas, nitidez, límite de FPS, brillo del HDR y más, explicados uno a uno. Nada viene elegido; un botón pone lo mejor para tu PC si quieres.
+- **Aviso de antitrampas.** Mira la carpeta del juego y una lista de más de 1100 juegos. Si lleva antitrampas, te avisa y no instala nada hasta que lo aceptes.
+- **Buscar mods.** Busca en Nexus Mods por juego, con orden por valoración, descargas o fecha. Los mods para adultos están ocultos; se activan con una casilla para mayores de edad.
+- **Traer tus mods.** Abre un .zip, .7z, .rar o archivo suelto y ves dónde va y qué archivos cambia antes de ponerlo. Puedes encenderlos, apagarlos, ordenarlos y abrir sus ajustes.
+- **Volver a vainilla.** La app guarda cada archivo original antes de cambiarlo, y un botón deja el juego sin mods.
+- Si un juego tiene una herramienta mejor para sus mods, la app te lleva a su página.
+
+**Falta probar** en partidas reales y con el instalador de DLSS Enabler. Si algo falla, cuéntalo en Issues.
+
+**English**
+
+- **“Mods” tab in every game.** Everything about mods without leaving the app.
+- **OptiScaler, DLSS Enabler and RenoDX (HDR).** Installed and removed from the app, downloaded from their official pages. You choose their settings before starting: upscaler, frames, sharpness, FPS limit, HDR brightness and more, each one explained. Nothing is preselected; a button picks the best for your PC if you want.
+- **Anti-cheat warning.** It checks the game folder and a list of over 1100 games. If there is anti-cheat, it warns you and installs nothing until you accept.
+- **Search for mods.** Search Nexus Mods per game, sorted by rating, downloads or date. Adult mods are hidden; an 18+ box shows them.
+- **Bring your own mods.** Open a .zip, .7z, .rar or single file and see where it goes and which files it changes before adding it. Turn them on or off, sort them and open their settings.
+- **Back to vanilla.** The app saves every original file before changing it, and one button leaves the game without mods.
+- If a game has a better tool for its mods, the app takes you to its page.
+
+**Not yet tested** in real matches or with the DLSS Enabler installer. If something fails, tell us in Issues.
+
 ## 0.22.1 — 2027-01-01
 
 **Español**
