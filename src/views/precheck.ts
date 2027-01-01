@@ -2,7 +2,7 @@ import { h, replace } from "../dom";
 import { tf } from "../format";
 import type { Profile, Verdict } from "../goals";
 import { t } from "../i18n";
-import { detectEnvironment, gameDvrState, obsReport, obsState, pcReport, runPrecheck, type Snapshot } from "../ipc";
+import { detectEnvironment, gameDvrState, obsReport, obsState, pcReport, runPrecheck, stutterStatus, type Snapshot } from "../ipc";
 import { precheck, type Row } from "../precheck";
 import type { ToolRow } from "../tools";
 import { uploadMbps } from "./obs-plan";
@@ -36,13 +36,14 @@ export function mountPrecheck(box: HTMLElement, src: Sources): { onSnapshot(s: S
     replace(result, h("p", { class: "talk" }, t("pre.talk")));
     const none = () => null;
     const obs = await obsState().catch(() => "not_running" as const);
-    const [audio, report, env, dvr, pc, heavy] = await Promise.all([
+    const [audio, report, env, dvr, pc, heavy, stut] = await Promise.all([
       obs === "connected" ? runPrecheck().catch(none) : null,
       obsReport(last?.obs?.scene ?? null).catch(none),
       detectEnvironment().catch(none),
       gameDvrState().catch(none),
       pcReport().catch(none),
       src.tools().catch(none),
+      stutterStatus().catch(none),
     ]);
     const g = last?.gpu;
     const { profile, state } = src.goal();
@@ -52,7 +53,8 @@ export function mountPrecheck(box: HTMLElement, src: Sources): { onSnapshot(s: S
       audio,
       report,
       upload: uploadMbps(),
-      rtss: env?.rtss_running ?? null,
+      // Stuttometer también da los FPS si vigila un juego.
+      rtss: env ? env.rtss_running || (stut?.running === true && stut.report?.general !== true) : null,
       goal: { fps: profile.fps, state },
       vram: g && g.vram_total_mb > 0 ? (g.vram_used_mb * 100) / g.vram_total_mb : null,
       heavy: heavy?.map((r) => r.name) ?? null,

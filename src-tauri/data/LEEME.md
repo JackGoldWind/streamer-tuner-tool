@@ -29,6 +29,12 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## configs.tsv
+
+Carpetas y archivos de ajustes de los demás juegos, también de ludusavi-manifest (datos de PCGamingWiki y Steam, misma licencia MIT de arriba). `L`, `R`, `D`, `H` y `B` son LocalAppData, AppData, Documentos, la carpeta del usuario y la del juego.
+
+Settings folders and files of other games, also from ludusavi-manifest (PCGamingWiki and Steam data, same MIT license above).
+
 ## nvidia.tsv
 
 Los ajustes de NVIDIA que la app añade a los de su Panel de control: código, valores y nombre. Es una parte escogida de la lista de [nvidiaProfileInspector](https://github.com/Orbmu2k/nvidiaProfileInspector), de Orbmu2k; los temas, las marcas y las explicaciones son de este proyecto.

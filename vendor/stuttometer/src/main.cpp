@@ -554,7 +554,25 @@ static int run_stuttometer_cli(int argc, const char* const* argv) {
         auto next_heartbeat_tp = std::chrono::steady_clock::now();
         auto next_summary_tp = std::chrono::steady_clock::now() + std::chrono::seconds(10);
 
+        // VR Stream Tuner: live FPS, one line per second, only while the chosen game is open.
+        auto last_live_tp = std::chrono::steady_clock::now();
+        uint64_t last_live_frames = benchmark ? benchmark->frames_seen() : 0;
+        bool live_had_target = false;
+
         while (!g_stop_requested.load(std::memory_order_relaxed)) {
+            if (benchmark && std::chrono::steady_clock::now() - last_live_tp >= std::chrono::seconds(1)) {
+                const auto now_tp = std::chrono::steady_clock::now();
+                const uint64_t frames = benchmark->frames_seen();
+                const bool has_target = trigger_engine.active_target_pid() != 0;
+                // A second that began without the game would count other programs' frames.
+                if (has_target && live_had_target && frames > last_live_frames) {
+                    const double fps = static_cast<double>(frames - last_live_frames) / std::chrono::duration<double>(now_tp - last_live_tp).count();
+                    async_writer.enqueue([&bundle_writer, fps]() { bundle_writer.write_live_fps(fps); });
+                }
+                live_had_target = has_target;
+                last_live_frames = frames;
+                last_live_tp = now_tp;
+            }
             if (!run_while.empty() && std::chrono::steady_clock::now() >= next_heartbeat_tp) {
                 next_heartbeat_tp = std::chrono::steady_clock::now() + std::chrono::seconds(1);
                 if (!heartbeat_alive(run_while)) break;

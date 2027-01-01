@@ -9,6 +9,7 @@ pub mod gamedvr;
 pub mod library;
 pub mod nvidia;
 pub mod gamefiles;
+pub mod plaincfg;
 pub mod headset;
 pub mod issues;
 pub mod modcfg;
@@ -180,6 +181,10 @@ pub fn run() {
             nvidia::nvidia_set,
             nvidia::nvidia_restore,
             gamefiles::gamefiles_list,
+            gamefiles::gamefiles_pick,
+            gamefiles::gamefiles_forget,
+            gamefiles::gamefiles_folder,
+            gamefiles::gamefiles_guide,
             gamefiles::gamefiles_state,
             gamefiles::gamefiles_set,
             gamefiles::gamefiles_restore,

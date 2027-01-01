@@ -128,6 +128,7 @@ pub fn current_entries() -> Option<Vec<AppEntry>> {
 
 #[derive(Default)]
 pub struct RtssSource {
+    exe: Option<String>,
     pid: Option<u32>,
 }
 
@@ -192,16 +193,19 @@ impl Foreground {
 }
 
 impl Source<(f32, f32)> for RtssSource {
-    /// (fps, frametime en ms) del juego; `None` sin RTSS, sin PID o sin entrada.
+    /// (fps, frametime en ms) del juego. Si RTSS no lo da, sirve Stuttometer mientras esté midiendo.
     fn read(&mut self) -> Option<(f32, f32)> {
-        let pid = self.pid?;
-        let entries = current_entries()?;
-        // SAFETY: GetTickCount no tiene requisitos.
-        let now = unsafe { GetTickCount() };
-        read_from(&entries, pid, now)
+        let from_rtss = self.pid.and_then(|pid| {
+            let entries = current_entries()?;
+            // SAFETY: GetTickCount no tiene requisitos.
+            let now = unsafe { GetTickCount() };
+            read_from(&entries, pid, now)
+        });
+        from_rtss.or_else(|| crate::stutter::live_fps(self.exe.as_deref()?).map(|fps| (fps, 1000.0 / fps)))
     }
 
-    fn set_game(&mut self, _exe: Option<&str>, pid: Option<u32>) {
+    fn set_game(&mut self, exe: Option<&str>, pid: Option<u32>) {
+        self.exe = exe.map(str::to_owned);
         self.pid = pid;
     }
 }

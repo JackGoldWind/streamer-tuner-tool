@@ -38,7 +38,7 @@
 
 - Windows 10 u 11 de 64 bits.
 - OBS Studio con el servidor WebSocket activado (Herramientas → Ajustes del servidor WebSocket).
-- [RivaTuner (RTSS)](https://www.guru3d.com/download/rtss-rivatuner-statistics-server-download/) abierto, para leer los FPS del juego.
+- [RivaTuner (RTSS)](https://www.guru3d.com/download/rtss-rivatuner-statistics-server-download/) abierto, para leer los FPS del juego. Es opcional: también puede darlos Stuttometer, que viene con la app y pide permiso de administrador.
 - Gráfica NVIDIA, AMD o Intel. Con NVIDIA se ven todos los datos; con AMD e Intel falta la temperatura y aún no está probado en un PC real.
 
 ## Instalar
@@ -113,7 +113,7 @@ No tiene relación con OBS, NVIDIA, Meta, Valve ni Aitum.
 
 - 64-bit Windows 10 or 11.
 - OBS Studio with the WebSocket server enabled (Tools → WebSocket Server Settings).
-- [RivaTuner (RTSS)](https://www.guru3d.com/download/rtss-rivatuner-statistics-server-download/) running, to read the game's FPS.
+- [RivaTuner (RTSS)](https://www.guru3d.com/download/rtss-rivatuner-statistics-server-download/) running, to read the game's FPS. Optional: Stuttometer, included with the app, can provide them too and asks for administrator permission.
 - An NVIDIA, AMD or Intel GPU. NVIDIA shows all the data; AMD and Intel lack temperature and are not yet tested on a real PC.
 
 ## Install

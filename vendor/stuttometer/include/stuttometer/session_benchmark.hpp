@@ -204,6 +204,8 @@ public:
 
     BenchmarkSummary get_summary(bool redact = false) const;
     void freeze_duration() noexcept;
+    // VR Stream Tuner: frames accepted since start, never reset. Two readings give the live FPS.
+    [[nodiscard]] uint64_t frames_seen() const noexcept { return head_.load(std::memory_order_relaxed); }
     void reset();
     void retarget(uint32_t new_pid);
 

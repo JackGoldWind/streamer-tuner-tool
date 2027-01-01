@@ -210,6 +210,7 @@ export function mountNvidia(box: HTMLElement, hooks: { game(): string | null }):
       [shown, draft] = [null, null];
       return replace(box, h("h2", null, t("nv.title")), h("p", { class: "sub" }, t("nv.pick")));
     }
+    if (shown?.game !== game) replace(box, h("h2", null, `${t("nv.title")} · ${toolName(game)}`), h("p", { class: "sub" }, t("opt.loading")));
     // Al volver a la pestaña no se pierde lo que se estaba eligiendo.
     if (force || shown?.game !== game) draft = null;
     else if (draft && !meets(draft, shown.state.setup)) return;

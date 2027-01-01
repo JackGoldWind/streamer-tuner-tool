@@ -1,5 +1,25 @@
 # Novedades · Changelog
 
+## 0.22.0 — 2027-01-01
+
+**Español**
+
+- **Arreglado: al hacer clic en un juego, la página cambia al instante.** Antes seguía el anterior mientras la app buscaba su programa en el disco, y a veces parecía que no hacía nada. Además, la lista ya no se reordena al elegir.
+- **Ajustes de muchos más juegos.** La app usa ahora la lista de carpetas de PCGamingWiki y Ludusavi, con más de 9000 juegos, y lee archivos sencillos (INI, CFG, XML, JSON): por ejemplo, Yakuza, Street Fighter 6, Resident Evil 7, Monster Hunter: World o Skyrim.
+- **Opciones con el nombre que les da el juego.** Las que la app no sabe explicar salen aparte, con aviso. Solo deja cambiar un número por otro número o una palabra por otra, con copia y vuelta atrás.
+- **Busca tú el archivo en el explorador.** Sustituye a la lista que mezclaba otros juegos. También puedes abrir la carpeta de los ajustes o la guía del juego en PCGamingWiki.
+- **FPS sin RivaTuner.** Stuttometer puede dar los FPS en directo. En «Probar» hay una casilla para usarlo; Windows pide permiso de administrador. Para limitar los FPS puedes usar el límite de NVIDIA o seguir con RivaTuner.
+- Si un juego guarda sus ajustes en el Registro de Windows, la app te lo dice y no lo toca.
+
+**English**
+
+- **Fixed: clicking a game now switches the page right away.** Before, the previous game stayed while the app searched the disk for its program, and it could look like nothing happened. The list also no longer reorders when you pick one.
+- **Settings for many more games.** The app now uses the folder list from PCGamingWiki and Ludusavi, with over 9,000 games, and reads simple files (INI, CFG, XML, JSON): for example Yakuza, Street Fighter 6, Resident Evil 7, Monster Hunter: World or Skyrim.
+- **Options with the name the game gives them.** The ones the app can't explain are listed separately, with a warning. You can only swap a number for a number or a word for a word, with a backup and undo.
+- **Find the file yourself in File Explorer.** This replaces the list that mixed in other games. You can also open the settings folder or the game's PCGamingWiki guide.
+- **FPS without RivaTuner.** Stuttometer can provide live FPS. There's a checkbox for it in “Test”; Windows asks for administrator permission. To cap FPS you can use the NVIDIA limit or keep using RivaTuner.
+- If a game keeps its settings in the Windows Registry, the app tells you and leaves it alone.
+
 ## 0.21.1 — 2027-01-01
 
 **Español**

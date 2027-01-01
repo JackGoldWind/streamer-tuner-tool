@@ -37,13 +37,19 @@ export const FILE_COST: Record<string, Cost> = {
   rt_light: "high",
   pt: "high",
   blur: "none",
+  bloom: "low",
+  dof: "low",
   vsync: "cap",
 };
 const ORDER = Object.keys(FILE_COST);
-export const sorted = (fields: FileField[]) => [...fields].sort((a, b) => ORDER.indexOf(a.key) - ORDER.indexOf(b.key));
+/** Opción que la app no sabe explicar: se enseña con el nombre que le da el juego. */
+const RAW = "raw:";
+export const rawName = (key: string) => (key.startsWith(RAW) ? key.slice(RAW.length) : null);
+const place = (key: string) => (ORDER.includes(key) ? ORDER.indexOf(key) : ORDER.length);
+export const sorted = (fields: FileField[]) => [...fields].sort((a, b) => place(a.key) - place(b.key));
 
 export const valuesOf = (s: Pick<FileState, "fields">): FileSetup => Object.fromEntries(s.fields.map((f) => [f.key, f.value]));
-export const fileChanges = (now: FileSetup, want: FileSetup) => ORDER.filter((k) => k in now && want[k] !== undefined && want[k] !== now[k]);
+export const fileChanges = (now: FileSetup, want: FileSetup) => Object.keys(now).sort((a, b) => place(a) - place(b)).filter((k) => want[k] !== undefined && want[k] !== now[k]);
 
 const RANKS = ["off", "low", "medium", "high", "ultra"];
 /** Escalón de una opción: 1 bajo … 4 ultra; más de 4, exagerado. `null` si no es un nivel. */
@@ -67,7 +73,7 @@ export const FILE_PRESETS = ["low", "medium", "high", "ultra", "stream"] as cons
 export type FilePreset = (typeof FILE_PRESETS)[number];
 const RAYS = ["rt", "pt"];
 /** Lo que se queda como lo tenga cada uno: gustos, y lo que cambia la nitidez. */
-const TASTE = ["blur", "scale", "dynres", "vsync", "limit"];
+const TASTE = ["blur", "bloom", "dof", "scale", "dynres", "vsync", "limit"];
 
 function levels(s: FileState, level: (f: FileField) => number): FileSetup {
   const out: FileSetup = {};
@@ -96,12 +102,20 @@ export function filePreset(id: FilePreset, s: FileState, goal: number): FileSetu
 /** El nivel general que dijo otro usuario, llevado a los ajustes de este archivo. */
 export const fromQuality = (s: FileState, q: NonNullable<GameSetup["quality"]>): FileSetup => levels(s, () => ["low", "medium", "high", "ultra"].indexOf(q) + 1);
 
+const NUMBER = /^-?\d*\.?\d+$/;
+/** Un número por otro igual de entero, o una palabra por otra. Lo mismo que comprueba la app al guardar. */
+function sameKind(old: string, v: string): boolean {
+  if (NUMBER.test(old)) return NUMBER.test(v) && v.length <= 12 && /\d/.test(v) && (old.includes(".") || !v.includes("."));
+  return /^[A-Za-z0-9_ .-]{1,32}$/.test(v) && !NUMBER.test(v);
+}
+
 /** `undefined`: no vale. En el límite, vacío es sin límite. */
 export function parseNumber(f: FileField, text: string): string | undefined {
   const v = text.trim();
-  if (f.key === "limit" && (v === "" || v === "0")) return "0";
+  if (f.zero && (v === "" || v === "0")) return "0";
   // Lo que ya tenía el archivo se respeta aunque se salga de lo que se ofrece.
   if (v === f.value) return v;
+  if (rawName(f.key) !== null) return sameKind(f.value, v) ? v : undefined;
   const n = Number(v);
   return Number.isInteger(n) && n >= f.min && n <= f.max ? String(n) : undefined;
 }

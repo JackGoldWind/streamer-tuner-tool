@@ -10,6 +10,7 @@
 
 ### Hecho
 - Nuevo diseño: bienvenida, tres pantallas de Inicio, colores y botón para optimizar cada juego (0.21).
+- Ajustes de juegos con archivos sencillos, elegir el archivo a mano y FPS sin RivaTuner (0.22).
 - Buscador de juegos instalados y 110 ajustes de NVIDIA por juego, también los ocultos (0.20).
 - Ajustes del archivo de cada juego: Unreal Engine y Cyberpunk 2077 (0.19).
 - Editor de ajustes de NVIDIA explicado, con presets propios y DLSS (0.18).
@@ -29,11 +30,10 @@
 
 ### Más adelante
 - Compartir con la comunidad cada ajuste del juego, no solo el nivel general, pidiendo permiso otra vez.
-- Más juegos con archivo propio: los de Capcom (RE Engine) y los de FromSoftware.
+- Explicar en la app las opciones de más juegos (Capcom, Yakuza, Bethesda) y leer los de FromSoftware.
 - Poner la resolución y el escalado desde la app en los juegos que lo permitan.
 - Resizable BAR por juego, como experimental.
 - Buscar el mejor ajuste también con AMD e Intel.
-- Leer los FPS sin depender de RivaTuner.
 - Unir los tirones de Stuttometer al informe del directo.
 - Probar la subida real contra el servidor del directo.
 - Firma del instalador, para quitar el aviso de Windows.
@@ -59,6 +59,7 @@
 
 ### Done
 - New design: welcome, three Home screens, colors and a button to optimize each game (0.21).
+- Settings of games with simple files, picking the file by hand and FPS without RivaTuner (0.22).
 - Installed games search and 110 NVIDIA settings per game, hidden ones included (0.20).
 - Settings in each game's file: Unreal Engine and Cyberpunk 2077 (0.19).
 - Explained NVIDIA settings editor, with your own presets and DLSS (0.18).
@@ -78,11 +79,10 @@
 
 ### Later
 - Share each game setting with the community, not only the overall level, asking for permission again.
-- More games with their own file: Capcom (RE Engine) and FromSoftware games.
+- Explain the options of more games in the app (Capcom, Yakuza, Bethesda) and read FromSoftware ones.
 - Set resolution and upscaling from the app in games that allow it.
 - Resizable BAR per game, as experimental.
 - Best-setting search for AMD and Intel too.
-- Read FPS without RivaTuner.
 - Add Stuttometer's stutters to the stream report.
 - Test real upload against the streaming server.
 - Signed installer, to remove the Windows warning.

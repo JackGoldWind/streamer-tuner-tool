@@ -325,6 +325,32 @@ impl Reader {
     }
 }
 
+/// Medición en marcha de un juego: su programa y el archivo donde van los FPS.
+static LIVE: Mutex<Option<(String, PathBuf)>> = Mutex::new(None);
+/// Lo que basta para encontrar la última línea de FPS aunque haya informes de tirones entre medias.
+const TAIL: u64 = 64 * 1024;
+const FRESH: Duration = Duration::from_secs(3);
+
+fn last_fps(path: &Path) -> Option<f32> {
+    let mut f = std::fs::File::open(path).ok()?;
+    let meta = f.metadata().ok()?;
+    f.seek(SeekFrom::Start(meta.len().saturating_sub(TAIL))).ok()?;
+    let mut data = Vec::new();
+    f.read_to_end(&mut data).ok()?;
+    let end = data.iter().rposition(|b| *b == b'\n')?;
+    // Otras líneas más nuevas también tocan el archivo: se mira que la de FPS no haya quedado atrás.
+    let text = String::from_utf8_lossy(&data[..end]);
+    let v: Value = text.lines().rev().take(3).filter(|l| l.len() < 200).find_map(|l| serde_json::from_str::<Value>(l).ok().filter(|v| v["type"] == "fps"))?;
+    v["fps"].as_f64().filter(|n| n.is_finite() && *n > 0.0 && *n < 5000.0).map(|n| n as f32)
+}
+
+/// FPS de ahora mismo del juego que se está midiendo, si es ese. Sin datos recientes, `None`.
+pub fn live_fps(exe: &str) -> Option<f32> {
+    let (game, path) = LIVE.lock().unwrap_or_else(|e| e.into_inner()).clone()?;
+    let recent = std::fs::metadata(&path).ok()?.modified().ok()?.elapsed().is_ok_and(|t| t < FRESH);
+    if recent && game.eq_ignore_ascii_case(exe) { last_fps(&path) } else { None }
+}
+
 struct Run {
     stop: Arc<AtomicBool>,
     alive: Arc<AtomicBool>,
@@ -472,8 +498,15 @@ impl StutterState {
             }
         };
         let (s, a) = (stop.clone(), alive.clone());
+        *LIVE.lock().unwrap_or_else(|e| e.into_inner()) = game.map(|g| (g.to_string(), session.clone()));
+        let watched = session.clone();
         std::thread::spawn(move || {
             process.wait();
+            let mut live = LIVE.lock().unwrap_or_else(|e| e.into_inner());
+            if live.as_ref().is_some_and(|(_, p)| *p == watched) {
+                *live = None;
+            }
+            drop(live);
             a.store(false, Ordering::Relaxed);
             s.store(true, Ordering::Relaxed);
         });
@@ -509,6 +542,20 @@ mod tests {
 
     /// Escrito por la propia biblioteca de Stuttometer, con datos inventados.
     const SAMPLE: &str = include_str!("fixtures/stutter/s.jsonl");
+
+    #[test]
+    fn reads_the_last_fps_line() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("s.jsonl");
+        std::fs::write(&p, "{\"type\":\"header\"}\n{\"type\":\"fps\",\"fps\":59.5}\n{\"type\":\"fps\",\"fps\":61.0}\n{\"type\":\"summary\"}\n{\"type\":\"fps\",\"fps\":9").unwrap();
+        assert_eq!(last_fps(&p), Some(61.0));
+        std::fs::write(&p, "{\"type\":\"fps\",\"fps\":0}\n").unwrap();
+        assert_eq!(last_fps(&p), None);
+        *LIVE.lock().unwrap() = Some(("Juego.exe".into(), p.clone()));
+        std::fs::write(&p, "{\"type\":\"fps\",\"fps\":75.0}\n").unwrap();
+        assert_eq!((live_fps("juego.exe"), live_fps("otro.exe")), (Some(75.0), None));
+        *LIVE.lock().unwrap() = None;
+    }
 
     #[test]
     fn sums_up_a_session_file_while_it_grows() {

@@ -8,7 +8,8 @@ import { cover } from "./covers";
 export interface Picked {
   id: string;
   name: string;
-  exe: string;
+  /** `null` mientras se busca; vacío si no se encontró. */
+  exe: string | null;
 }
 const PICKS = "lib-picks";
 export const readPicks = () => parsePicks(localStorage.getItem(PICKS));
@@ -27,6 +28,7 @@ export function installed(again = false): Promise<InstalledGame[]> {
 /** Lista de juegos instalados con buscador: vale con el juego cerrado. `status` va junto al juego elegido. */
 export function mountPicker(pick: (p: Picked) => void): { el: HTMLElement; status: HTMLElement; choose(id: string): Promise<void>; mark(exe: string | null): void } {
   let games: InstalledGame[] | null = null;
+  let order: InstalledGame[] = [];
   let picked: string | null = null;
   let turn = 0;
   const input = h("input", { type: "search", id: "game-find", placeholder: t("lib.placeholder"), "aria-label": t("lib.title") });
@@ -38,40 +40,51 @@ export function mountPicker(pick: (p: Picked) => void): { el: HTMLElement; statu
 
   const choose = async (g: InstalledGame) => {
     const mine = ++turn;
-    say(tf("lib.looking", { name: g.name }));
     const use = (exe: string) => {
-      picked = g.id;
       try {
         localStorage.setItem(PICKS, JSON.stringify({ ...readPicks(), [g.id]: { at: Date.now(), exe } }));
       } catch {
         // Sin almacenamiento solo se pierde el orden de la lista.
       }
       pick({ id: g.id, name: g.name, exe });
-      paint();
     };
+    // La página cambia ya: buscar el programa en el disco puede tardar varios segundos.
+    picked = g.id;
+    light();
+    const before = readPicks()[g.id]?.exe ?? null;
+    say(before ? "" : tf("lib.looking", { name: g.name }));
+    if (before) use(before);
+    else pick({ id: g.id, name: g.name, exe: null });
     try {
       const programs = await gamePrograms(g.id);
       if (mine !== turn) return;
-      if (!programs.length) return say(tf("lib.no_program", { name: g.name }), true);
+      if (!programs.length) {
+        if (before) return say("");
+        pick({ id: g.id, name: g.name, exe: "" });
+        return say(tf("lib.no_program", { name: g.name }), true);
+      }
       const others = h("select", { id: "game-program" }, ...programs.map((p) => h("option", { value: p }, p)));
-      const before = readPicks()[g.id]?.exe;
       others.value = before && programs.includes(before) ? before : programs[0];
       others.addEventListener("change", () => use(others.value));
       replace(status, programs.length > 1 ? h("label", { class: "sub", for: "game-program" }, t("lib.program"), " ", others) : null);
-      use(others.value);
+      if (others.value !== before) use(others.value);
     } catch (e) {
       if (mine === turn) say(errorText(e), true);
     }
   };
 
+  /** Señala el elegido sin rehacer la lista. */
+  const light = () => {
+    for (const b of list.querySelectorAll<HTMLElement>(".lib-game")) b.dataset.id === picked ? b.setAttribute("aria-current", "true") : b.removeAttribute("aria-current");
+  };
   const paint = () => {
     if (!games) return;
-    const found = searchGames(byRecent(games, readPicks()), input.value);
+    const found = searchGames(order, input.value);
     count.textContent = tf("lib.count", { n: games.length });
     replace(
       list,
       ...found.slice(0, MAX_FOUND).map((g) =>
-        h("button", { class: "lib-game", "aria-current": g.id === picked ? "true" : undefined, onclick: () => void choose(g) }, cover(g, "small"), h("span", null, g.name, h("span", { class: "sub" }, t("lib.s_" + g.store)))),
+        h("button", { class: "lib-game", "data-id": g.id, "aria-current": g.id === picked ? "true" : undefined, onclick: () => void choose(g) }, cover(g, "small"), h("span", null, g.name, h("span", { class: "sub" }, t("lib.s_" + g.store)))),
       ),
       found.length === 0 ? h("p", { class: "sub" }, t(games.length ? "lib.nothing" : "lib.empty")) : found.length > MAX_FOUND ? h("p", { class: "sub" }, tf("lib.more", { n: found.length - MAX_FOUND })) : null,
     );
@@ -80,6 +93,8 @@ export function mountPicker(pick: (p: Picked) => void): { el: HTMLElement; statu
     replace(loading, h("p", { class: "sub" }, t("lib.loading")));
     try {
       games = await installed(again);
+      // El orden se decide aquí: si cambiara al elegir, la lista se movería bajo el ratón.
+      order = byRecent(games, readPicks());
       replace(loading);
       paint();
     } catch (e) {
@@ -103,11 +118,11 @@ export function mountPicker(pick: (p: Picked) => void): { el: HTMLElement; statu
     },
     mark(exe) {
       // Se eligió un programa abierto que no es el de la lista.
-      if (!picked || exe === readPicks()[picked]?.exe) return;
+      if (!picked || exe === null || exe === readPicks()[picked]?.exe) return;
       picked = null;
       turn++;
       replace(status);
-      paint();
+      light();
     },
   };
 }

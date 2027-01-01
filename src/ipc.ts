@@ -922,11 +922,13 @@ export interface FileField {
   options: string[];
   min: number;
   max: number;
+  /** 0 es «sin límite». */
+  zero: boolean;
 }
 export interface FileState {
   id: string;
   name: string;
-  engine: "unreal" | "cyberpunk";
+  engine: "unreal" | "cyberpunk" | "plain";
   fields: FileField[];
   /** Los que puso la app y siguen así. */
   changed: string[];
@@ -939,14 +941,26 @@ export interface FileState {
   vram_gb: number | null;
 }
 export interface FileList {
-  games: { id: string; name: string; steam: boolean; exe: string | null }[];
   /** El del programa pedido. */
   current: string | null;
+  /** Lo señaló el usuario. */
+  by_hand: boolean;
   /** Juego de Unreal que aún no ha creado su archivo. */
   unopened: boolean;
+  /** Guarda sus ajustes en el Registro de Windows. */
+  registry: boolean;
+  /** Se sabe en qué carpeta los guarda. */
+  folder: boolean;
+  /** Tiene página en PCGamingWiki. */
+  guide: boolean;
 }
 /** `game`: el elegido en la biblioteca, para encontrarlo por su carpeta. */
 export const gamefilesList = (exe: string | null, game: string | null) => invoke<FileList>("gamefiles_list", { exe, game });
+/** Abre el explorador para señalar el archivo. `false` si se cierra sin elegir. */
+export const gamefilesPick = (exe: string, game: string | null) => invoke<boolean>("gamefiles_pick", { exe, game });
+export const gamefilesForget = (exe: string, game: string | null) => invoke<void>("gamefiles_forget", { exe, game });
+export const gamefilesFolder = (exe: string, game: string | null) => invoke<void>("gamefiles_folder", { exe, game });
+export const gamefilesGuide = (game: string) => invoke<void>("gamefiles_guide", { game });
 export const gamefilesState = (id: string) => invoke<FileState>("gamefiles_state", { id });
 /** Cuántos ajustes cambió. */
 export const gamefilesSet = (id: string, setup: FileSetup) => invoke<number>("gamefiles_set", { id, setup });
@@ -988,7 +1002,7 @@ export const isGameSession = (r: Baseline | GameSession): r is GameSession => "i
 /** Qué vista arrancó la sesión en curso, para llevarle los errores que llegan por evento. */
 export const sessionOwner: { kind: "baseline" | "test" | null } = { kind: null };
 
-const KNOWN_ERRORS = ["games_failed", "game_gone", "nv_unknown", "gf_missing", "gf_failed", "gf_backup", "gf_running", "gf_locked", "gf_readonly", "nv_missing", "nv_failed", "nv_ambiguous", "nv_backup", "profiles_unreadable", "share_off", "not_tested", "network", "rejected", 
+const KNOWN_ERRORS = ["games_failed", "game_gone", "nv_unknown", "gf_missing", "gf_failed", "gf_backup", "gf_running", "gf_locked", "gf_readonly", "gf_no_fields", "gf_off_limits", "nv_missing", "nv_failed", "nv_ambiguous", "nv_backup", "profiles_unreadable", "share_off", "not_tested", "network", "rejected", 
   "obs_not_connected",
   "session_running",
   "game_not_running",

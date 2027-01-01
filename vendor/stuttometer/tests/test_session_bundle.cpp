@@ -140,11 +140,12 @@ static void test_writer_redaction_and_cli_summary() {
     stuttometer::SessionBundleWriter writer;
     STUTTO_ASSERT(writer.open(bundle_path, cfg, /*redact=*/true));
     STUTTO_ASSERT(writer.write_report(make_sample_report(4242, "SecretGame.exe", 55.0), /*redact=*/true));
+    STUTTO_ASSERT(writer.write_live_fps(59.5));
     STUTTO_ASSERT(writer.write_cli_summary(1, 1234.5));
     writer.close();
 
     const auto lines = read_lines(bundle_path);
-    STUTTO_ASSERT(lines.size() == 3);
+    STUTTO_ASSERT(lines.size() == 4);
 
     const auto h = nlohmann::json::parse(lines[0]);
     STUTTO_ASSERT(h["redacted"] == true);
@@ -158,7 +159,10 @@ static void test_writer_redaction_and_cli_summary() {
     STUTTO_ASSERT(r["report"]["trigger"]["target_pid"] == 1);
     STUTTO_ASSERT(r["report"]["trigger"]["target_process"] == "SecretGame.exe");
 
-    const auto s = nlohmann::json::parse(lines[2]);
+    const auto f = nlohmann::json::parse(lines[2]);
+    STUTTO_ASSERT(f["type"] == "fps" && f["fps"] == 59.5);
+
+    const auto s = nlohmann::json::parse(lines[3]);
     STUTTO_ASSERT(s["type"] == "summary");
     STUTTO_ASSERT(s["reports_total"] == 1);
     STUTTO_ASSERT(s["duration_ms"] == 1234.5);

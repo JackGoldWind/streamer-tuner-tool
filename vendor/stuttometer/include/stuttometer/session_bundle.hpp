@@ -73,6 +73,8 @@ public:
     bool write_report(const DiagnosticReport& report, bool redact = false);
     bool write_summary(const BenchmarkSummary& summary);
     bool write_cli_summary(uint64_t reports_total, double duration_ms);
+    // VR Stream Tuner: FPS of the last second, for live display.
+    bool write_live_fps(double fps);
 
     void close();
 

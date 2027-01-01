@@ -1,10 +1,10 @@
 import { nearest } from "../community";
 import { h, replace } from "../dom";
 import { tf } from "../format";
-import { FILE_COST, fileChanges, FILE_PRESETS, filePreset, fromQuality, MAX_FILE_OWN, parseNumber, parseShelf, sorted, usable, valuesOf, type FileOwn } from "../gamefile";
+import { FILE_COST, fileChanges, rawName, FILE_PRESETS, filePreset, fromQuality, MAX_FILE_OWN, parseNumber, parseShelf, sorted, usable, valuesOf, type FileOwn } from "../gamefile";
 import { currentProfile, parseStore } from "../goals";
 import { t } from "../i18n";
-import { community, errorText, gamefilesList, gamefilesRestore, gamefilesSet, gamefilesState, type Community, type FileField, type FileList, type FileSetup, type FileState } from "../ipc";
+import { community, errorText, gamefilesFolder, gamefilesForget, gamefilesGuide, gamefilesList, gamefilesPick, gamefilesRestore, gamefilesSet, gamefilesState, type Community, type FileField, type FileList, type FileSetup, type FileState } from "../ipc";
 import { pickPlays } from "../profiles";
 import { toolName } from "../tools";
 import { setupLine } from "./profiles";
@@ -14,25 +14,29 @@ const MAX_ROWS = 5;
 
 const LEVELS: Record<string, string> = { "0": "low", "1": "medium", "2": "high", "3": "epic", "4": "cine" };
 const NAMES = ["on", "off", "low", "medium", "high", "ultra", "psycho", "insane"];
+export const fileName = (key: string) => rawName(key) ?? t("gf." + key);
 export function valueText(key: string, v: string): string {
+  if (rawName(key) !== null) return v === "on" || v === "off" ? t("gf.v_" + v) : v;
   if (key === "limit") return v === "0" ? t("nv.no_limit") : `${v} FPS`;
   if (key === "scale") return `${v} %`;
   if (key === "aniso") return v === "1" ? t("gf.v_off") : `${v}×`;
   const name = LEVELS[v] ?? v.toLowerCase();
   return LEVELS[v] || NAMES.includes(name) ? t("gf.v_" + name) : v;
 }
-const lines = (now: FileSetup, want: FileSetup) => fileChanges(now, want).map((k) => `${t("gf." + k)}: ${valueText(k, now[k])} → ${valueText(k, want[k])}`);
+const lines = (now: FileSetup, want: FileSetup) => fileChanges(now, want).map((k) => `${fileName(k)}: ${valueText(k, now[k])} → ${valueText(k, want[k])}`);
 
 /** Ajustes del archivo de cada juego: presets, cada ajuste explicado, lo que usan otros y vuelta atrás. */
-export function mountGameFile(box: HTMLElement, hooks: { game(): string | null; id(): string | null }): { refresh(): Promise<void> } {
+export function mountGameFile(box: HTMLElement, hooks: { game(): string | null; id(): string | null; name(): string | null }): { refresh(): Promise<void> } {
   let list: FileList | null = null;
   let picked: string | null = null;
   let lastExe: string | null = null;
+  let shownKey = "";
   const heading = h("h2", null, t("gf.title"));
   let state: FileState | null = null;
   let draft: FileSetup | null = null;
   let others: Community | null = null;
   let turn = 0;
+  let showRaw = false;
   const status = h("div", { class: "msg", role: "status" });
   const body = h("div");
   const chooser = h("div");
@@ -67,8 +71,8 @@ export function mountGameFile(box: HTMLElement, hooks: { game(): string | null; 
         });
         return el;
       }
-      const el = h("input", { type: "text", id, placeholder: f.key === "limit" ? t("nv.no_limit") : "", value: f.key === "limit" && values[f.key] === "0" ? "" : values[f.key] });
-      el.inputMode = "numeric";
+      const el = h("input", { type: "text", id, placeholder: f.zero ? t("nv.no_limit") : "", value: f.zero && values[f.key] === "0" ? "" : values[f.key] });
+      if (rawName(f.key) === null) el.inputMode = "numeric";
       el.disabled = s.locked;
       el.addEventListener("input", () => {
         const v = parseNumber(f, el.value);
@@ -77,7 +81,7 @@ export function mountGameFile(box: HTMLElement, hooks: { game(): string | null; 
           invalid.delete(f.key);
           values[f.key] = v;
         }
-        say(v === undefined ? tf("gf.bad_number", { name: t("gf." + f.key), min: f.min, max: f.max }) : "", true);
+        say(v === undefined ? rawName(f.key) !== null ? tf("gf.bad_raw", { name: fileName(f.key), v: f.value }) : tf("gf.bad_number", { name: t("gf." + f.key), min: f.min, max: f.max }) : "", true);
         sync();
       });
       return el;
@@ -87,8 +91,8 @@ export function mountGameFile(box: HTMLElement, hooks: { game(): string | null; 
       return h(
         "div",
         { class: "nv-row" },
-        h("div", null, h("label", { for: "gf-" + f.key }, t("gf." + f.key)), control(f), s.changed.includes(f.key) ? undo : s.lost.includes(f.key) ? h("div", { class: "sub" }, t("gf.lost")) : null),
-        h("div", null, h("div", { class: "sub" }, t("gf.help_" + f.key)), h("span", { class: "chip" }, t("gf.cost_" + FILE_COST[f.key]))),
+        h("div", null, h("label", { for: "gf-" + f.key }, fileName(f.key)), control(f), s.changed.includes(f.key) ? undo : s.lost.includes(f.key) ? h("div", { class: "sub" }, t("gf.lost")) : null),
+        rawName(f.key) !== null ? h("div", { class: "sub" }, tf("gf.raw_now", { v: valueText(f.key, now[f.key]) })) : h("div", null, h("div", { class: "sub" }, t("gf.help_" + f.key)), h("span", { class: "chip" }, t("gf.cost_" + FILE_COST[f.key]))),
       );
     };
 
@@ -138,6 +142,8 @@ export function mountGameFile(box: HTMLElement, hooks: { game(): string | null; 
       });
     const undoAll = h("button", { class: "btn secondary", disabled: stopped !== null, onclick: () => void back(undoAll, null) }, t("nv.undo"));
 
+    const plain = s.engine === "plain";
+    const raws = s.fields.filter((f) => rawName(f.key) !== null);
     if (s.fields.length === 0) return replace(body, h("p", null, t("gf.empty")));
     replace(
       body,
@@ -147,13 +153,14 @@ export function mountGameFile(box: HTMLElement, hooks: { game(): string | null; 
       ...(s.locked
         ? []
         : [
-            h("h3", null, t("nv.presets")),
-            h("div", { class: "check-actions" }, ...FILE_PRESETS.map((p) => h("button", { class: "btn secondary", title: tf("gf.pd_" + p, { n: goal }), onclick: () => use(filePreset(p, s, goal), tf("gf.pd_" + p, { n: goal })) }, tf("gf.p_" + p, { n: goal }))), ...mine.map(ownButton)),
-            h("h3", null, t("gf.others")),
-            othersBox(s, use),
+            plain && !mine.length ? null : h("h3", null, t("nv.presets")),
+            h("div", { class: "check-actions" }, ...(plain ? [] : FILE_PRESETS).map((p) => h("button", { class: "btn secondary", title: tf("gf.pd_" + p, { n: goal }), onclick: () => use(filePreset(p, s, goal), tf("gf.pd_" + p, { n: goal })) }, tf("gf.p_" + p, { n: goal }))), ...mine.map(ownButton)),
+            plain ? h("p", { class: "sub" }, t("gf.plain")) : null,
+            ...(plain ? [] : [h("h3", null, t("gf.others")), othersBox(s, use)]),
           ]),
-      h("h3", null, t(s.locked ? "nv.all" : "gf.all")),
-      ...sorted(s.fields).map(row),
+      h("h3", null, t(s.locked || (plain && !mine.length) ? "nv.all" : "gf.all")),
+      ...sorted(s.fields.filter((f) => rawName(f.key) === null)).map(row),
+      raws.length ? h("details", { open: showRaw || undefined, ontoggle: (e) => (showRaw = (e.target as HTMLDetailsElement).open) }, h("summary", null, tf("gf.raw_title", { n: raws.length })), h("p", { class: "sub" }, t("gf.raw_help")), ...raws.map(row)) : null,
       ...(s.locked
         ? []
         : [
@@ -167,7 +174,7 @@ export function mountGameFile(box: HTMLElement, hooks: { game(): string | null; 
   /** Lo que usan en ese juego otros con la misma gráfica. */
   const othersBox = (s: FileState, use: (setup: FileSetup, text: string) => void) => {
     const program = exe();
-    if (!program) return h("p", { class: "sub" }, t("gf.others_exe"));
+    if (!program) return null;
     if (!others) {
       const b = h("button", { class: "btn secondary", onclick: () => void search(b) }, t("gf.others_search"));
       return h("div", null, h("p", { class: "sub" }, t("gf.others_intro")), b);
@@ -196,7 +203,7 @@ export function mountGameFile(box: HTMLElement, hooks: { game(): string | null; 
     }
     render();
   };
-  const exe = () => list?.games.find((g) => g.id === picked)?.exe ?? null;
+  const exe = () => lastExe?.toLowerCase() ?? null;
 
   const load = async () => {
     const mine = ++turn;
@@ -228,31 +235,45 @@ export function mountGameFile(box: HTMLElement, hooks: { game(): string | null; 
     await load();
   };
 
-  /** El archivo se busca solo. Si no aparece, se dice por qué y queda la lista a mano. */
+  /** Una acción sobre el archivo del juego elegido; enseña el fallo si lo hay. */
+  const doing = (work: (program: string, game: string | null) => Promise<unknown>) => async () => {
+    if (!lastExe) return;
+    say("");
+    try {
+      if ((await work(lastExe, hooks.id())) === false) return;
+    } catch (e) {
+      say(errorText(e), true);
+    }
+  };
+  const pick = doing(async (program, game) => {
+    if (!(await gamefilesPick(program, game))) return;
+    draft = null;
+    await refresh();
+  });
+  const forget = doing(async (program, game) => {
+    await gamefilesForget(program, game);
+    draft = null;
+    await refresh();
+  });
+
+  /** El archivo se busca solo. Si no aparece, se dice por qué y se puede señalar en el explorador. */
   const paintChooser = () => {
     const l = list;
-    replace(heading, lastExe ? `${t("gf.title")} · ${toolName(lastExe)}` : t("gf.title"));
+    replace(heading, lastExe ? `${t("gf.title")} · ${hooks.name() ?? toolName(lastExe)}` : t("gf.title"));
     if (!l || !lastExe) return replace(chooser, h("p", null, t("opt.pick")));
-    if (l.current) return replace(chooser);
-    const why = h("p", null, t(l.unopened ? "gf.unopened" : "gf.not_found"));
-    if (l.games.length === 0) return replace(chooser, why);
-    const option = (g: FileList["games"][number]) => h("option", { value: g.id }, g.name);
-    const [steam, rest] = [l.games.filter((g) => g.steam), l.games.filter((g) => !g.steam)];
-    const el = h("select", { id: "gf-game" }, h("option", { value: "" }, t("gf.pick")), h("optgroup", { label: "Steam" }, ...steam.map(option)), rest.length ? h("optgroup", { label: t("gf.other_games") }, ...rest.map(option)) : null);
-    el.value = picked ?? "";
-    el.addEventListener("change", () => {
-      picked = el.value || null;
-      draft = null;
-      say("");
-      void load();
-    });
-    replace(chooser, why, h("details", { open: picked !== null }, h("summary", null, t("gf.by_hand")), h("label", { for: "gf-game" }, t("com.game"), el)));
+    const link = (text: string, work: () => Promise<void>, cls = "link") => h("button", { class: cls, onclick: () => void work() }, t(text));
+    const folder = l.folder ? link("gf.folder", doing(gamefilesFolder)) : null;
+    const id = hooks.id();
+    const guide = l.guide && id ? link("gf.guide", doing(() => gamefilesGuide(id))) : null;
+    if (l.current) return replace(chooser, h("div", { class: "check-actions" }, folder, guide, link("gf.pick_other", pick), l.by_hand ? link("gf.forget", forget) : null));
+    replace(chooser, h("p", null, t(l.unopened ? "gf.unopened" : l.registry && !l.folder ? "gf.registry" : l.folder ? "gf.unreadable" : "gf.not_found")), h("div", { class: "check-actions" }, link("gf.pick_file", pick, "btn secondary"), folder, guide));
   };
 
   const refresh = async () => {
     const program = hooks.game();
     const mine = ++turn;
-    if (program !== lastExe) {
+    const key = `${program}|${hooks.id()}`;
+    if (key !== shownKey) {
       [picked, state, draft] = [null, null, null];
       say("");
       replace(body);
@@ -268,9 +289,9 @@ export function mountGameFile(box: HTMLElement, hooks: { game(): string | null; 
       say(errorText(e), true);
       return;
     }
-    // Sin archivo propio se conserva el que se haya elegido a mano para este juego.
-    const next = list.current ?? picked;
+    const next = list.current;
     lastExe = program;
+    shownKey = key;
     const still = next === picked;
     picked = next;
     paintChooser();

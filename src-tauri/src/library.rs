@@ -352,7 +352,7 @@ fn id_of(g: &Game) -> String {
 pub async fn games_installed() -> Result<Vec<Installed>, String> {
     let list = tauri::async_runtime::spawn_blocking(all).await.map_err(|_| "games_failed")?;
     if let Ok(mut last) = LAST.lock() {
-        *last = list.iter().map(|g| (id_of(g), (g.app.clone(), g.dir.clone()))).collect();
+        *last = list.iter().map(|g| (id_of(g), (g.app.clone(), g.dir.clone(), g.name.clone()))).collect();
     }
     Ok(list.into_iter().map(|g| Installed { id: id_of(&g), name: g.name, store: g.store, played: g.played }).collect())
 }
@@ -360,11 +360,19 @@ pub async fn games_installed() -> Result<Vec<Installed>, String> {
 // ---------- Carátulas ----------
 
 /// Número en Steam y carpeta de cada juego de la última lista, para no recorrer todo cada vez.
-static LAST: LazyLock<Mutex<HashMap<String, (Option<String>, PathBuf)>>> = LazyLock::new(Default::default);
+static LAST: LazyLock<Mutex<HashMap<String, (Option<String>, PathBuf, String)>>> = LazyLock::new(Default::default);
 
-/// Carpeta de un juego de la última lista.
-pub fn folder_of(id: &str) -> Option<PathBuf> {
-    LAST.lock().ok()?.get(id).map(|(_, dir)| dir.clone())
+/// Un juego de la última lista.
+pub struct Chosen {
+    pub id: String,
+    /// Su número en Steam.
+    pub app: Option<String>,
+    pub dir: PathBuf,
+    pub name: String,
+}
+
+pub fn chosen(id: &str) -> Option<Chosen> {
+    LAST.lock().ok()?.get(id).map(|(app, dir, name)| Chosen { id: id.into(), app: app.clone(), dir: dir.clone(), name: name.clone() })
 }
 const MAX_COVER: u64 = 8_000_000;
 

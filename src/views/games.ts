@@ -4,6 +4,7 @@ import { verticalComparison } from "../headset-logic";
 import { t } from "../i18n";
 import {
   cancelSession,
+  detectEnvironment,
   errorText,
   finishSession,
   getGame,
@@ -15,7 +16,11 @@ import {
   obsState,
   sessionOwner,
   sessionProgress,
+  setGame,
   startTest,
+  stutterStart,
+  stutterStatus,
+  stutterStop,
   type Baseline,
   type GameProfile,
   type GameSession,
@@ -264,6 +269,14 @@ export function mountGames(
   let procs: Awaited<ReturnType<typeof listWindowedProcesses>> = [];
   let found: Picked | null = null;
 
+  /** Sin RivaTuner, los FPS los da Stuttometer. */
+  const noRtss = h("input", { type: "checkbox" });
+  let rtssAsked = false;
+  let ownStutter = false;
+  const endStutter = () => {
+    if (ownStutter) void stutterStop();
+    ownStutter = false;
+  };
   const startBtn = h("button", { class: "btn", onclick: () => void begin() }, t("games.start"));
   const finish = () => {
     void finishSession().catch((e) => say(errorText(e), true));
@@ -272,6 +285,7 @@ export function mountGames(
     if (!window.confirm(t("games.discard_confirm"))) return;
     void cancelSession()
       .then(() => {
+        endStutter();
         progress.stop();
         startBtn.disabled = false;
         say(t("games.cancelled"));
@@ -283,10 +297,13 @@ export function mountGames(
 
   const heading = h("h1", null);
   const art = h("div", { class: "game-art" });
+  /** Lo que depende del juego: se esconde mientras se busca su programa. */
+  const panels = h("div");
   /** Nombre y fondo del juego elegido, arriba de todo. */
   const paintHead = () => {
     const exe = chosen()?.exe ?? null;
-    const mine = found && exe?.toLowerCase() === found.exe ? found : null;
+    const mine = current();
+    panels.hidden = mine?.exe === null;
     replace(heading, mine?.name ?? (exe ? toolName(exe) : t("tab.games")));
     picker.mark(exe?.toLowerCase() ?? null);
     art.style.backgroundImage = "";
@@ -301,26 +318,9 @@ export function mountGames(
 
   /** Recarga la lista y mantiene el juego elegido si sigue en marcha. */
   const loadProcs = async () => {
-    const prev = procSelect.value;
-    try {
-      procs = await listWindowedProcesses();
-    } catch {
-      procs = [];
-    }
-    // Una ventana cualquiera no es un juego: sin elegir nada, solo vale el que ya se vigila.
-    const live = (await getGame().catch(() => null))?.toLowerCase();
-    const watched = procs.find((p) => p.exe.toLowerCase() === live);
-    // El del buscador pasa a la lista de abiertos en cuanto arranca.
-    const open = found && procs.find((p) => p.exe.toLowerCase() === found?.exe);
-    const closed = found && !open ? CLOSED + found.exe : null;
-    const values = [...procs.map((p) => String(p.pid)), ...(closed ? [closed] : [])];
-    replace(
-      procSelect,
-      closed && found ? h("option", { value: closed }, tf("games.closed", { name: found.name, exe: found.exe })) : null,
-      ...procs.map((p) => h("option", { value: String(p.pid) }, `${p.exe} — ${p.title}`)),
-      h("option", { value: MANUAL }, t("games.manual")),
-    );
-    procSelect.value = keepSelection(prev.startsWith(CLOSED) && open ? String(open.pid) : prev, [...values, MANUAL], closed ?? (watched ? String(watched.pid) : MANUAL));
+    const [list, game] = await Promise.all([listWindowedProcesses().catch(() => []), getGame().catch(() => null)]);
+    procs = list;
+    paintProcs(procSelect.value, game);
     syncManual();
     void loadHistory();
     void loadVrCard();
@@ -331,6 +331,23 @@ export function mountGames(
     const exe = chosen()?.exe ?? null;
     if (exe !== shownExe) refreshGame();
   };
+  /** Rehace la lista de programas y deja elegido `prev` si sigue ahí. */
+  const paintProcs = (prev: string, game: string | null = null) => {
+    // Una ventana cualquiera no es un juego: sin elegir nada, solo vale el que ya se vigila.
+    const live = game?.toLowerCase();
+    const watched = procs.find((p) => p.exe.toLowerCase() === live);
+    // El del buscador pasa a la lista de abiertos en cuanto arranca.
+    const open = found && procs.find((p) => p.exe.toLowerCase() === found?.exe);
+    const closed = found && !open ? CLOSED + (found.exe ?? "") : null;
+    const values = [...procs.map((p) => String(p.pid)), ...(closed ? [closed] : [])];
+    replace(
+      procSelect,
+      closed && found ? h("option", { value: closed }, found.exe ? tf("games.closed", { name: found.name, exe: found.exe }) : found.name) : null,
+      ...procs.map((p) => h("option", { value: String(p.pid) }, `${p.exe} — ${p.title}`)),
+      h("option", { value: MANUAL }, t("games.manual")),
+    );
+    procSelect.value = keepSelection(prev.startsWith(CLOSED) && open ? String(open.pid) : prev, [...values, MANUAL], closed ?? (watched ? String(watched.pid) : MANUAL));
+  };
   const syncManual = () => {
     manual.hidden = procSelect.value !== MANUAL;
   };
@@ -339,6 +356,7 @@ export function mountGames(
       const exe = manual.value.trim();
       return exe ? { exe, pid: null } : null;
     }
+    if (procSelect.value === CLOSED) return null;
     if (procSelect.value.startsWith(CLOSED)) return { exe: procSelect.value.slice(CLOSED.length), pid: null };
     const p = procs.find((x) => String(x.pid) === procSelect.value);
     return p ? { exe: p.exe, pid: p.pid } : null;
@@ -417,12 +435,20 @@ export function mountGames(
       }
     }
     try {
+      if (noRtss.checked && !(await stutterStatus()).running) {
+        await setGame(c.exe, c.pid);
+        say(t("stut.asking"));
+        await stutterStart({ general: false, preset: "balanced", audio: true, judder: true, loading: false });
+        ownStutter = true;
+        say("");
+      }
       await startTest(c.exe, c.pid, mode, Number(durationSelect.value), profile);
       sessionOwner.kind = "test";
       startBtn.disabled = true;
       replace(resultBox);
       progress.start();
     } catch (e) {
+      endStutter();
       say(errorText(e), true);
     }
   };
@@ -438,7 +464,8 @@ export function mountGames(
   };
   let shownExe: string | null = null;
   /** El de la biblioteca, si es el elegido. */
-  const gameId = () => (found && chosen()?.exe.toLowerCase() === found.exe ? found.id : null);
+  const current = (): Picked | null => (found && (chosen()?.exe.toLowerCase() === found.exe || procSelect.value === CLOSED) ? found : null);
+  const gameId = () => current()?.id ?? null;
   const refreshGame = () => {
     shownExe = chosen()?.exe ?? null;
     void optimize.refresh();
@@ -447,11 +474,11 @@ export function mountGames(
   };
   const picker = mountPicker((p) => {
     found = p;
-    void loadProcs().then(() => {
-      const open = procs.find((x) => x.exe.toLowerCase() === p.exe);
-      procSelect.value = open ? String(open.pid) : CLOSED + p.exe;
-      changed();
-    });
+    const open = procs.find((x) => x.exe.toLowerCase() === p.exe);
+    paintProcs(open ? String(open.pid) : CLOSED + (p.exe ?? ""));
+    changed();
+    // Puede haberse abierto o cerrado desde la última vez que se miró.
+    if (p.exe) void loadProcs();
   });
   procSelect.addEventListener("change", changed);
   manual.addEventListener("change", changed);
@@ -477,7 +504,7 @@ export function mountGames(
   const nvidiaBox = h("div", { class: "card" });
   const nvidia = mountNvidia(nvidiaBox, { game: () => chosen()?.exe ?? null });
   const fileBox = h("div", { class: "card" });
-  const gameFile = mountGameFile(fileBox, { game: () => chosen()?.exe ?? null, id: gameId });
+  const gameFile = mountGameFile(fileBox, { game: () => chosen()?.exe ?? null, id: gameId, name: () => current()?.name ?? null });
   const optBox = h("div", { class: "card" });
   const optimize = mountOptimize(optBox, { game: () => chosen()?.exe ?? null, id: gameId, changed: () => (void nvidia.refresh(true), void gameFile.refresh()), advanced: () => showTab("more") });
   const others = mountPlayCommunity(othersBox, { game: () => chosen()?.exe ?? null, saved: () => void profiles.reload() });
@@ -499,6 +526,7 @@ export function mountGames(
       h("p", { class: "sub" }, t("games.instructions")),
       replayTip,
       obsNow,
+      h("label", { class: "inline" }, noRtss, t("games.no_rtss")),
       startBtn,
       message,
   );
@@ -512,6 +540,10 @@ export function mountGames(
       tabs[g].setAttribute("aria-selected", String(g === id));
     }
     // En los dos sitios se cambia lo mismo: al entrar se vuelve a leer.
+    if (id === "test" && !rtssAsked) {
+      rtssAsked = true;
+      void detectEnvironment().then((e) => (noRtss.checked = !e.rtss_running), () => undefined);
+    }
     if (id === "opt") void optimize.refresh();
     if (id === "more") {
       void nvidia.refresh();
@@ -522,9 +554,10 @@ export function mountGames(
     tabs[g] = h("button", { role: "tab", class: "tab", onclick: () => showTab(g) }, t("gtab." + g));
     groups[g] = h("div", { role: "tabpanel" }, ...GROUPS[g]);
   }
+  panels.append(...Object.values(groups));
   onPrefs((p) => (tabs.vr.hidden = !p.vr));
   const head = h("header", { class: "game-head" }, art, h("div", null, heading, picker.status));
-  replace(root, h("div", { class: "games" }, picker.el, h("div", { class: "game-main" }, head, h("nav", { class: "tabs", role: "tablist" }, ...Object.values(tabs)), progress.el, ...Object.values(groups))));
+  replace(root, h("div", { class: "games" }, picker.el, h("div", { class: "game-main" }, head, h("nav", { class: "tabs", role: "tablist" }, ...Object.values(tabs)), progress.el, panels)));
   showTab("opt");
 
   paintObs();
@@ -556,6 +589,7 @@ export function mountGames(
       paintObs();
     },
     onDone(gs) {
+      endStutter();
       progress.stop();
       startBtn.disabled = false;
       say("");
@@ -564,6 +598,7 @@ export function mountGames(
       void profiles.reload();
     },
     onError(code) {
+      endStutter();
       progress.stop();
       startBtn.disabled = false;
       say(errorText(code), true);

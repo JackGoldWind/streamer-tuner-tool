@@ -283,6 +283,15 @@ bool SessionBundleWriter::write_cli_summary(uint64_t reports_total, double durat
     return file_.good();
 }
 
+bool SessionBundleWriter::write_live_fps(double fps) {
+    if (!file_.is_open()) {
+        return false;
+    }
+    file_ << nlohmann::json{{"type", "fps"}, {"fps", fps}}.dump() << '\n';
+    file_.flush();
+    return file_.good();
+}
+
 void SessionBundleWriter::close() {
     if (file_.is_open()) {
         file_.flush();

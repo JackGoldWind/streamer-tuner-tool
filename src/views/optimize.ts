@@ -9,7 +9,7 @@ import { valueText } from "../nvidia-text";
 import { fileFor, LOOKS, nvFor, type Look } from "../optimize";
 import { prefs } from "../prefs";
 import { toolName } from "../tools";
-import { valueText as fileText } from "./gamefile";
+import { fileName, valueText as fileText } from "./gamefile";
 
 const LOOK = "opt-look";
 const DONE = "opt-done";
@@ -59,7 +59,7 @@ export function mountOptimize(box: HTMLElement, hooks: { game(): string | null; 
     const wantFile = usableFile ? usable(usableFile, fileFor(look(), usableFile, aim, nv !== null)) : {};
     const fileKeys = usableFile ? fileChanges(now, wantFile) : [];
     const rows: Row[] = [
-      ...fileKeys.map((k) => ({ name: t("gf." + k), help: t("gf.help_" + k), now: fileText(k, now[k]), next: fileText(k, wantFile[k]) })),
+      ...fileKeys.map((k) => ({ name: fileName(k), help: t("gf.help_" + k), now: fileText(k, now[k]), next: fileText(k, wantFile[k]) })),
       ...nvKeys.map((k) => ({ name: t("nv." + k), help: t("nv.help_" + k), now: nv ? valueText(k, valueOf(nv.setup, k)) : "", next: valueText(k, want[k]) })),
     ];
     // Con el juego abierto su archivo no se toca, y así no se queda a medias.
