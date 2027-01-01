@@ -83,6 +83,10 @@ pub struct PlayRecord {
     pub vram_pct: Option<f32>,
     pub gpu_pct: Option<f32>,
     pub minutes: u32,
+    /// Se ve tal cual en la página de resultados. Solo si el usuario pulsó «Publicar» en esta prueba.
+    pub public: bool,
+    /// Opciones del archivo del juego; van solo con lo publicado.
+    pub settings: Option<BTreeMap<String, String>>,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -267,29 +271,42 @@ fn from_live(r: &LiveReport, rid: &str, hw: &Hardware, told: Told) -> Option<Rec
     record(rid, r.game.as_deref()?, setup, m, hw, told)
 }
 
-/// Solo jugar: con el juego descrito y sin OBS trabajando, para que los FPS se puedan comparar.
-fn from_play(s: &GameSession, rid: &str, hw: &Hardware) -> Option<PlayRecord> {
-    let vr = match s.mode {
-        Mode::VrOff => true,
-        Mode::FlatOff => false,
-        Mode::VrStream | Mode::FlatStream => return None,
-    };
+/// FPS medios de una prueba de solo jugar: en VR, los de las gafas.
+fn play_fps(s: &GameSession) -> Option<f32> {
+    let sum = &s.summary;
+    fps(if s.mode == Mode::VrOff { sum.headset.as_ref().map(|h| h.fps) } else { sum.game_fps.as_ref().map(|f| f.avg) })
+}
+
+/// Por qué una prueba de solo jugar no sirve para comparar. Lo que falte por contar no es un impedimento.
+fn unfit(s: &GameSession) -> Option<&'static str> {
+    if matches!(s.mode, Mode::VrStream | Mode::FlatStream) {
+        return Some("stream");
+    }
     let sum = &s.summary;
     let obs_quiet = match &sum.obs_outputs {
         Some(o) => o.is_empty(),
         // OBS abierto pero sin conexión con la app: podría estar transmitiendo.
         None => !sum.role_usage.iter().any(|p| p.role == crate::model::Role::Obs),
     };
-    if s.incomplete || s.duration_s < MIN_TEST_S || !obs_quiet || hw.gpu.is_empty() {
+    let played = s.played.as_ref();
+    let checks = [
+        (s.incomplete || s.duration_s < MIN_TEST_S, "short"),
+        (!obs_quiet, "obs"),
+        // Con un límite o el escalado cambiado desde NVIDIA, los FPS no dicen de qué es capaz el equipo.
+        (played.and_then(|p| p.nvidia.as_ref()).is_some_and(|n| !n.fair()), "nvidia"),
+        (s.mode == Mode::FlatOff && played.and_then(|p| p.screen).is_none(), "screen"),
+        (game_name(&s.game_exe).is_none() || play_fps(s).is_none(), "fps"),
+    ];
+    checks.into_iter().find(|(bad, _)| *bad).map(|(_, why)| why)
+}
+
+/// Solo jugar: con el juego descrito y sin OBS trabajando, para que los FPS se puedan comparar.
+fn from_play(s: &GameSession, rid: &str, hw: &Hardware) -> Option<PlayRecord> {
+    if unfit(s).is_some() || hw.gpu.is_empty() {
         return None;
     }
-    let played = s.played.as_ref()?;
-    // Con un límite o el escalado cambiado desde NVIDIA, los FPS no dicen de qué es capaz el equipo.
-    if played.nvidia.as_ref().is_some_and(|n| !n.fair()) {
-        return None;
-    }
+    let (sum, played, vr) = (&s.summary, s.played.as_ref()?, s.mode == Mode::VrOff);
     let (width, height) = if vr { (0, 0) } else { played.screen? };
-    let avg = if vr { sum.headset.as_ref().map(|h| h.fps) } else { sum.game_fps.as_ref().map(|f| f.avg) };
     // El 95 % de los frames tardaron menos que esto.
     let low = sum.detail.game_frametime_ms.as_ref().filter(|f| !vr && f.p95 > 0.0).map(|f| 1000.0 / f.p95);
     Some(PlayRecord {
@@ -307,11 +324,13 @@ fn from_play(s: &GameSession, rid: &str, hw: &Hardware) -> Option<PlayRecord> {
         upscale: played.setup.upscale.clone()?,
         framegen: played.setup.framegen,
         mods: played.setup.mods.clone()?,
-        game_fps: fps(avg)?,
+        game_fps: play_fps(s)?,
         game_low: fps(low),
         vram_pct: pct(sum.vram_pct.as_ref().map(|v| v.avg)),
         gpu_pct: pct(sum.detail.gpu_pct.as_ref().map(|v| v.avg)),
         minutes: (s.duration_s / 60).clamp(2, 1440),
+        public: played.public,
+        settings: played.settings.clone().filter(|_| played.public),
     })
 }
 
@@ -460,6 +479,16 @@ impl Share {
         Ok(done)
     }
 
+    /// Esa prueba cambió: hay que volver a enviarla. La que no se envió nunca ya está pendiente.
+    fn again(&self, id: &str) -> Result<(), &'static str> {
+        let _one = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let mut s = self.load();
+        if let Some(e) = s.sent.get_mut(id) {
+            e.pending = true;
+        }
+        self.save(&s)
+    }
+
     fn set_enabled(&self, on: bool) -> Result<(), &'static str> {
         let _one = LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let mut s = self.load();
@@ -548,6 +577,9 @@ pub struct PlayRow {
     pub gpu_pct: Option<f32>,
     pub up: u32,
     pub down: u32,
+    /// De una prueba publicada a propósito.
+    #[serde(default)]
+    pub settings: Option<BTreeMap<String, String>>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -564,8 +596,11 @@ fn parse_published(body: &[u8]) -> Option<Published> {
     let mut p: Published = serde_json::from_slice(body).ok()?;
     p.rows.retain(|r| r.pcs >= 3 && r.stable <= r.pcs && (240..=4320).contains(&r.height) && (10..=240).contains(&r.fps));
     p.rows.truncate(MAX_ROWS);
+    for r in &mut p.play {
+        r.settings = r.settings.take().map(|s| s.into_iter().filter(|(k, v)| crate::gamefiles::shareable(k, v)).take(120).collect());
+    }
     p.play.retain(|r| {
-        r.pcs >= 3
+        r.pcs >= 1
             && QUALITIES.contains(&r.quality.as_str())
             && profiles::UPSCALES.contains(&r.upscale.as_str())
             && MODS.contains(&r.mods.as_str())
@@ -671,6 +706,94 @@ pub async fn share_details(game: String, quality: Option<String>, mods: Option<S
     })
     .await?
     .map_err(String::from)
+}
+
+/// Una prueba de solo jugar, lista para decidir si se publica.
+#[derive(Serialize)]
+pub struct Look {
+    /// Qué impide compararla; con esto no se puede publicar.
+    why: Option<&'static str>,
+    setup: profiles::GameSetup,
+    fps: Option<f32>,
+    settings: Option<BTreeMap<String, String>>,
+    /// Son los que tiene el juego ahora: la prueba es anterior a que se guardaran.
+    now: bool,
+    public: bool,
+    /// Ya salió de este PC.
+    sent: bool,
+    /// Compartir está activado.
+    enabled: bool,
+}
+
+fn session(app: &AppHandle, id: &str) -> Result<GameSession, &'static str> {
+    app.state::<SessionState>().store.all_sessions().into_iter().find(|s| s.id == id).ok_or("invalid_value")
+}
+
+fn settings_of(app: &AppHandle, s: &GameSession, game: Option<&str>) -> (Option<BTreeMap<String, String>>, bool) {
+    match s.played.as_ref().and_then(|p| p.settings.clone()) {
+        Some(x) => (Some(x), false),
+        None => {
+            let now = crate::gamefiles::snapshot(share(app).root, &s.game_exe, game);
+            let some = now.is_some();
+            (now, some)
+        }
+    }
+}
+
+#[tauri::command]
+pub async fn share_look(id: String, game: Option<String>, app: AppHandle) -> Result<Look, String> {
+    blocking(move || {
+        let s = session(&app, &id)?;
+        let saved = share(&app).load();
+        let (settings, now) = settings_of(&app, &s, game.as_deref());
+        let played = s.played.clone().unwrap_or_default();
+        Ok(Look {
+            why: unfit(&s),
+            setup: played.setup,
+            fps: play_fps(&s),
+            settings,
+            now,
+            public: played.public,
+            sent: saved.sent.get(&format!("test:{id}")).is_some_and(|e| !e.pending),
+            enabled: saved.consent() == Some(true),
+        })
+    })
+    .await?
+}
+
+/// Publica esa prueba con lo que el usuario contó y los ajustes del juego, o deja de publicarla.
+#[tauri::command]
+pub async fn share_publish(id: String, game: Option<String>, setup: profiles::GameSetup, on: bool, app: AppHandle) -> Result<(), String> {
+    blocking(move || {
+        let x = share(&app);
+        if net::share_url().is_none() {
+            return Err("not_allowed".into());
+        }
+        if x.load().consent() != Some(true) {
+            return Err("share_need".into());
+        }
+        if !setup.valid() || [&setup.quality, &setup.upscale, &setup.mods].into_iter().any(Option::is_none) {
+            return Err("share_setup".into());
+        }
+        let mut s = session(&app, &id)?;
+        if unfit(&s).is_some() {
+            return Err("share_unfit".into());
+        }
+        let settings = settings_of(&app, &s, game.as_deref()).0;
+        let played = s.played.get_or_insert_with(Default::default);
+        (played.setup, played.settings, played.public) = (setup, settings, on);
+        let store = &app.state::<SessionState>().store;
+        store.save_session(&s).map_err(|_| "failed")?;
+        let key = format!("test:{id}");
+        let hw = hardware(store.load_vr_settings().headset);
+        let r = from_play(&s, "", &hw).ok_or("share_unfit")?;
+        x.again(&key)?;
+        match x.run(vec![(key, Shared::Play(r))], |token, r| r.post(token))? {
+            0 => Err("share_refused".into()),
+            _ => Ok(()),
+        }
+    })
+    .await?
 }
 
 /// Envía lo pendiente si el usuario dio permiso. Devuelve cuántos resultados salieron.
@@ -914,6 +1037,8 @@ mod tests {
                 setup: crate::profiles::GameSetup { quality: Some("high".into()), upscale: Some("quality".into()), framegen: false, mods: Some("none".into()) },
                 screen: Some((2560, 1440)),
                 nvidia: None,
+                settings: Some([("vsync".to_string(), "on".to_string())].into()),
+                public: false,
             }),
         }
     }
@@ -925,7 +1050,12 @@ mod tests {
         let v = serde_json::to_value(Shared::Play(r)).unwrap();
         let mut keys: Vec<&str> = v.as_object().unwrap().keys().map(String::as_str).collect();
         keys.sort_unstable();
-        assert_eq!(keys, ["cpu", "framegen", "game", "game_fps", "game_low", "gpu", "gpu_pct", "headset", "height", "minutes", "mods", "quality", "ram_gb", "rid", "upscale", "vr", "vram_gb", "vram_pct", "width"]);
+        assert_eq!(keys, ["cpu", "framegen", "game", "game_fps", "game_low", "gpu", "gpu_pct", "headset", "height", "minutes", "mods", "public", "quality", "ram_gb", "rid", "settings", "upscale", "vr", "vram_gb", "vram_pct", "width"]);
+        // Los ajustes del juego solo salen con lo que el usuario publica.
+        assert_eq!((&v["public"], &v["settings"]), (&false.into(), &serde_json::Value::Null));
+        let mut open = play_test(None);
+        open.played.as_mut().unwrap().public = true;
+        assert_eq!(from_play(&open, "", &hw()).unwrap().settings.unwrap()["vsync"], "on");
         for private in ["secreto", "2026"] {
             assert!(!v.to_string().contains(private), "{private}");
         }
@@ -946,6 +1076,38 @@ mod tests {
         for s in [vague, blind, capped, GameSession { played: None, ..base() }, GameSession { duration_s: 60, ..base() }, GameSession { mode: Mode::FlatStream, ..base() }] {
             assert!(from_play(&s, "", &hw()).is_none());
         }
+    }
+
+    #[test]
+    fn says_why_a_test_cannot_be_compared() {
+        assert_eq!(unfit(&play_test(None)), None);
+        assert_eq!(unfit(&GameSession { duration_s: 60, ..play_test(None) }), Some("short"));
+        assert_eq!(unfit(&GameSession { mode: Mode::FlatStream, ..play_test(None) }), Some("stream"));
+        assert_eq!(unfit(&play_test(Some(vec!["replay".into()]))), Some("obs"));
+        // Sin contar cómo se jugó no se envía, pero eso se puede completar después.
+        let mut vague = play_test(None);
+        vague.played.as_mut().unwrap().setup = Default::default();
+        assert_eq!((unfit(&vague), from_play(&vague, "", &hw())), (None, None));
+    }
+
+    #[test]
+    fn publishing_sends_it_again_with_the_same_id() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = on(dir.path());
+        let seen = RefCell::new(Vec::new());
+        let go = |public: bool| {
+            let mut p = play_test(None);
+            p.played.as_mut().unwrap().public = public;
+            s.again("test:p1").unwrap();
+            s.run(vec![("test:p1".into(), Shared::Play(from_play(&p, "", &hw()).unwrap()))], |_, r| {
+                let Shared::Play(r) = r else { panic!() };
+                seen.borrow_mut().push((r.rid.clone(), r.public));
+                Ok(())
+            })
+        };
+        assert_eq!((go(false), go(true)), (Ok(1), Ok(1)));
+        let seen = seen.into_inner();
+        assert_eq!((seen[0].0 == seen[1].0, seen[0].1, seen[1].1), (true, false, true));
     }
 
     #[test]
@@ -988,6 +1150,13 @@ mod tests {
         assert_eq!(vote("re4.exe|RTX 3070 Ti|0|2560|1440|high|quality|0|none"), Ok(()));
         assert_eq!(vote("re4.exe|RTX 3070 Ti|0|640|480|high|quality|0|none"), Err("rejected".to_string()));
         assert_eq!(summary().play[0].up, 1);
+        // Lo publicado a propósito se ve con un solo equipo y lleva los ajustes del juego.
+        let mut mine = play_test(None);
+        (mine.id, mine.game_exe) = ("p2".into(), "otro.exe".into());
+        mine.played.as_mut().unwrap().public = true;
+        assert_eq!(pcs[0].run(Share::records(&[], &[mine], &pcs[0].load(), &hw()), |t, r| r.post(t)), Ok(1));
+        let found = summary().play.into_iter().find(|r| r.game == "otro.exe").unwrap();
+        assert_eq!((found.pcs, found.settings.unwrap()["vsync"].as_str()), (1, "on"));
         pcs[0].forget(net::share_delete).unwrap();
         assert_eq!((summary().pcs, summary().rows.len(), summary().play.len()), (2, 0, 0));
         println!("este PC: {:?}", hardware(None));

@@ -689,6 +689,34 @@ fn hand_key<'a>(exe: &'a str, game: Option<&'a Chosen>) -> &'a str {
     game.map_or(exe, |g| &g.id)
 }
 
+/// Algunos juegos dejan al lado sus valores de fábrica (`local_config_default.ini`): el que usan es el otro.
+fn in_use(path: PathBuf) -> PathBuf {
+    let other = || {
+        let stem = path.file_stem()?.to_str()?;
+        let cut = stem.len().checked_sub("default".len()).filter(|n| stem.is_char_boundary(*n) && stem[*n..].eq_ignore_ascii_case("default"))?;
+        let name = stem[..cut].trim_end_matches(['_', '-', '.', ' ']);
+        let near = path.with_file_name(format!("{name}.{}", path.extension()?.to_str()?));
+        (!name.is_empty() && engine_of(&near).is_some()).then_some(near)
+    };
+    other().unwrap_or(path)
+}
+
+/// ¿Se puede publicar? Nombre y valor cortos, sin rutas ni nada que señale a una persona o a su equipo.
+pub(crate) fn shareable(key: &str, value: &str) -> bool {
+    const PRIVATE: [&str; 14] = ["user", "name", "account", "player", "serial", "device", "region", "country", "server", "mail", "token", "password", "language", "address"];
+    let fine = |s: &str, max: usize, more: &str| (1..=max).contains(&s.chars().count()) && s.chars().all(|c| c.is_alphanumeric() || more.contains(c));
+    let low = key.to_lowercase();
+    fine(key, 80, " _.:()+-›") && fine(value, 32, " _.:+%-") && !PRIVATE.iter().any(|p| low.contains(p)) && value.parse::<std::net::IpAddr>().is_err() && !value.split(|c: char| !c.is_ascii_digit()).any(|n| n.len() > 9 && !value.contains('.'))
+}
+
+/// Las opciones que tiene ahora el juego, para acompañar a una prueba. Solo lee.
+pub(crate) fn snapshot(root: PathBuf, exe: &str, game: Option<&str>) -> Option<Setup> {
+    let mut x = Files::real(root).ok()?;
+    let id = x.current(exe, game.and_then(crate::library::chosen).as_ref())?;
+    let all: Setup = x.state(&id).ok()?.fields.into_iter().map(|f| (f.key.into_owned(), f.value)).filter(|(k, v)| shareable(k, v)).take(120).collect();
+    (!all.is_empty()).then_some(all)
+}
+
 struct Files {
     roots: Roots,
     root: PathBuf,
@@ -710,6 +738,7 @@ impl Files {
     /// Añade un archivo suelto a los conocidos. Devuelve su identificador si se puede leer.
     fn add(&mut self, e: Extra) -> Option<String> {
         let id = id_of(&e.path);
+        let e = Extra { path: in_use(e.path), ..e };
         if !self.games.iter().any(|g| g.id == id) {
             let engine = engine_of(&e.path)?;
             self.games.push(Found { id: id.clone(), name: e.name, engine, path: e.path, project: String::new(), install: e.install });
@@ -719,6 +748,7 @@ impl Files {
 
     /// Guarda un archivo suelto para los próximos días y lo relaciona con su programa.
     fn learn(&mut self, e: Extra, exe: &str, hand: Option<&str>) -> Result<String, &'static str> {
+        let e = Extra { path: in_use(e.path), ..e };
         let id = self.add(e.clone()).ok_or("gf_no_fields")?;
         let _one = LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let mut book = self.book()?;
@@ -1264,6 +1294,41 @@ mod tests {
             let roots = Roots { local: self.at("local"), roaming: self.at("roaming"), home: self.at("home"), documents: self.at("docs") };
             Files { root: self.at("app"), games: discover(&roots, &self.library), roots, running: running.iter().map(|(n, p)| (n.to_string(), Some(self.at(p)))).collect() }
         }
+    }
+
+    #[test]
+    fn factory_values_are_not_the_ones_in_use() {
+        let pc = Pc::new();
+        let dir = pc.at("steam/SH2");
+        let (factory, used) = (dir.join("local_config_default.ini"), dir.join("local_config.ini"));
+        std::fs::write(&factory, "[AppRender]\nAppTextureQuality=0\n").unwrap();
+        assert_eq!(in_use(factory.clone()), factory);
+        std::fs::write(&used, "[AppRender]\nAppTextureQuality=6\n").unwrap();
+        assert_eq!(in_use(factory.clone()), used);
+        assert_eq!(in_use(used.clone()), used);
+        // El que ya estaba señalado de antes también se corrige.
+        let mut x = pc.files(&[]);
+        let id = x.add(Extra { path: factory, name: "RE4".into(), install: None }).unwrap();
+        assert_eq!(x.state(&id).unwrap().fields[0].value, "6");
+    }
+
+    #[test]
+    fn only_harmless_settings_are_shared() {
+        for (k, v) in [("raw:AppTextureQuality", "6"), ("vsync", "on"), ("raw:AppSafeAreaRatio", "100000"), ("raw:Gamma", "2.2000000000000"), ("raw:Video › Mode", "High")] {
+            assert!(shareable(k, v), "{k}");
+        }
+        for (k, v) in [("raw:UserId", "3"), ("raw:PlayerName", "Ana"), ("raw:Path", "C:\\x"), ("raw:Host", "192.168.1.2"), ("raw:Key", "76561198000000000"), ("raw:a<b", "1"), ("raw:x", "")] {
+            assert!(!shareable(k, v), "{k}");
+        }
+    }
+
+    #[test]
+    #[ignore = "lee el archivo de un juego de este PC"]
+    fn live_snapshot() {
+        let tmp = tempfile::tempdir().unwrap();
+        let real = PathBuf::from(std::env::var("APPDATA").unwrap()).join("VRStreamTuner").join("archivos-juegos.json");
+        std::fs::copy(real, tmp.path().join("archivos-juegos.json")).unwrap();
+        println!("{:#?}", snapshot(tmp.path().into(), &std::env::var("STT_EXE").unwrap(), None));
     }
 
     #[test]

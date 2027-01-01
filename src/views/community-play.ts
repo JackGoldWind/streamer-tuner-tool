@@ -6,6 +6,7 @@ import { community, errorText, profileSave, shareStatus, type Community, type Pl
 import { pickPlays, playCombo, type ModFilter, type Sort } from "../profiles";
 import { toolName } from "../tools";
 import { setupLine } from "./profiles";
+import { settingsList } from "./share-result";
 
 const MAX_ROWS = 8;
 const FPS = [0, 30, 60, 90, 120, 144];
@@ -54,11 +55,10 @@ export function mountPlayCommunity(box: HTMLElement, hooks: { game(): string | n
     h(
       "tr",
       null,
-      h("th", null, setupLine(r), h("div", { class: "sub" }, r.vr ? "VR" : `${r.width}×${r.height}`)),
+      h("th", null, setupLine(r), h("div", { class: "sub" }, r.vr ? "VR" : `${r.width}×${r.height}`), r.settings ? settingsList(r.settings, "cp.settings") : null, h("button", { class: "link", onclick: () => void save(r) }, t("cp.save"))),
       h("td", null, h("strong", null, `${Math.round(r.game_fps)} FPS`), r.game_low === null ? null : h("div", { class: "sub" }, tf("gp.low", { n: Math.round(r.game_low) }))),
       h("td", null, r.gpu_pct === null ? t("metric.na") : `${Math.round(r.gpu_pct)} %`),
-      h("td", null, tf("cp.pcs", { n: r.pcs }), r.up + r.down > 0 ? h("div", { class: "sub" }, tf("cp.votes", { up: r.up, down: r.down })) : null),
-      h("td", null, h("button", { class: "btn secondary", onclick: () => void save(r) }, t("cp.save"))),
+      h("td", null, r.pcs === 1 ? t("cp.pc") : tf("cp.pcs", { n: r.pcs }), r.up + r.down > 0 ? h("div", { class: "sub" }, tf("cp.votes", { up: r.up, down: r.down })) : null),
     );
 
   const render = () => {
@@ -96,7 +96,7 @@ export function mountPlayCommunity(box: HTMLElement, hooks: { game(): string | n
               "div",
               null,
               h("p", null, tf("com." + m.kind, { gpu: d.gpu, other: m.rows[0].gpu })),
-              h("table", { class: "roles" }, h("thead", null, h("tr", null, ...["setup", "fps", "gpu", "pcs"].map((k) => h("th", null, t("cp.h_" + k))), h("th"))), h("tbody", null, ...top.map(row))),
+              h("table", { class: "roles" }, h("thead", null, h("tr", null, ...["setup", "fps", "gpu", "pcs"].map((k) => h("th", null, t("cp.h_" + k))))), h("tbody", null, ...top.map(row))),
               h("p", { class: "sub" }, t("cp.note_gpu")),
             ),
       h("p", { class: "sub" }, tf("com.source", { n: d.pcs, date: new Date(`${d.updated}T12:00:00`).toLocaleDateString(locale) })),

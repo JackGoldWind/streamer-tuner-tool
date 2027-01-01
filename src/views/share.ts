@@ -4,6 +4,7 @@ import { t } from "../i18n";
 import { errorText, shareDetails, shareForget, sharePreview, shareRun, shareSet, shareStatus, type PlayRecord, type ShareRecord, type ShareStatus } from "../ipc";
 import { MODS, QUALITIES } from "../profiles";
 import { toolName } from "../tools";
+import { fileName, valueText } from "./gamefile";
 
 const EVERY_MS = 15 * 60_000;
 const FIRST_MS = 60_000;
@@ -14,14 +15,15 @@ const FIELDS = [
 ] as const satisfies readonly (keyof ShareRecord)[];
 // Si se añade un dato al envío y no a esta lista, la compilación falla.
 const PLAY_FIELDS = [
-  "game", "quality", "upscale", "framegen", "mods", "game_fps", "game_low", "vr", "headset", "gpu", "vram_gb", "cpu", "ram_gb", "width", "height", "vram_pct", "gpu_pct", "minutes", "rid",
+  "game", "quality", "upscale", "framegen", "mods", "game_fps", "game_low", "vr", "headset", "gpu", "vram_gb", "cpu", "ram_gb", "width", "height", "vram_pct", "gpu_pct", "minutes", "public", "settings", "rid",
 ] as const satisfies readonly (keyof PlayRecord)[];
 type Missing = Exclude<keyof ShareRecord, (typeof FIELDS)[number]> | Exclude<keyof PlayRecord, (typeof PLAY_FIELDS)[number]>;
 const complete: [Missing] extends [never] ? true : never = true;
 void complete;
 
-function value(k: string, v: string | number | boolean | null): string {
+function value(k: string, v: string | number | boolean | Record<string, string> | null): string {
   if (k === "rid") return t("share.random");
+  if (k === "settings") return v === null ? t("share.no") : Object.entries(v).map(([n, x]) => `${fileName(n)}: ${valueText(n, x)}`).join(" · ");
   if (v === null) return t("metric.na");
   if (typeof v === "boolean") return t(v ? "share.yes" : "share.no");
   return ["quality", "upscale", "mods"].includes(k) ? t(`gp.${k}_${v}`) : String(v);

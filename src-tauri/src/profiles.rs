@@ -30,7 +30,7 @@ pub struct GameSetup {
 }
 
 impl GameSetup {
-    fn valid(&self) -> bool {
+    pub(crate) fn valid(&self) -> bool {
         let known = |v: &Option<String>, list: &[&str]| v.as_deref().is_none_or(|v| list.contains(&v));
         known(&self.quality, &QUALITIES) && known(&self.upscale, &UPSCALES) && known(&self.mods, &MODS)
     }
@@ -46,6 +46,10 @@ pub struct Played {
     pub screen: Option<(u32, u32)>,
     /// Ajustes de NVIDIA del juego al empezar. `None` sin NVIDIA o en pruebas antiguas.
     pub nvidia: Option<NvSetup>,
+    /// Opciones del archivo del juego al terminar la prueba, solo las que se pueden publicar.
+    pub settings: Option<std::collections::BTreeMap<String, String>>,
+    /// El usuario pulsó «Publicar» en esta prueba.
+    pub public: bool,
 }
 
 /// Fila de la comunidad de la que salió el perfil.

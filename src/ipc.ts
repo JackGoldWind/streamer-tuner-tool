@@ -834,6 +834,8 @@ export interface PlayRow extends Pick<CommunityRow, "game" | "gpu" | "vr" | "pcs
   game_fps: number;
   game_low: number | null;
   gpu_pct: number | null;
+  /** Los del archivo del juego, si alguien publicó su prueba. */
+  settings?: Record<string, string> | null;
 }
 export interface Community {
   gpu: string;
@@ -874,6 +876,20 @@ export interface PlayRecord extends Pick<ShareRecord, "rid" | "game" | "gpu" | "
   height: number;
   upscale: string;
   framegen: boolean;
+  public: boolean;
+  settings: Record<string, string> | null;
+}
+/** Una prueba de solo jugar, lista para decidir si se publica. */
+export interface ShareLook {
+  why: "stream" | "short" | "obs" | "nvidia" | "screen" | "fps" | null;
+  setup: GameSetup;
+  fps: number | null;
+  settings: Record<string, string> | null;
+  /** Son los que tiene el juego ahora, no los de la prueba. */
+  now: boolean;
+  public: boolean;
+  sent: boolean;
+  enabled: boolean;
 }
 export interface ShareStatus {
   available: boolean;
@@ -1005,9 +1021,10 @@ export const kitOpen = (g: ModGame, id: string) => invoke<void>("kit_open", { ..
 /** Sin número, los apaga todos. */
 export const reloadedSwitch = (g: ModGame, id: string | null, on: boolean, accept: boolean) => invoke<void>("reloaded_switch", { ...g, id, on, accept });
 export const reloadedImage = (id: string) => invoke<ArrayBuffer>("reloaded_image", { id });
-export type Shaders = { installed: boolean; listed: boolean; status: "unsupported" | "needs_recording" | "ready" | "warmed" | "stale"; count: number | null; seconds: number | null; bytes: number | null; recorder: boolean; can_record: boolean; recording: number };
+export type Shaders = { installed: boolean; listed: boolean; status: "unsupported" | "needs_recording" | "ready" | "warmed" | "stale"; count: number | null; seconds: number | null; bytes: number | null; recorder: boolean; can_record: boolean; recording: number; auto: boolean; recorders: number };
 export const shadersState = (game: string) => invoke<Shaders>("shaders_state", { game });
 export const shadersWarm = (g: ModGame) => invoke<void>("shaders_warm", g);
+export const shadersByHand = (g: ModGame) => invoke<void>("shaders_by_hand", g);
 export const shadersRecord = (g: ModGame, on: boolean, accept: boolean) => invoke<void>("shaders_record", { ...g, on, accept });
 export const launchWays = (game: string, exe: string | null) => invoke<{ mods: boolean }>("launch_ways", { game, exe });
 export const launch = (game: string, exe: string | null, mods: boolean) => invoke<void>("launch", { game, exe, mods });
@@ -1066,6 +1083,8 @@ export const modsitesRemove = (id: string) => invoke<void>("modsites_remove", { 
 export const modsearchOpen = (game: string, place: "workshop" | "gamebanana" | "nexus" | "moddb" | "curseforge" | "thunderstore" | "github" | "bedrock" | "mcpedl" | "curse_minecraft" | "fabric" | { modrinth: { id: number } } | { mod: { site: string; id: number } } | { files: { site: string; id: number } } | { banana: { id: number } } | { pack: { site: string; slug: string } } | { own: { id: string } }) => invoke<void>("modsearch_open", { game, place });
 
 export const profileRemove = (id: string) => invoke<void>("profile_remove", { id });
+export const shareLook = (id: string, game: string | null) => invoke<ShareLook>("share_look", { id, game });
+export const sharePublish = (id: string, game: string | null, setup: GameSetup, on: boolean) => invoke<void>("share_publish", { id, game, setup, on });
 export const shareRun = () => invoke<number>("share_run");
 export const shareForget = () => invoke<void>("share_forget");
 export const streamReports = () => invoke<StreamReports>("stream_reports");
@@ -1101,7 +1120,7 @@ export const isGameSession = (r: Baseline | GameSession): r is GameSession => "i
 /** Qué vista arrancó la sesión en curso, para llevarle los errores que llegan por evento. */
 export const sessionOwner: { kind: "baseline" | "test" | null } = { kind: null };
 
-const KNOWN_ERRORS = ["kit_gone", "rl_open", "rl_missing", "sh_unknown", "sh_missing", "sh_failed", "sh_refused", "launch_own", "launch_failed", "launch_running", "mc_no_loader", "mc_no_version", "mc_no_match", "mc_not_mod", "mc_have", "mod_book", "mod_in_use", "mod_space", "mod_denied", "mod_failed", "mod_missing", "mod_name_taken", "mod_no_addon", "mod_changed", "mod_damaged", "mod_no_program", "mod_not_finished", "mod_blocked", "mod_latest", "mod_busy", "mod_anticheat", "mod_clash", "mod_rar", "mod_is_program", "mod_too_big", "mod_link_permission", "mod_link_disk", "mod_bad_folder", "mod_same_name", "mod_bad_site", "mod_bad_picture", "mod_unsafe", "mod_no_downloads", "games_failed", "game_gone", "nv_unknown", "gf_missing", "gf_failed", "gf_backup", "gf_running", "gf_locked", "gf_readonly", "gf_no_fields", "gf_off_limits", "nv_missing", "nv_failed", "nv_ambiguous", "nv_backup", "profiles_unreadable", "share_off", "not_tested", "network", "rejected", 
+const KNOWN_ERRORS = ["share_need", "share_setup", "share_unfit", "share_refused", "sh_config", "sh_open", "kit_gone", "rl_open", "rl_missing", "sh_unknown", "sh_missing", "sh_failed", "sh_refused", "launch_own", "launch_failed", "launch_running", "mc_no_loader", "mc_no_version", "mc_no_match", "mc_not_mod", "mc_have", "mod_book", "mod_in_use", "mod_space", "mod_denied", "mod_failed", "mod_missing", "mod_name_taken", "mod_no_addon", "mod_changed", "mod_damaged", "mod_no_program", "mod_not_finished", "mod_blocked", "mod_latest", "mod_busy", "mod_anticheat", "mod_clash", "mod_rar", "mod_is_program", "mod_too_big", "mod_link_permission", "mod_link_disk", "mod_bad_folder", "mod_same_name", "mod_bad_site", "mod_bad_picture", "mod_unsafe", "mod_no_downloads", "games_failed", "game_gone", "nv_unknown", "gf_missing", "gf_failed", "gf_backup", "gf_running", "gf_locked", "gf_readonly", "gf_no_fields", "gf_off_limits", "nv_missing", "nv_failed", "nv_ambiguous", "nv_backup", "profiles_unreadable", "share_off", "not_tested", "network", "rejected", 
   "obs_not_connected",
   "session_running",
   "game_not_running",

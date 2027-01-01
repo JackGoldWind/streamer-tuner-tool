@@ -136,7 +136,8 @@ export function readName(key: string, value: string, lang: Lang): Named {
   const index = /\[(\d+)\]$/.exec(leaf)?.[1];
   const parent = path.length > 1 ? path[0] : "";
   const from = parent && LEAF.test(leaf) ? parent : leaf.replace(/\[\d+\]$/, "");
-  const words = split(from);
+  // Los juegos del motor de Capcom ponen «App» delante de todo.
+  const words = split(from.replace(/^App(?=[A-Z])/, ""));
   const joined = words.join(" ");
   const es = spanish(words);
   const lost = es.total === 0 || es.unknown > 1 || es.unknown * 2 >= es.total;

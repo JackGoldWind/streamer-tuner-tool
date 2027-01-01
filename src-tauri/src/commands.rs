@@ -240,6 +240,8 @@ fn spawn_session(
                     let mut gs = build_game_session(id, game_exe, mode, started_at, incomplete, &snaps);
                     gs.obs_setup = obs_setup;
                     played.screen = *screen.lock().unwrap_or_else(|e| e.into_inner());
+                    // Con el juego ya probado: es lo que usó, aunque lo cambiara durante la prueba.
+                    played.settings = crate::gamefiles::snapshot(state.store.root().to_path_buf(), &gs.game_exe, None);
                     gs.played = Some(played);
                     finish(&app, state.store.save_session(&gs), &gs);
                 }

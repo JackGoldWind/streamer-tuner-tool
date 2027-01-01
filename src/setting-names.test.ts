@@ -37,6 +37,7 @@ test("los traduce para alguien que no sabe inglés", () => {
 
 test("lo que no entiende se queda en inglés y aparte", () => {
   expect(readName("bPurgePendingKillObjects", "1", "es")).toMatchObject({ text: "Purge pending kill objects", group: "unknown" });
+  expect(name("AppShadowQuality")).toBe(name("ShadowQuality"));
   expect(readName("SIPH", "1", "es").group).toBe("unknown");
 });
 

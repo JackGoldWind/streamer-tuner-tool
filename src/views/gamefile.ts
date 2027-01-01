@@ -259,7 +259,7 @@ export function mountGameFile(box: HTMLElement, hooks: { game(): string | null; 
       ...top.map((r) => {
         const screen = `${r.width}×${r.height}`;
         const text = tf("gf.others_used", { screen, upscale: t("gp.upscale_" + r.upscale), framegen: t(r.framegen ? "gf.v_on" : "gf.v_off") });
-        return h("div", { class: "check-actions" }, h("strong", null, `${Math.round(r.game_fps)} FPS`), h("span", null, `${setupLine(r)} · ${screen} · ${tf("cp.pcs", { n: r.pcs })}`), h("button", { class: "btn secondary", onclick: () => use(fromQuality(s, r.quality), text) }, t("gf.others_use")));
+        return h("div", { class: "check-actions" }, h("strong", null, `${Math.round(r.game_fps)} FPS`), h("span", null, `${setupLine(r)} · ${screen} · ${r.pcs === 1 ? t("cp.pc") : tf("cp.pcs", { n: r.pcs })}`), h("button", { class: "btn secondary", onclick: () => use(fromQuality(s, r.quality), text) }, t("gf.others_use")));
       }),
     );
   };

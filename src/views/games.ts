@@ -46,6 +46,7 @@ import { mountPicker, type Picked } from "./picker";
 import { playButton } from "./play";
 import { mountProfiles } from "./profiles";
 import { mountShaders } from "./shaders";
+import { shareResult } from "./share-result";
 import { mountGameVrCard } from "./vrsearch";
 
 const MANUAL = "__manual__";
@@ -375,7 +376,7 @@ export function mountGames(
     } catch {
       b = null;
     }
-    replace(resultBox, resultCard(gs, b, goBaseline));
+    replace(resultBox, gs.mode.endsWith("Off") ? shareResult(gs, gameId(), () => void profiles.reload()) : null, resultCard(gs, b, goBaseline));
   };
 
   const loadHistory = async () => {

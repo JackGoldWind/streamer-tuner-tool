@@ -42,6 +42,10 @@ pub struct Shaders {
     can_record: bool,
     /// Lo que se ha grabado jugando, en bytes.
     recording: u64,
+    /// SCSKiller graba por su cuenta en todos los juegos que puede.
+    auto: bool,
+    /// En cuántos tiene puesto ahora su grabador.
+    recorders: usize,
 }
 
 fn status(s: &str) -> &'static str {
@@ -81,6 +85,62 @@ fn about(g: &Value) -> Shaders {
         recorder: g["RecorderInstalled"] == true,
         can_record: !cheat && g["RecorderSkip"].is_null() && status != "unsupported",
         recording: g["RecordingBytes"].as_u64().unwrap_or(0),
+        ..Default::default()
+    }
+}
+
+fn recorders(all: &Value) -> usize {
+    all["Games"].as_array().map_or(0, |g| g.iter().filter(|g| g["RecorderInstalled"] == true).count())
+}
+
+fn config() -> Option<PathBuf> {
+    Some(local()?.join("SCSKiller").join("settings.json"))
+}
+
+fn read_config(file: &Path) -> Option<Value> {
+    let b = std::fs::read(file).ok()?;
+    serde_json::from_slice(b.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&b)).ok().filter(Value::is_object)
+}
+
+/// Su opción «grabar en todos los juegos compatibles». Antes de la bienvenida aún no hace nada.
+fn automatic(c: &Value) -> bool {
+    c["RecordAllGames"] == true && c["WelcomeSeen"] == true
+}
+
+/// Apaga esa opción y nada más. Guarda al lado cómo estaba.
+fn stop_automatic(file: &Path) -> Res<()> {
+    let mut c = read_config(file).ok_or("sh_config")?;
+    if !automatic(&c) {
+        return Ok(());
+    }
+    let copy = file.with_extension("json.antes");
+    if !copy.exists() {
+        std::fs::copy(file, &copy).map_err(|_| "sh_config")?;
+    }
+    c["RecordAllGames"] = false.into();
+    crate::store::write_json_atomic(file, &c).map_err(|_| "sh_config")
+}
+
+/// Abierto, guardaría encima lo que tiene en memoria.
+fn closed() -> Res<()> {
+    if crate::gamefiles::processes().iter().any(|(n, _)| n == "scskiller.exe") { Err("sh_open") } else { Ok(()) }
+}
+
+/// Repasa los juegos: con la opción apagada, SCSKiller quita él mismo su grabador de los que no encendió el usuario.
+fn review(exe: &Path) -> Res<()> {
+    tell("sh_clean", 0, 0);
+    let mut child = Command::new(exe).arg("scan").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).creation_flags(HIDDEN).spawn().map_err(|_| "sh_failed")?;
+    loop {
+        if let Some(s) = child.try_wait().map_err(|_| "sh_failed")? {
+            return if s.success() { Ok(()) } else { Err("sh_failed") };
+        }
+        if let Err(e) = go_on() {
+            // Lo que falte lo quita SCSKiller la próxima vez que mire los juegos.
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(e);
+        }
+        std::thread::sleep(Duration::from_millis(300));
     }
 }
 
@@ -179,7 +239,9 @@ pub async fn shaders_state(game: String) -> Result<Shaders, String> {
             return Some(Shaders::default());
         }
         let all = games();
-        Some(all.as_ref().and_then(|a| entry(a, g.app.as_deref(), &g.dir)).map_or(Shaders { installed: true, status: "unsupported", ..Default::default() }, about))
+        let (auto, count) = (config().and_then(|f| read_config(&f)).is_some_and(|c| automatic(&c)), all.as_ref().map_or(0, recorders));
+        let s = all.as_ref().and_then(|a| entry(a, g.app.as_deref(), &g.dir)).map_or(Shaders { installed: true, status: "unsupported", ..Default::default() }, about);
+        Some(Shaders { auto, recorders: count, ..s })
     };
     tauri::async_runtime::spawn_blocking(find).await.ok().flatten().ok_or_else(|| "game_gone".into())
 }
@@ -201,9 +263,35 @@ pub async fn shaders_record(game: String, exe: String, on: bool, accept: bool, a
     .await
 }
 
+/// Que grabe solo en los juegos que encienda el usuario.
+#[tauri::command]
+pub async fn shaders_by_hand(game: String, exe: String, app: AppHandle) -> Result<(), String> {
+    crate::mods::change(app, game, exe, |_, _| {
+        let home = home().ok_or("sh_missing")?;
+        closed()?;
+        stop_automatic(&config().ok_or("sh_config")?)?;
+        review(&console(&home))
+    })
+    .await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stops_recording_on_its_own_and_keeps_the_rest() {
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("settings.json");
+        assert_eq!(stop_automatic(&file), Err("sh_config"));
+        std::fs::write(&file, "\u{feff}{\"Threads\":32,\"WelcomeSeen\":true,\"RecordAllGames\":true,\"Gpu\":null}").unwrap();
+        assert!(automatic(&read_config(&file).unwrap()));
+        stop_automatic(&file).unwrap();
+        assert_eq!(read_config(&file).unwrap(), serde_json::json!({ "Threads": 32, "WelcomeSeen": true, "RecordAllGames": false, "Gpu": null }));
+        assert!(automatic(&read_config(&tmp.path().join("settings.json.antes")).unwrap()));
+        stop_automatic(&file).unwrap();
+        assert_eq!(recorders(&serde_json::json!({ "Games": [{ "RecorderInstalled": true }, { "RecorderInstalled": false }, {}] })), 1);
+    }
 
     #[test]
     fn reads_what_scskiller_knows() {

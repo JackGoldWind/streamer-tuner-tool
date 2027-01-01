@@ -55,6 +55,8 @@ CREATE TABLE IF NOT EXISTS plays (
   vram_pct REAL,
   gpu_pct REAL,
   minutes INTEGER NOT NULL,
+  public INTEGER NOT NULL DEFAULT 0,
+  settings TEXT,
   PRIMARY KEY (owner, rid)
 );
 CREATE INDEX IF NOT EXISTS plays_combo ON plays (combo);

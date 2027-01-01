@@ -1,7 +1,7 @@
 import { h, replace } from "../dom";
 import { tf } from "../format";
 import { t } from "../i18n";
-import { errorText, kitOpen, kitPut, modsCancel, modsProgress, modsState, packsTool, shadersRecord, shadersState, shadersWarm, type Shaders } from "../ipc";
+import { errorText, kitOpen, kitPut, modsCancel, modsProgress, modsState, packsTool, shadersByHand, shadersRecord, shadersState, shadersWarm, type Shaders } from "../ipc";
 
 /** «Menos tirones»: prepara los shaders del juego con SCSKiller antes de jugar. */
 export function mountShaders(box: HTMLElement, hooks: { game(): string | null; id(): string | null }): { refresh(): Promise<void> } {
@@ -60,15 +60,19 @@ export function mountShaders(box: HTMLElement, hooks: { game(): string | null; i
     const page = link(t("mod.tool_open"), () => void packsTool("scskiller").catch((e) => say(errorText(e), true)));
     const open = link(tf("kit.open", { name: "SCSKiller" }), () => void kitOpen(who(), "scskiller").catch((e) => say(errorText(e), true)));
     const again = link(t("kit.again"), () => void load());
+    const auto = s.auto
+      ? h("div", { class: "nv-pending" }, h("p", null, tf("sh.auto", { n: s.recorders })), h("p", { class: "sub" }, t("sh.auto_help")), btn(t("sh.by_hand"), () => void run(() => shadersByHand(who()), t("sh.by_hand_done"), t("sh.by_hand_stopped")), true))
+      : null;
     if (!s.installed) {
-      return replace(body, h("p", null, t("sh.missing")), h("div", { class: "row" }, btn(t("kit.get_setup"), () => void run(() => kitPut(who(), "scskiller", false), t("kit.setup_open")), true), again, page));
+      return replace(body, h("p", null, t("sh.missing")), h("p", { class: "sub" }, t("sh.welcome")), h("div", { class: "row" }, btn(t("kit.get_setup"), () => void run(() => kitPut(who(), "scskiller", false), t("kit.setup_open")), true), again, page));
     }
-    if (!s.listed) return replace(body, h("p", null, t("err.sh_unknown")), h("div", { class: "row" }, open, again));
+    if (!s.listed) return replace(body, auto, h("p", null, t("err.sh_unknown")), h("div", { class: "row" }, open, again));
     const time = s.seconds ? tf("sh.time", { n: Math.max(1, Math.round(s.seconds / 60)) }) : "";
     const size = s.bytes ? tf("sh.size", { gb: (s.bytes / 1e9).toFixed(1) }) : "";
     const can = s.status === "ready" || s.status === "stale" || s.status === "warmed";
     replace(
       body,
+      auto,
       h("p", { class: s.status === "warmed" ? "found" : "" }, t("sh.st_" + s.status)),
       can ? h("p", { class: "sub" }, [s.count ? tf("sh.count", { n: s.count.toLocaleString() }) : "", time, size].filter(Boolean).join(" · ")) : null,
       can ? h("p", { class: "sub" }, t("sh.warm_help")) : null,
@@ -76,7 +80,7 @@ export function mountShaders(box: HTMLElement, hooks: { game(): string | null; i
         "div",
         { class: "row" },
         can ? btn(t(s.status === "warmed" ? "sh.again" : "sh.warm"), () => void run(() => shadersWarm(who()), t("sh.done"), t("sh.stopped")), s.status !== "warmed") : null,
-        s.recorder ? btn(t("sh.rec_stop"), () => void record(false)) : s.can_record ? btn(t("sh.rec_start"), () => void record(true), s.status === "needs_recording") : null,
+        s.recorder ? btn(t("sh.rec_stop"), () => void record(false)) : s.can_record ? btn(t("sh.rec_start"), () => void record(true), s.status === "needs_recording" && !s.auto) : null,
         open,
         page,
       ),

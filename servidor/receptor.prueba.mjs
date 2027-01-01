@@ -25,7 +25,7 @@ test("sin clave, sin JSON o demasiado grande se rechaza", async () => {
   const env = { DB: database() };
   assert.equal((await send(env, null, good)).status, 401);
   assert.equal((await send(env, 1, "{")).status, 400);
-  assert.equal((await send(env, 1, " ".repeat(5000))).status, 413);
+  assert.equal((await send(env, 1, " ".repeat(17000))).status, 413);
   assert.equal((await send(env, 1, null, "PUT")).status, 405);
   assert.equal((await handle(new Request("https://x/otro"), env)).status, 404);
   const busy = { ...env, LIMIT: { limit: async () => ({ success: false }) } };
@@ -91,7 +91,7 @@ test("solo jugar va aparte, con sus ajustes, y no se mezcla con los directos", a
   await summarise(env, NOW);
   const s = await summary(env);
   assert.deepEqual([s.pcs, s.rows], [4, []]);
-  assert.deepEqual(s.play, [{ game: "re4.exe", gpu: "RTX 3070 Ti", vr: false, width: 2560, height: 1440, quality: "high", upscale: "quality", framegen: false, mods: "none", pcs: 3, game_fps: 90, game_low: 70, gpu_pct: 97, up: 0, down: 0 }]);
+  assert.deepEqual(s.play, [{ game: "re4.exe", gpu: "RTX 3070 Ti", vr: false, width: 2560, height: 1440, quality: "high", upscale: "quality", framegen: false, mods: "none", pcs: 3, game_fps: 90, game_low: 70, gpu_pct: 97, up: 0, down: 0, settings: null }]);
   const { check } = await import("./publicar-datos.mjs");
   assert.deepEqual(check(s), s);
   assert.throws(() => check({ ...s, play: [{ ...s.play[0], mods: "<b>" }] }));
@@ -127,5 +127,34 @@ test("la base de datos de la 0.15 se puede ampliar sin perder nada", async () =>
   old.exec(read("./esquema.sql").replace("  mods TEXT,\n  PRIMARY", "  PRIMARY").replace(/-- Pruebas de solo jugar[\s\S]*?(?=-- El último resumen)/, ""));
   assert.equal(columns(old, "results").includes("mods"), false);
   old.exec(read("./migracion-0.16.sql"));
+  assert.equal(columns(old, "plays").includes("settings"), false);
+  old.exec(read("./migracion-0.28.sql"));
   for (const t of ["results", "plays", "votes"]) assert.deepEqual(columns(old, t).sort(), columns(fresh, t).sort());
+});
+
+test("lo que se publica a propósito se ve con un solo equipo, y lo demás no", async () => {
+  const { check, page } = await import("./publicar-datos.mjs");
+  const env = { DB: database() };
+  const settings = { vsync: "on", "raw:AppTextureQuality": "6" };
+  const see = async () => {
+    await summarise(env, NOW);
+    return (await summary(env)).play.map((r) => [r.pcs, r.game_fps, r.settings]);
+  };
+  for (const bad of [{ settings: { a: "C:\\Users" } }, { settings: { "<b>": "1" } }, { settings: ["x"] }, { settings: { a: 1 } }, { public: "si" }]) assert.equal(cleanPlay({ ...play, ...bad }), null, JSON.stringify(bad));
+  await send(env, 1, { ...play, game_fps: 50 }, "POST", NOW, "plays");
+  assert.deepEqual(await see(), []);
+  const mine = { ...play, game_fps: 203, public: true, settings };
+  assert.equal((await send(env, 2, mine, "POST", NOW, "plays")).status, 204);
+  assert.deepEqual(await see(), [[1, 203, settings]]);
+  const s = await summary(env);
+  assert.deepEqual(check(s), s);
+  assert.match(page(check(s)), /## re4\.exe[\s\S]*\*\*203\*\*[\s\S]*AppTextureQuality \| 6/);
+  assert.throws(() => check({ ...s, play: [{ ...s.play[0], settings: { a: "<script>" } }] }));
+  assert.equal((await send(env, 1, { kind: "play", combo: PLAY_COMBO, ok: true }, "POST", NOW, "votes")).status, 204);
+  await send(env, 3, play, "POST", NOW, "plays");
+  assert.deepEqual(await see(), [[3, 90, settings]]);
+  // Dejar de publicarlo lo quita.
+  for (const n of [1, 3]) await send(env, n, null, "DELETE");
+  await send(env, 2, { ...mine, public: false, settings: null }, "POST", NOW, "plays");
+  assert.deepEqual(await see(), []);
 });

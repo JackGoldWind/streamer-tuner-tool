@@ -1,5 +1,25 @@
 # Novedades · Changelog
 
+## 0.28.3 — 2027-01-01
+
+**Español**
+
+- **Publica tu prueba con los ajustes del juego.** Al terminar una prueba de solo jugar, o al abrirla en el historial, sale «Compartir este resultado»: eliges cómo lo tenías, ves los ajustes exactos del juego que se van a enseñar y la publicas con un botón. Si no se puede, la app dice por qué. Antes se descartaba sin avisar.
+- **Se ve con una sola prueba.** Lo que alguien publica a propósito ya no espera a que haya 3 equipos iguales. Sale en la app, con sus ajustes, y en la [página de resultados](https://github.com/JackGoldWind/streamer-tuner-tool/tree/datos). Puedes dejar de publicarlo cuando quieras.
+- **SCSKiller graba solo cuando tú lo pides.** Ese programa puede traer encendido «grabar en todos los juegos». La app ahora te avisa, te dice en cuántos está puesto y lo apaga con un clic, sin borrar lo ya grabado.
+- **El archivo bueno en los juegos de Capcom.** Si se elegía el archivo con los valores de fábrica (`local_config_default.ini`), la app usa ahora el que de verdad usa el juego, y sus ajustes salen con nombres más claros.
+
+**A tener en cuenta:** lo publicado tarda hasta unas 12 horas en verlo los demás. Los resultados que no publicas siguen saliendo solo en resúmenes de 3 equipos o más.
+
+**English**
+
+- **Publish your test with the game's settings.** After a just-playing test, or when opening it in the history, you'll see "Share this result": choose how you had it set, see the exact game settings that will be shown and publish it with one button. If it can't be published, the app says why. Before, it was dropped silently.
+- **One test is enough to be seen.** What someone publishes on purpose no longer waits for 3 matching PCs. It appears in the app, with its settings, and on the [results page](https://github.com/JackGoldWind/streamer-tuner-tool/tree/datos). You can stop publishing it at any time.
+- **SCSKiller records only when you ask.** That program may come with "record in all games" turned on. The app now warns you, tells you in how many games it's set and turns it off with one click, without deleting what was already recorded.
+- **The right file in Capcom games.** If the file with the factory values (`local_config_default.ini`) was chosen, the app now uses the one the game really uses, and its settings have clearer names.
+
+**Keep in mind:** others may take up to about 12 hours to see what you publish. Results you don't publish still only appear in summaries of 3 or more PCs.
+
 ## 0.28.2 — 2027-01-01
 
 **Español**

@@ -1,6 +1,6 @@
 [package]
 name = "streamer-tuner-tool"
-version = "0.28.2"
+version = "0.28.3"
 description = "Streamer Tuner Tool"
 license = "GPL-3.0-only"
 repository = "https://github.com/JackGoldWind/streamer-tuner-tool"
