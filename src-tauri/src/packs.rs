@@ -25,6 +25,8 @@ struct Pack {
     /// Rutas desde la carpeta del juego.
     files: Vec<String>,
     added: String,
+    /// De dónde salió: «nexus/107» o «gamebanana/442124».
+    source: String,
     /// Su carpeta dentro de la de los mods; vacía, la de su número.
     folder: String,
 }
@@ -322,7 +324,7 @@ impl Box {
         })
     }
 
-    fn add(&self, name: &str, from: &Path, files: &[(String, String)], picture: PathBuf, added: String) -> Res<()> {
+    fn add(&self, name: &str, from: &Path, files: &[(String, String)], picture: PathBuf, source: &str, added: String) -> Res<()> {
         let id = hex(&Sha256::digest(format!("{name}{added}{}", files.len())))[..12].to_string();
         let now = self.list()?;
         let store = free_folder(&self.base(&now), name);
@@ -340,7 +342,7 @@ impl Box {
             let to = self.image(&id);
             let _ = to.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::copy(picture, to));
         }
-        let pack = Pack { id, name: name.into(), on: true, files: files.iter().map(|f| f.1.clone()).collect(), added, folder };
+        let pack = Pack { source: source.to_string(), id, name: name.into(), on: true, files: files.iter().map(|f| f.1.clone()).collect(), added, folder };
         self.change(|l| {
             // La carpeta de un juego nuevo se decide una sola vez.
             l.place = now.place;
@@ -487,6 +489,7 @@ impl Box {
                 beaten_by: l.mods[i + 1..].iter().filter(|o| m.on && o.on && o.files.iter().any(|f| mine.contains(&f.to_lowercase()))).map(|o| o.name.clone()).collect(),
                 configs: m.files.iter().filter(|f| is_config(f) && !is_doc(f)).take(SHOWN).cloned().collect(),
                 picture: self.image(&m.id).is_file(),
+                source: m.source.clone(),
                 broken: m.on && m.files.iter().any(|f| !self.root.join(f).is_file()),
             }
         });
@@ -741,6 +744,12 @@ pub struct Choice {
 struct Waiting {
     name: String,
     game: String,
+    #[serde(default)]
+    source: String,
+}
+
+fn waited(shelf: &Shelf) -> Res<Waiting> {
+    std::fs::read(waiting(shelf).join("archivo.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).ok_or("mod_missing")
 }
 
 fn waiting(shelf: &Shelf) -> PathBuf {
@@ -757,7 +766,7 @@ fn pairs(files: &[String], part: Option<&str>, strip: &str, folder: &str) -> Vec
 
 fn preview(shelf: &Shelf, spot: &Spot, part: Option<String>) -> Res<Preview> {
     let dir = waiting(shelf);
-    let w: Waiting = std::fs::read(dir.join("archivo.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).ok_or("mod_missing")?;
+    let w = waited(shelf)?;
     if w.game != key_of(&spot.root) {
         return Err("mod_missing");
     }
@@ -800,7 +809,15 @@ fn preview(shelf: &Shelf, spot: &Spot, part: Option<String>) -> Res<Preview> {
     })
 }
 
-fn bring(shelf: &Shelf, spot: &Spot, file: &Path) -> Res<Preview> {
+/// Lo que ya se sabe de un mod al traerlo.
+#[derive(Default)]
+struct Known {
+    name: Option<String>,
+    source: Option<String>,
+    picture: Option<Vec<u8>>,
+}
+
+fn bring(shelf: &Shelf, spot: &Spot, file: &Path, known: Known) -> Res<Preview> {
     let dir = waiting(shelf);
     let _ = std::fs::remove_dir_all(&dir);
     let inside = dir.join("contenido");
@@ -815,8 +832,8 @@ fn bring(shelf: &Shelf, spot: &Spot, file: &Path) -> Res<Preview> {
         if all.is_empty() {
             return Err("mod_damaged");
         }
-        write_json_atomic(&dir.join("archivo.json"), &Waiting { name: nice_name(file), game: key_of(&spot.root) }).map_err(why)?;
-        if let Some(b) = picture_inside(&inside, &all).or_else(|| {
+        write_json_atomic(&dir.join("archivo.json"), &Waiting { name: known.name.unwrap_or_else(|| nice_name(file)), game: key_of(&spot.root), source: known.source.or_else(|| nexus_id(file).map(|i| format!("nexus/{i}"))).unwrap_or_default() }).map_err(why)?;
+        if let Some(b) = known.picture.or_else(|| picture_inside(&inside, &all)).or_else(|| {
             tell("image", 0, 0);
             crate::modsearch::picture_of(&spot.name, nexus_id(file)?)
         }) {
@@ -882,6 +899,7 @@ pub struct Row {
     beaten_by: Vec<String>,
     configs: Vec<String>,
     picture: bool,
+    source: String,
     broken: bool,
 }
 
@@ -935,10 +953,32 @@ pub async fn packs_list(game: String, exe: String, app: AppHandle) -> Result<Pac
 #[tauri::command]
 pub async fn packs_pick(game: String, exe: String, window: tauri::WebviewWindow, app: AppHandle) -> Result<Option<Preview>, String> {
     let owner = window.hwnd().map(|h| h.0 as isize).unwrap_or(0);
-    let downloads = std::env::var_os("USERPROFILE").map(|p| PathBuf::from(p).join("Downloads")).filter(|p| p.is_dir());
+    let downloads = crate::downloads::folder();
     let picked = tauri::async_runtime::spawn_blocking(move || ask_file(owner, downloads, Ask::Mod)).await.map_err(|_| "mod_failed")?;
     let Some(file) = picked else { return Ok(None) };
-    crate::mods::change(app, game, exe, move |shelf, spot| bring(shelf, spot, &file).map(Some)).await
+    crate::mods::change(app, game, exe, move |shelf, spot| bring(shelf, spot, &file, Known::default()).map(Some)).await
+}
+
+/// Trae un mod que el navegador acaba de bajar, de los que ofreció `downloads_look`.
+#[tauri::command]
+pub async fn packs_take(game: String, exe: String, name: String, site: String, app: AppHandle) -> Result<Preview, String> {
+    let (file, id) = crate::downloads::path_of(&name).ok_or("mod_missing")?;
+    crate::mods::change(app, game, exe, move |shelf, spot| bring(shelf, spot, &file, Known { source: id.map(|i| format!("nexus/{i}")), picture: id.and_then(|i| crate::modsearch::picture_now(&format!("{site}/{i}"))), name: None })).await
+}
+
+/// Baja un mod de GameBanana y lo deja listo para revisar.
+#[tauri::command]
+pub async fn packs_banana(game: String, exe: String, id: u64, file: u64, name: String, app: AppHandle) -> Result<Preview, String> {
+    crate::mods::change(app, game, exe, move |shelf, spot| {
+        let dir = shelf.root().join("descargas").join("gamebanana");
+        let name = name.trim().chars().take(80).collect::<String>();
+        let done = crate::banana::fetch(id, file, &dir).and_then(|f| {
+            bring(shelf, spot, &f, Known { name: (!name.is_empty()).then_some(name), source: Some(format!("gamebanana/{id}")), picture: crate::modsearch::picture_now(&format!("gamebanana/{id}")) })
+        });
+        let _ = std::fs::remove_dir_all(dir);
+        done
+    })
+    .await
 }
 
 #[tauri::command]
@@ -965,7 +1005,7 @@ fn add(shelf: &Shelf, spot: &Spot, name: &str, part: Option<String>, folder: &st
     let inside: Vec<String> = part.as_ref().map_or(files.clone(), |p| files.iter().filter_map(|f| f.strip_prefix(&format!("{p}\\"))).map(String::from).collect());
     let exe_dir = spot.dir.strip_prefix(&spot.root).map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
     let strip = plan(&inside, &exe_dir, &game_folders(&spot.root), &spot.root.file_name().unwrap_or_default().to_string_lossy()).strip;
-    Box::new(shelf, &spot.root).add(&name, &content, &pairs(&files, part.as_deref(), &strip, folder), waiting(shelf).join("imagen"), chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string())?;
+    Box::new(shelf, &spot.root).add(&name, &content, &pairs(&files, part.as_deref(), &strip, folder), waiting(shelf).join("imagen"), &waited(shelf)?.source, chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string())?;
     // Si traía varias carpetas, las demás esperan por si también las quiere.
     if part.is_none() {
         let _ = std::fs::remove_dir_all(waiting(shelf));

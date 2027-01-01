@@ -37,7 +37,7 @@ impl Bench {
         }
         self.n.set(self.n.get() + 1);
         let all: Vec<(String, String)> = files.iter().map(|f| (f.0.to_string(), f.0.to_string())).collect();
-        self.b.add(name, &from, &all, PathBuf::new(), self.n.get().to_string()).unwrap();
+        self.b.add(name, &from, &all, PathBuf::new(), "", self.n.get().to_string()).unwrap();
         self.b.list().unwrap().mods.last().unwrap().id.clone()
     }
 
@@ -110,7 +110,7 @@ fn a_failure_goes_back_to_how_it_was() {
     put(&from.join("data.pak"), "A");
     put(&from.join("zzz"), "x");
     let all = ["data.pak", "zzz"].map(|f| (f.to_string(), f.to_string()));
-    assert!(x.b.add("A", &from, &all, PathBuf::new(), "1".into()).is_err());
+    assert!(x.b.add("A", &from, &all, PathBuf::new(), "", "1".into()).is_err());
     assert_eq!(x.game(), before);
     assert!(x.b.list().unwrap().mods.is_empty());
 }
@@ -172,7 +172,7 @@ fn a_downloaded_zip_is_previewed_added_and_removed() {
     let spot = Spot::at(&root, "bin", "juego.exe");
     let file = tmp.path().join("Cargador-99-1-2.zip");
     zipped(&file, &[("dinput8.dll", "mod"), ("plugins/a.ini", "k=1"), ("README.txt", "hola")]);
-    let p = bring(&shelf, &spot, &file).unwrap();
+    let p = bring(&shelf, &spot, &file, Known::default()).unwrap();
     assert_eq!((p.name.as_str(), p.places[0].folder.as_str(), p.places[0].count, p.places[0].replaces.clone(), p.programs), ("Cargador", "bin", 2, vec!["bin\\dinput8.dll".to_string()], 1));
     assert_eq!(add(&shelf, &spot, "Cargador", None, "C:\\"), Err("invalid_value"));
     add(&shelf, &spot, "Cargador", None, "bin").unwrap();
@@ -183,7 +183,7 @@ fn a_downloaded_zip_is_previewed_added_and_removed() {
     assert_eq!(snapshot(&root), before);
     // Un archivo que intenta salirse no entra.
     zipped(&file, &[("../fuera.dll", "x")]);
-    assert_eq!(bring(&shelf, &spot, &file).err(), Some("mod_damaged"));
+    assert_eq!(bring(&shelf, &spot, &file, Known::default()).err(), Some("mod_damaged"));
     assert!(!tmp.path().join("app/fuera.dll").exists() && !waiting(&shelf).exists());
     assert_eq!(unpack(Path::new("instalar.exe"), tmp.path()), Err("mod_is_program"));
 }
@@ -314,7 +314,7 @@ fn a_bundle_is_added_folder_by_folder() {
     let spot = Spot::at(&root, "", "juego.exe");
     let file = tmp.path().join("Paquete.zip");
     zipped(&file, &[("Luz/a.bin", "a"), ("Niebla/b.bin", "b")]);
-    assert_eq!(bring(&shelf, &spot, &file).unwrap().parts, ["Luz", "Niebla"]);
+    assert_eq!(bring(&shelf, &spot, &file, Known::default()).unwrap().parts, ["Luz", "Niebla"]);
     add(&shelf, &spot, "Luz", Some("Luz".into()), "mods").unwrap();
     let rest = preview(&shelf, &spot, None).unwrap();
     assert!(rest.parts.is_empty() && rest.places[0].count == 1);
@@ -364,7 +364,7 @@ fn each_mod_keeps_its_picture() {
     let spot = Spot::at(&root, "", "juego.exe");
     let file = tmp.path().join("Luz.zip");
     zipped(&file, &[("dinput8.dll", "x"), ("foto.png", "no es imagen"), ("Preview.png", "\u{89}"), ("otra.jpg", "GIF89a")]);
-    assert!(bring(&shelf, &spot, &file).unwrap().picture);
+    assert!(bring(&shelf, &spot, &file, Known::default()).unwrap().picture);
     add(&shelf, &spot, "Luz", None, "").unwrap();
     let b = Box::new(&shelf, &root);
     let r = b.rows().unwrap();
@@ -373,4 +373,20 @@ fn each_mod_keeps_its_picture() {
     assert!(!b.image(&r[0].id).exists());
     let id = |n: &str| nexus_id(Path::new(n));
     assert_eq!((id("Mejor luz-1234-1-0-1712345678.zip"), id("Luz-2.zip"), id("Spider-Man-88-2-1712345678.7z")), (Some(1234), None, Some(88)));
+}
+
+#[test]
+fn remembers_where_each_mod_came_from() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (shelf, root) = (Shelf::at(tmp.path().join("app")), tmp.path().join("Juego"));
+    put(&root.join("juego.exe"), "x");
+    let spot = Spot::at(&root, "", "juego.exe");
+    let file = tmp.path().join("raro_v3.zip");
+    zipped(&file, &[("dinput8.dll", "x")]);
+    let known = Known { name: Some("Luz".into()), source: Some("gamebanana/7".into()), picture: Some(b"GIF89a".to_vec()) };
+    let p = bring(&shelf, &spot, &file, known).unwrap();
+    assert!(p.picture && p.name == "Luz" && file.is_file());
+    add(&shelf, &spot, &p.name, None, "").unwrap();
+    let r = Box::new(&shelf, &root).rows().unwrap();
+    assert_eq!((r[0].source.as_str(), r[0].picture), ("gamebanana/7", true));
 }

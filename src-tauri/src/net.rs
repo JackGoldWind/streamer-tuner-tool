@@ -81,7 +81,7 @@ fn downloadable(url: &str) -> bool {
 }
 
 /// Baja un archivo de la lista y lo entrega por trozos. Quien llama comprueba su huella.
-pub fn download(url: &str, mut each: impl FnMut(&[u8]) -> Result<(), &'static str>) -> Result<(), &'static str> {
+pub fn download(url: &str, each: impl FnMut(&[u8]) -> Result<(), &'static str>) -> Result<(), &'static str> {
     if !downloadable(url) {
         return Err("not_allowed");
     }
@@ -97,6 +97,10 @@ pub fn download(url: &str, mut each: impl FnMut(&[u8]) -> Result<(), &'static st
     if resp.status().as_u16() != 200 {
         return Err("network");
     }
+    pour(resp, each)
+}
+
+fn pour(mut resp: ureq::http::Response<ureq::Body>, mut each: impl FnMut(&[u8]) -> Result<(), &'static str>) -> Result<(), &'static str> {
     let mut body = resp.body_mut().as_reader();
     let mut buf = vec![0; 256 * 1024];
     loop {
@@ -108,7 +112,35 @@ pub fn download(url: &str, mut each: impl FnMut(&[u8]) -> Result<(), &'static st
 }
 
 /// Consulta de solo lectura a Nexus Mods.
-const IMAGES: &[&str] = &["https://staticdelivery.nexusmods.com/mods/", "https://images.nexusmods.com/mod-images/", "https://media.nexusmods.com/"];
+/// Consulta de solo lectura a GameBanana. `path` lo escribe `banana.rs`.
+pub fn banana(path: &str) -> Result<Vec<u8>, String> {
+    let mut r = agent().get(format!("https://gamebanana.com/apiv11/{path}")).call().map_err(|_| "network".to_string())?;
+    if r.status().as_u16() != 200 {
+        return Err("network".into());
+    }
+    r.body_mut().with_config().limit(4 * 1024 * 1024).read_to_vec().map_err(|_| "network".to_string())
+}
+
+fn banana_host(url: &str) -> bool {
+    url.strip_prefix("https://").and_then(|r| r.split(['/', '?', '#']).next()).is_some_and(|h| h == "gamebanana.com" || (h.ends_with(".gamebanana.com") && h.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-')))
+}
+
+/// Baja un archivo de GameBanana por su número, sin salir de sus servidores.
+pub fn banana_file(id: u64, each: impl FnMut(&[u8]) -> Result<(), &'static str>) -> Result<(), &'static str> {
+    let agent: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(DOWNLOAD_TIMEOUT)).timeout_connect(Some(TIMEOUT)).max_redirects(0).https_only(true).build().into();
+    let mut url = format!("https://gamebanana.com/dl/{id}");
+    for _ in 0..5 {
+        let r = agent.get(&url).call().map_err(|_| "network")?;
+        if r.status().is_redirection() {
+            url = r.headers().get("location").and_then(|l| l.to_str().ok()).filter(|u| banana_host(u)).ok_or("not_allowed")?.to_string();
+        } else {
+            return if r.status().as_u16() == 200 { pour(r, each) } else { Err("network") };
+        }
+    }
+    Err("network")
+}
+
+const IMAGES: &[&str] = &["https://images.gamebanana.com/img/ss/mods/", "https://staticdelivery.nexusmods.com/mods/", "https://images.nexusmods.com/mod-images/", "https://media.nexusmods.com/"];
 const MAX_IMAGE: u64 = 8_000_000;
 
 fn is_image_url(url: &str) -> bool {
@@ -244,6 +276,7 @@ mod tests {
         for u in ["http://media.nexusmods.com/a", "https://media.nexusmods.com.evil.com/a", "https://media.nexusmods.com/../a", "https://evil.com/a.jpg"] {
             assert!(!is_image_url(u), "{u}");
         }
+        assert!(banana_host("https://files.gamebanana.com/mods/a.zip") && !banana_host("https://gamebanana.com.evil.com/a") && !banana_host("https://evil.com/.gamebanana.com") && !banana_host("https://a@b.gamebanana.com/") && !banana_host("http://gamebanana.com/"));
         assert!(is_picture(b"RIFF1234WEBPx") && is_picture(b"GIF89a") && !is_picture(b"<svg") && !is_picture(b"RIFF"));
     }
 

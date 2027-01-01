@@ -1,5 +1,33 @@
 # Novedades · Changelog
 
+## 0.25.0 — 2027-01-01
+
+**Español**
+
+- **Descargar mods desde la app.** Cada resultado del buscador tiene un botón «Descargar».
+  - **GameBanana:** se descarga aquí mismo, sin cuenta. La app comprueba que el archivo llega entero y solo baja los que GameBanana da por limpios de virus.
+  - **Nexus Mods:** Nexus pide descargar desde su página. La app la abre, espera el archivo en tu carpeta Descargas y lo abre sola cuando termina.
+- **Nada se pone sin que lo veas.** Después de descargar, la app te enseña dónde va y qué cambia, como hasta ahora.
+- **La pestaña Mods está ordenada en tres partes:** «Mis mods» para administrarlos, «Buscar y descargar», y «Mejorar imagen» con OptiScaler, DLSS Enabler y RenoDX.
+- **Ya no confunde juegos de la misma saga.** Si no está seguro, el buscador no elige: te enseña los parecidos, o escribes tú el nombre, y lo recuerda.
+- **Sabes lo que ya tienes.** El buscador marca los mods que ya pusiste y te lleva a administrarlos.
+- **Imágenes +18.** Con la casilla +18 activada, otra casilla permite verlas sin difuminar. Viene apagada.
+
+**Falta probar** los mods en partidas reales y la espera de descargas de Nexus con un navegador de verdad. Si algo falla, cuéntalo en Issues.
+
+**English**
+
+- **Download mods from the app.** Every search result has a “Download” button.
+  - **GameBanana:** downloads right here, no account needed. The app checks that the file arrives complete and only downloads files GameBanana reports as free of viruses.
+  - **Nexus Mods:** Nexus requires downloading from its page. The app opens it, waits for the file in your Downloads folder and opens it by itself when it finishes.
+- **Nothing is added without you seeing it.** After downloading, the app shows where it goes and what it changes, as before.
+- **The Mods tab is now in three parts:** “My mods” to manage them, “Search and download”, and “Improve image” with OptiScaler, DLSS Enabler and RenoDX.
+- **No more mix-ups between games of the same series.** If it is not certain, the search does not choose: it shows similar games, or you type the name, and it remembers.
+- **You know what you already have.** The search marks the mods you already added and takes you to manage them.
+- **18+ images.** With the 18+ box on, another box lets you see them without blur. It is off by default.
+
+**Not yet tested:** mods in real matches, and waiting for Nexus downloads with a real browser. If something fails, tell us in Issues.
+
 ## 0.24.0 — 2027-01-01
 
 **Español**

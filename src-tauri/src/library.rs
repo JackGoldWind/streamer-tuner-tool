@@ -401,6 +401,11 @@ fn cover(cache: &Path, app: &str, wide: bool) -> Option<Vec<u8>> {
     })
 }
 
+#[cfg(test)]
+pub(crate) fn all_names() -> Vec<String> {
+    all().into_iter().map(|g| g.name).collect()
+}
+
 /// Vacío si no hay imagen.
 #[tauri::command]
 pub async fn game_cover(id: String, wide: bool) -> Result<tauri::ipc::Response, String> {

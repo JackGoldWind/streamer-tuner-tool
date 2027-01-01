@@ -1,6 +1,8 @@
-//! Buscador de mods de un juego en Nexus Mods. Solo busca y abre la página: bajar e instalar
-//! es cosa del usuario, con su cuenta. Se envía el nombre del juego y lo que escriba.
+//! Buscador de mods de un juego. En Nexus Mods solo busca y abre la página: sus reglas piden
+//! bajar desde la web, con la cuenta del usuario (`downloads.rs` espera el archivo). GameBanana
+//! sí deja bajar (`banana.rs`). Se envía el nombre del juego y lo que escriba.
 
+use crate::gamematch::{rank, related, spellings};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
@@ -10,42 +12,46 @@ const MAX_TEXT: usize = 60;
 #[derive(Serialize, Debug, Clone, PartialEq)]
 pub struct Site {
     /// Nombre del juego en la dirección de Nexus.
-    domain: String,
-    name: String,
-    mods: u64,
+    pub(crate) domain: String,
+    pub(crate) name: String,
+    pub(crate) mods: u64,
     #[serde(skip)]
-    number: u64,
+    pub(crate) number: u64,
 }
 
 #[derive(Serialize, Debug, PartialEq)]
 pub struct Found {
-    id: u64,
-    name: String,
-    summary: String,
-    author: String,
-    version: String,
-    downloads: u64,
-    likes: u64,
+    pub(crate) id: u64,
+    pub(crate) name: String,
+    pub(crate) summary: String,
+    pub(crate) author: String,
+    pub(crate) version: String,
+    pub(crate) downloads: u64,
+    pub(crate) likes: u64,
     /// AAAA-MM-DD.
-    updated: String,
+    pub(crate) updated: String,
     /// Solo para adultos: sale si el usuario lo pidió.
-    adult: bool,
+    pub(crate) adult: bool,
     /// Solo en los paquetes: su nombre en la dirección, cuántos mods trae y cuánto ocupan.
-    slug: Option<String>,
-    count: u64,
-    bytes: u64,
+    pub(crate) slug: Option<String>,
+    pub(crate) count: u64,
+    pub(crate) bytes: u64,
     /// Hay imagen: se pide con `modsearch_image`.
-    pic: bool,
+    pub(crate) pic: bool,
     #[serde(skip)]
-    image: String,
+    pub(crate) image: String,
 }
 
 #[derive(Serialize, Debug)]
 pub struct Page {
     /// El elegido va primero.
-    games: Vec<Site>,
-    total: u64,
-    mods: Vec<Found>,
+    pub(crate) games: Vec<Site>,
+    /// Si no, el juego no está claro: son parecidos y no se buscaron mods.
+    pub(crate) sure: bool,
+    pub(crate) total: u64,
+    /// Cuántos por página.
+    pub(crate) per: u32,
+    pub(crate) mods: Vec<Found>,
 }
 
 #[derive(Deserialize, Clone, Copy)]
@@ -56,28 +62,7 @@ pub enum Order {
     Updated,
 }
 
-/// Sin marcas ni lo que va entre paréntesis.
-fn plain(name: &str) -> String {
-    name.split('(').next().unwrap_or_default().to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect()
-}
-
-/// Lo que se busca primero y, si no sale nada, sin el subtítulo ni la edición.
-fn spellings(name: &str) -> Vec<String> {
-    let clean: String = name.chars().filter(|c| !"™®©\"*?\\".contains(*c)).map(|c| if "’‘`".contains(c) { '\'' } else { c }).collect();
-    let mut out = vec![clean.trim().to_string()];
-    for cut in [":", " - ", " – "] {
-        if let Some((a, _)) = clean.split_once(cut) {
-            out.push(a.trim().to_string());
-        }
-    }
-    let words: Vec<&str> = clean.split_whitespace().take_while(|w| !["remastered", "definitive", "complete", "goty", "edition", "deluxe", "enhanced", "ultimate"].contains(&w.to_lowercase().as_str())).collect();
-    out.push(words.join(" "));
-    let mut seen = std::collections::HashSet::new();
-    out.retain(|s| s.len() >= 3 && seen.insert(s.to_lowercase()));
-    out
-}
-
-fn text(v: &Value) -> String {
+pub(crate) fn text(v: &Value) -> String {
     v.as_str().unwrap_or_default().trim().to_string()
 }
 
@@ -96,16 +81,25 @@ fn good_domain(d: &str) -> bool {
     !d.is_empty() && d.len() <= 80 && d.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
 }
 
-/// El que se llama igual y, entre varios, el que más mods tiene.
-fn best_first(mut all: Vec<Site>, name: &str) -> Vec<Site> {
-    let want = plain(name);
-    all.sort_by_key(|s| (plain(&s.name) != want, std::cmp::Reverse(s.mods)));
-    all
+/// El usuario, mayor de edad, pidió ver sin difuminar las imágenes de adultos.
+static CLEAR: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub(crate) fn clear() -> bool {
+    CLEAR.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-/// Las de adultos, siempre la versión borrosa.
-fn picture(m: &Value) -> String {
-    if m["adultContent"] == false {
+#[tauri::command]
+pub fn modsearch_clear(on: bool) {
+    CLEAR.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub(crate) fn words_of(words: &str) -> String {
+    words.trim().chars().filter(|c| !"*?\\\"".contains(*c)).take(MAX_TEXT).collect()
+}
+
+/// Las de adultos, borrosas si no se pidió otra cosa.
+fn picture(m: &Value, clear: bool) -> String {
+    if clear || m["adultContent"] == false {
         let large = text(&m["thumbnailLargeUrl"]);
         if large.is_empty() { text(&m["thumbnailUrl"]) } else { large }
     } else {
@@ -130,6 +124,11 @@ fn remember(site: &str, all: &mut [Found]) {
     }
 }
 
+pub(crate) fn picture_now(key: &str) -> Option<Vec<u8>> {
+    let url = PICTURES.lock().unwrap_or_else(|e| e.into_inner()).get(key).cloned()?;
+    crate::net::image(&url)
+}
+
 /// Vacía si no hay.
 #[tauri::command]
 pub async fn modsearch_image(key: String) -> tauri::ipc::Response {
@@ -140,10 +139,10 @@ pub async fn modsearch_image(key: String) -> tauri::ipc::Response {
 
 /// Imagen de un mod bajado de Nexus, por el número que lleva su archivo.
 pub(crate) fn picture_of(game: &str, id: u64) -> Option<Vec<u8>> {
-    let site = find_games(game).ok()?.into_iter().next()?.number;
+    let site = find_games(game).ok().filter(|g| g.sure)?.all.into_iter().next()?.number;
     let filter = json!({ "gameId": [{ "value": site.to_string(), "op": "EQUALS" }], "modId": [{ "value": id.to_string(), "op": "EQUALS" }] });
     let v = ask("query($f:ModsFilter){mods(filter:$f,count:1){nodes{adultContent thumbnailUrl thumbnailLargeUrl thumbnailLargeBlurredUrl}}}", json!({ "f": filter })).ok()?;
-    crate::net::image(&picture(&v["mods"]["nodes"][0]))
+    crate::net::image(&picture(&v["mods"]["nodes"][0], clear()))
 }
 
 fn mods(v: &Value, adult: bool) -> (u64, Vec<Found>) {
@@ -164,7 +163,7 @@ fn mods(v: &Value, adult: bool) -> (u64, Vec<Found>) {
                 count: 0,
                 bytes: 0,
                 pic: false,
-                image: picture(m),
+                image: picture(m, clear()),
             })
         })
         .collect();
@@ -194,38 +193,64 @@ fn packs(v: &Value, adult: bool) -> (u64, Vec<Found>) {
                 count: number(&last["modCount"]),
                 bytes: number(&last["totalSize"]),
                 pic: false,
-                // Nexus no da una versión borrosa de las de adultos: esas van sin imagen.
-                image: if risky { String::new() } else { text(&m["tileImage"]["thumbnailUrl"]) },
+                // Nexus no da una versión borrosa de las de adultos: esas van sin imagen si no se pidió ver.
+                image: if risky && !clear() { String::new() } else { text(&m["tileImage"]["thumbnailUrl"]) },
             })
         })
         .collect();
     (v["collectionsV2"]["totalCount"].as_u64().unwrap_or(0), found)
 }
 
-fn find_games(name: &str) -> Result<Vec<Site>, &'static str> {
-    let mut games = Vec::new();
+/// Juegos de una página. Si `sure`, el primero es el del usuario; si no, son parecidos.
+#[derive(Debug)]
+pub(crate) struct Games {
+    pub(crate) all: Vec<Site>,
+    pub(crate) sure: bool,
+}
+
+/// Busca con cada forma del nombre hasta dar con el mismo juego.
+pub(crate) fn match_game(name: &str, mut ask: impl FnMut(&str) -> Result<Vec<Site>, &'static str>) -> Result<Games, &'static str> {
+    let mut all: Vec<Site> = Vec::new();
     for s in spellings(name) {
-        let v = ask("query($f:GamesSearchFilter){games(filter:$f,count:12){nodes{id name domainName modCount}}}", json!({ "f": { "name": [{ "value": s, "op": "WILDCARD" }] } }))?;
-        games = best_first(sites(&v), name);
-        if !games.is_empty() {
+        for g in ask(&s)? {
+            if !all.iter().any(|a| a.domain == g.domain) && (rank(name, &g.name).is_some() || related(name, &g.name)) {
+                all.push(g);
+            }
+        }
+        if all.iter().any(|g| rank(name, &g.name).is_some()) {
             break;
         }
     }
-    Ok(games)
+    all.sort_by_key(|g| (rank(name, &g.name).unwrap_or(u8::MAX), std::cmp::Reverse(g.mods)));
+    all.truncate(12);
+    Ok(Games { sure: all.first().is_some_and(|g| rank(name, &g.name).is_some()), all })
+}
+
+impl Games {
+    /// El que eligió el usuario va primero.
+    pub(crate) fn choose(&mut self, site: Option<&str>) {
+        if let Some(at) = self.all.iter().position(|g| Some(g.domain.as_str()) == site) {
+            self.all[..=at].rotate_right(1);
+            self.sure = true;
+        }
+    }
+}
+
+pub(crate) fn find_games(name: &str) -> Result<Games, &'static str> {
+    match_game(name, |s| Ok(sites(&ask("query($f:GamesSearchFilter){games(filter:$f,count:40){nodes{id name domainName modCount}}}", json!({ "f": { "name": [{ "value": s, "op": "WILDCARD" }] } }))?)))
 }
 
 fn search(name: &str, domain: Option<String>, words: &str, order: Order, page: u32, adult: bool, bundles: bool) -> Result<Page, &'static str> {
     let mut games = find_games(name)?;
-    if let Some(at) = domain.and_then(|d| games.iter().position(|g| g.domain == d)) {
-        games[..=at].rotate_right(1);
-    }
-    let Some(game) = games.first() else { return Ok(Page { games, total: 0, mods: vec![] }) };
+    games.choose(domain.as_deref());
+    let Games { all: games, sure } = games;
+    let Some(game) = games.first().filter(|_| sure) else { return Ok(Page { games, sure, total: 0, per: PAGE, mods: vec![] }) };
     let mut filter = json!({});
     filter[if bundles { "gameDomain" } else { "gameDomainName" }] = json!([{ "value": game.domain, "op": "EQUALS" }]);
     if !adult {
         filter["adultContent"] = json!([{ "value": false, "op": "EQUALS" }]);
     }
-    let words: String = words.trim().chars().filter(|c| !"*?\\\"".contains(*c)).take(MAX_TEXT).collect();
+    let words = words_of(words);
     if !words.is_empty() {
         filter["name"] = json!([{ "value": words, "op": "WILDCARD" }]);
     }
@@ -242,7 +267,7 @@ fn search(name: &str, domain: Option<String>, words: &str, order: Order, page: u
         )?;
         let (total, mut mods) = packs(&v, adult);
         remember(&game.domain, &mut mods);
-        return Ok(Page { games, total, mods });
+        return Ok(Page { games, sure, total, per: PAGE, mods });
     }
     let v = ask(
         "query($f:ModsFilter,$s:[ModsSort!],$n:Int,$o:Int){mods(filter:$f,sort:$s,count:$n,offset:$o){totalCount nodes{modId name summary author version downloads endorsements updatedAt status adultContent thumbnailUrl thumbnailLargeUrl thumbnailLargeBlurredUrl}}}",
@@ -250,12 +275,39 @@ fn search(name: &str, domain: Option<String>, words: &str, order: Order, page: u
     )?;
     let (total, mut mods) = mods(&v, adult);
     remember(&game.domain, &mut mods);
-    Ok(Page { games, total, mods })
+    Ok(Page { games, sure, total, per: PAGE, mods })
+}
+
+#[derive(Deserialize, Clone, Copy, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum Shop {
+    Nexus,
+    Gamebanana,
+}
+
+/// Juegos que se llaman igual que su versión antigua: (página, número en Steam, el suyo).
+const SAME_NAME: &[(Shop, &str, &str)] = &[(Shop::Gamebanana, "2124490", "22075"), (Shop::Gamebanana, "2050650", "18219")];
+
+fn known(shop: Shop, steam: Option<&str>) -> Option<String> {
+    SAME_NAME.iter().find(|k| k.0 == shop && Some(k.1) == steam).map(|k| k.2.to_string())
 }
 
 #[tauri::command]
-pub async fn modsearch(game: String, site: Option<String>, words: String, order: Order, page: u32, adult: bool, bundles: bool) -> Result<Page, String> {
-    let find = move || search(&crate::library::chosen(&game).ok_or("game_gone")?.name, site, &words, order, page, adult, bundles);
+pub async fn modsearch(shop: Shop, game: String, called: Option<String>, site: Option<String>, words: String, order: Order, page: u32, adult: bool, bundles: bool) -> Result<Page, String> {
+    let find = move || {
+        let g = crate::library::chosen(&game).ok_or("game_gone")?;
+        // El usuario puede escribir cómo se llama en esa página.
+        let typed = called.map(|c| words_of(&c)).filter(|c| !c.is_empty());
+        let site = site.or_else(|| typed.is_none().then(|| known(shop, g.app.as_deref()))?);
+        let name = typed.unwrap_or(g.name);
+        match shop {
+            Shop::Nexus => search(&name, site, &words, order, page, adult, bundles),
+            Shop::Gamebanana => crate::banana::search(&name, site, &words, order, page, adult).map(|mut p| {
+                remember("gamebanana", &mut p.mods);
+                p
+            }),
+        }
+    };
     tauri::async_runtime::spawn_blocking(find).await.map_err(|_| "network")?.map_err(String::from)
 }
 
@@ -264,6 +316,10 @@ pub async fn modsearch(game: String, site: Option<String>, words: String, order:
 pub enum Place {
     /// Un mod encontrado.
     Mod { site: String, id: u64 },
+    /// Los archivos para bajar de un mod de Nexus.
+    Files { site: String, id: u64 },
+    /// Un mod de GameBanana.
+    Banana { id: u64 },
     /// Un paquete encontrado.
     Pack { site: String, slug: String },
     /// Una página que añadió el usuario.
@@ -286,6 +342,8 @@ fn address(p: &Place, app: Option<&str>, name: &str) -> Option<String> {
     let query = encoded(name);
     match p {
         Place::Mod { site, id } => good_domain(site).then(|| format!("https://www.nexusmods.com/{site}/mods/{id}")),
+        Place::Files { site, id } => good_domain(site).then(|| format!("https://www.nexusmods.com/{site}/mods/{id}?tab=files")),
+        Place::Banana { id } => Some(format!("https://gamebanana.com/mods/{id}")),
         Place::Workshop => app.filter(|a| !a.is_empty() && a.bytes().all(|b| b.is_ascii_digit())).map(|a| format!("https://steamcommunity.com/app/{a}/workshop/")),
         Place::Gamebanana => Some(format!("https://gamebanana.com/search?_sSearchString={query}")),
         Place::Pack { site, slug } => (good_domain(site) && good_domain(slug)).then(|| format!("https://www.nexusmods.com/games/{site}/collections/{slug}")),
@@ -378,12 +436,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_same_name_goes_first_and_names_are_shortened() {
-        let s = |n: &str, mods| Site { domain: "a".into(), name: n.into(), mods, number: 0 };
-        let l = best_first(vec![s("Silent Hill 2: Director's Cut", 900), s("Silent Hill 2 (2001)", 3), s("Silent Hill 2 (2024)", 371)], "SILENT HILL 2");
-        assert_eq!(l[0].mods, 371);
-        assert_eq!(spellings("Marvel’s Spider-Man™ Remastered"), ["Marvel's Spider-Man Remastered", "Marvel's Spider-Man"]);
-        assert_eq!(spellings("NieR:Automata™")[1], "NieR");
+    fn picks_the_right_game_or_none() {
+        let s = |n: &str, mods: u64| Site { domain: format!("d{mods}"), name: n.into(), mods, number: 0 };
+        let g = match_game("SILENT HILL 2", |_| Ok(vec![s("Silent Hill 2: Director's Cut", 900), s("Silent Hill 2 (2001)", 3), s("Silent Hill 2 (2024)", 371), s("Silent Hill f", 9999)])).unwrap();
+        assert_eq!((g.all[0].mods, g.sure, g.all.len()), (371, true, 4));
+        let mut g = match_game("Resident Evil 0", |_| Ok(vec![s("Resident Evil 4 (2023)", 9000), s("Otro", 1)])).unwrap();
+        assert_eq!((g.sure, g.all.len()), (false, 1));
+        g.choose(Some("d9000"));
+        assert!(g.sure);
     }
 
     #[test]
@@ -449,5 +509,15 @@ mod tests {
         println!("{hosts:?} · {:?}", urls.iter().step_by(9).map(|u| crate::net::image(u).map(|b| b.len())).collect::<Vec<_>>());
         println!("por número: {:?}", picture_of("Cyberpunk 2077", 107).map(|b| b.len()));
         assert!(!search("Cyberpunk 2077", None, "graphics", Order::Updated, 0, false, true).unwrap().mods.is_empty());
+    }
+
+    /// Qué juego elige para cada uno de los instalados en este PC.
+    #[test]
+    #[ignore]
+    fn live_matches() {
+        for g in crate::library::all_names() {
+            let n = |l: Result<Games, &'static str>| l.map(|l| (l.sure, l.all.iter().take(3).map(|s| s.name.clone()).collect::<Vec<_>>()));
+            println!("{g} => N {:?} | G {:?}", n(find_games(&g)), n(crate::banana::find_games(&g)));
+        }
     }
 }

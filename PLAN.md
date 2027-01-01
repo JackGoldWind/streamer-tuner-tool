@@ -9,6 +9,7 @@
 **Reglas:** cada consejo sale de algo medido; ningún cambio se hace sin permiso ni sin copia; solo se comparten resultados con tu permiso.
 
 ### Hecho
+- Descargar mods desde la app: GameBanana directo y Nexus con espera en Descargas (0.25).
 - Mods: imágenes, perfiles, copias o enlaces, paquetes y más páginas (0.24).
 - Mods por juego: OptiScaler, DLSS Enabler, RenoDX, buscador, tus mods y vuelta a vainilla (0.23).
 - Nuevo diseño: bienvenida, tres pantallas de Inicio, colores y botón para optimizar cada juego (0.21).
@@ -42,6 +43,7 @@
 - Pruebas automáticas en cada cambio publicado.
 
 ### Falta comprobar con uso real
+- La espera de descargas de Nexus con un navegador de verdad.
 - Enlaces entre dos discos (piden el modo de desarrollador de Windows).
 - OptiScaler, RenoDX y los mods propios dentro de la partida, el instalador de DLSS Enabler y los .rar.
 - El botón «Optimizar este juego», visto dentro de la partida.
@@ -62,6 +64,7 @@
 **Rules:** every suggestion comes from something measured; nothing changes without permission and a backup; results are only shared with your permission.
 
 ### Done
+- Download mods from the app: GameBanana directly and Nexus by waiting in Downloads (0.25).
 - Mods: images, profiles, copies or links, packs and more sites (0.24).
 - Mods per game: OptiScaler, DLSS Enabler, RenoDX, search, your own mods and back to vanilla (0.23).
 - New design: welcome, three Home screens, colors and a button to optimize each game (0.21).
@@ -95,6 +98,7 @@
 - Automatic tests on every published change.
 
 ### Still to be checked in real use
+- Waiting for Nexus downloads with a real browser.
 - Links between two disks (they need Windows developer mode).
 - OptiScaler, RenoDX and your own mods inside a game, the DLSS Enabler installer and .rar files.
 - The “Optimize this game” button, seen inside the game.

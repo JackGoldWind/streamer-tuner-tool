@@ -988,7 +988,7 @@ export const modsCancel = () => invoke<void>("mods_cancel");
 export const modsPage = (what: ModId) => invoke<void>("mods_page", { what });
 export const modsFolder = (g: ModGame) => invoke<void>("mods_folder", g);
 
-export type PackRow = { id: string; name: string; on: boolean; added: string; count: number; replaced: number; beaten_by: string[]; configs: string[]; picture: boolean; broken: boolean };
+export type PackRow = { id: string; name: string; on: boolean; added: string; count: number; replaced: number; beaten_by: string[]; configs: string[]; picture: boolean; source: string; broken: boolean };
 export type DiskKind = "network" | "usb" | "hdd" | "ssd" | "nvme";
 export type ModPlace = { links: boolean; app: boolean; folder: string; game_disk: DiskKind | null; mods_disk: DiskKind | null; same: boolean; symlinks: boolean };
 export type Packs = { place: ModPlace; profiles: { id: string; name: string; count: number }[]; active: string | null; mods: PackRow[]; changed: boolean; tool: string | null; anticheat: Anticheat | null };
@@ -1015,14 +1015,26 @@ export const packsImagePick = (g: ModGame, id: string) => invoke<boolean>("packs
 export const packsTool = (id: string) => invoke<void>("packs_tool", { id });
 
 export type ModFound = { id: number; name: string; summary: string; author: string; version: string; downloads: number; likes: number; updated: string; adult: boolean; slug: string | null; count: number; bytes: number; pic: boolean };
-export type ModPage = { games: { domain: string; name: string; mods: number }[]; total: number; mods: ModFound[] };
-export const modsearch = (game: string, site: string | null, words: string, order: string, page: number, adult: boolean, bundles: boolean) => invoke<ModPage>("modsearch", { game, site, words, order, page, adult, bundles });
+export type ModPage = { games: { domain: string; name: string; mods: number }[]; sure: boolean; total: number; per: number; mods: ModFound[] };
+export type ModShop = "nexus" | "gamebanana";
+export const modsearch = (shop: ModShop, game: string, called: string | null, site: string | null, words: string, order: string, page: number, adult: boolean, bundles: boolean) => invoke<ModPage>("modsearch", { shop, game, called, site, words, order, page, adult, bundles });
+/** Ver sin difuminar las imágenes de adultos. */
+export const modsearchClear = (on: boolean) => invoke<void>("modsearch_clear", { on });
+export type BananaFile = { id: number; name: string; bytes: number; note: string; updated: string; clean: boolean };
+export const bananaFiles = (id: number) => invoke<BananaFile[]>("banana_files", { id });
+export const packsBanana = (g: ModGame, id: number, file: number, name: string) => invoke<PackPreview>("packs_banana", { ...g, id, file, name });
+/** Un mod que acaba de aparecer en Descargas. */
+export type Arrived = { name: string; bytes: number; sure: boolean; old: boolean };
+export const downloadsWatch = (id: number) => invoke<void>("downloads_watch", { id });
+export const downloadsLook = () => invoke<Arrived | null>("downloads_look");
+export const downloadsStop = () => invoke<void>("downloads_stop");
+export const packsTake = (g: ModGame, name: string, site: string) => invoke<PackPreview>("packs_take", { ...g, name, site });
 export const modsearchImage = (key: string) => invoke<ArrayBuffer>("modsearch_image", { key });
 export type OwnSite = { id: string; name: string };
 export const modsites = () => invoke<OwnSite[]>("modsites");
 export const modsitesAdd = (address: string) => invoke<void>("modsites_add", { address });
 export const modsitesRemove = (id: string) => invoke<void>("modsites_remove", { id });
-export const modsearchOpen = (game: string, place: "workshop" | "gamebanana" | "nexus" | "moddb" | "curseforge" | "thunderstore" | "github" | { mod: { site: string; id: number } } | { pack: { site: string; slug: string } } | { own: { id: string } }) => invoke<void>("modsearch_open", { game, place });
+export const modsearchOpen = (game: string, place: "workshop" | "gamebanana" | "nexus" | "moddb" | "curseforge" | "thunderstore" | "github" | { mod: { site: string; id: number } } | { files: { site: string; id: number } } | { banana: { id: number } } | { pack: { site: string; slug: string } } | { own: { id: string } }) => invoke<void>("modsearch_open", { game, place });
 
 export const profileRemove = (id: string) => invoke<void>("profile_remove", { id });
 export const shareRun = () => invoke<number>("share_run");
@@ -1060,7 +1072,7 @@ export const isGameSession = (r: Baseline | GameSession): r is GameSession => "i
 /** Qué vista arrancó la sesión en curso, para llevarle los errores que llegan por evento. */
 export const sessionOwner: { kind: "baseline" | "test" | null } = { kind: null };
 
-const KNOWN_ERRORS = ["mod_book", "mod_in_use", "mod_space", "mod_denied", "mod_failed", "mod_missing", "mod_name_taken", "mod_no_addon", "mod_changed", "mod_damaged", "mod_no_program", "mod_not_finished", "mod_blocked", "mod_latest", "mod_busy", "mod_anticheat", "mod_clash", "mod_rar", "mod_is_program", "mod_too_big", "mod_link_permission", "mod_link_disk", "mod_bad_folder", "mod_same_name", "mod_bad_site", "mod_bad_picture", "games_failed", "game_gone", "nv_unknown", "gf_missing", "gf_failed", "gf_backup", "gf_running", "gf_locked", "gf_readonly", "gf_no_fields", "gf_off_limits", "nv_missing", "nv_failed", "nv_ambiguous", "nv_backup", "profiles_unreadable", "share_off", "not_tested", "network", "rejected", 
+const KNOWN_ERRORS = ["mod_book", "mod_in_use", "mod_space", "mod_denied", "mod_failed", "mod_missing", "mod_name_taken", "mod_no_addon", "mod_changed", "mod_damaged", "mod_no_program", "mod_not_finished", "mod_blocked", "mod_latest", "mod_busy", "mod_anticheat", "mod_clash", "mod_rar", "mod_is_program", "mod_too_big", "mod_link_permission", "mod_link_disk", "mod_bad_folder", "mod_same_name", "mod_bad_site", "mod_bad_picture", "mod_unsafe", "mod_no_downloads", "games_failed", "game_gone", "nv_unknown", "gf_missing", "gf_failed", "gf_backup", "gf_running", "gf_locked", "gf_readonly", "gf_no_fields", "gf_off_limits", "nv_missing", "nv_failed", "nv_ambiguous", "nv_backup", "profiles_unreadable", "share_off", "not_tested", "network", "rejected", 
   "obs_not_connected",
   "session_running",
   "game_not_running",

@@ -1,6 +1,6 @@
 [package]
 name = "streamer-tuner-tool"
-version = "0.24.0"
+version = "0.25.0"
 description = "Streamer Tuner Tool"
 license = "GPL-3.0-only"
 repository = "https://github.com/JackGoldWind/streamer-tuner-tool"
@@ -30,6 +30,7 @@ chrono = { version = "0.4.45", default-features = false, features = ["clock", "s
 ureq = "3"
 rusqlite = { version = "0.37", features = ["bundled"] }
 sha2 = "0.10"
+md-5 = "0.10"
 sevenz-rust2 = { version = "0.30.0", default-features = false, features = ["util"] }
 zip = { version = "9.10.1", default-features = false, features = ["deflate"] }
 

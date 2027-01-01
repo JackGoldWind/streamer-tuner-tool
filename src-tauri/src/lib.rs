@@ -9,6 +9,7 @@ pub mod gamedvr;
 pub mod library;
 pub mod nvidia;
 pub mod gamefiles;
+mod gamematch;
 pub mod plaincfg;
 pub mod headset;
 pub mod issues;
@@ -16,7 +17,9 @@ pub mod modcfg;
 pub mod model;
 pub mod mods;
 pub mod modsearch;
-pub mod disks;
+pub mod banana;
+mod disks;
+mod downloads;
 mod packs;
 pub mod modstate;
 pub mod net;
@@ -201,6 +204,13 @@ pub fn run() {
             packs::packs_vanilla,
             packs::packs_config,
             packs::packs_tool,
+            packs::packs_take,
+            packs::packs_banana,
+            banana::banana_files,
+            modsearch::modsearch_clear,
+            downloads::downloads_watch,
+            downloads::downloads_look,
+            downloads::downloads_stop,
             packs::packs_image,
             packs::packs_image_pick,
             modsearch::modsearch_image,

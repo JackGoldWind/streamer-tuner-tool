@@ -303,3 +303,5 @@ label.stack textarea { font: inherit; color: var(--text); background: var(--bg);
 @media (max-width: 640px) { .mod-pic { width: 112px; } }
 .mod-choice input[type="radio"] { min-width: 0; width: auto; flex: none; margin: 0; }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.mod-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
+.mod-row > div > .row { margin-top: 6px; }
