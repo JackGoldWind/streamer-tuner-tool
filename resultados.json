@@ -1,5 +1,5 @@
-{"v":1,"updated":"2026-12-31","pcs":0,"rows":[
+{"v":1,"updated":"2027-01-01","pcs":1,"rows":[
 
 ],"play":[
-
+{"game":"re4.exe","gpu":"RTX 3070 Ti","vr":false,"width":1920,"height":1080,"quality":"high","upscale":"native","framegen":false,"mods":"none","pcs":1,"game_fps":203,"game_low":118,"gpu_pct":74,"up":0,"down":0,"settings":{"raw:AppAmbientOcclusion":"1","raw:AppAntiAliasQuality":"2","raw:AppBloom":"1","raw:AppBrightness_Dark":"0","raw:AppBrightness_Gamma":"10","raw:AppBrightness_Light":"20","raw:AppColorSpace":"0","raw:AppContactShadow":"1","raw:AppDepthOfField":"1","raw:AppDropPartsDisp":"0","raw:AppFragileQuality":"0","raw:AppFrameRate":"0","raw:AppHDRmode":"0","raw:AppImageQuality":"5","raw:AppLensDistorsion":"0","raw:AppLensFrare":"1","raw:AppMeshQuality":"3","raw:AppMotionBlur":"1","raw:AppMovieResolution":"1","raw:AppParticleLighting":"1","raw:AppRagdollDrawNum":"0","raw:AppRagdollQuality":"0","raw:AppRainQuality":"0","raw:AppRayTraceOnOff":"0","raw:AppRayTraceResolution":"0","raw:AppRefreshRate":"6","raw:AppRenderingMethod":"0","raw:AppResolution":"19","raw:AppRetargetMotion":"0","raw:AppSSRefrection":"1","raw:AppSSSSSetting":"1","raw:AppSafeAreaRatio":"100000","raw:AppShadowCache":"1","raw:AppShadowQuality":"3","raw:AppSpecificEffectQuality":"0","raw:AppSpecificLightQuality":"0","raw:AppStrandHair":"0","raw:AppTessellation":"0","raw:AppTextureFilterQuality":"3","raw:AppTextureQuality":"6","raw:AppUpScalingTypeFSR1":"0","raw:AppUpScalingTypeFSR2":"3","raw:AppVolumeLightQuality":"2","raw:AppVsync":"1","raw:AppWindowMode":"1"}}
 ]}
