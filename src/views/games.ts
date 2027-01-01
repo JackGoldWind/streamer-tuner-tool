@@ -43,7 +43,9 @@ import { mountNvidia } from "./nvidia";
 import { coverUrl } from "./covers";
 import { mountOptimize } from "./optimize";
 import { mountPicker, type Picked } from "./picker";
+import { playButton } from "./play";
 import { mountProfiles } from "./profiles";
+import { mountShaders } from "./shaders";
 import { mountGameVrCard } from "./vrsearch";
 
 const MANUAL = "__manual__";
@@ -307,6 +309,7 @@ export function mountGames(
     panels.hidden = mine?.exe === null;
     replace(heading, mine?.name ?? (exe ? toolName(exe) : t("tab.games")));
     picker.mark(exe?.toLowerCase() ?? null);
+    play.refresh();
     art.style.backgroundImage = "";
     head.classList.remove("with-art");
     if (!mine) return;
@@ -472,6 +475,7 @@ export function mountGames(
     if (!modsBox.parentElement?.hidden) void mods.refresh();
     shownExe = chosen()?.exe ?? null;
     void optimize.refresh();
+    void shaders.refresh();
     void gameFile.refresh();
     void nvidia.refresh();
   };
@@ -535,7 +539,10 @@ export function mountGames(
   );
   const modsBox = h("div");
   const mods = mountMods(modsBox, { game: () => chosen()?.exe ?? null, id: gameId, name: () => current()?.name ?? null });
-  const GROUPS = { opt: [optBox], more: [fileBox, nvidiaBox], mods: [modsBox], test: [testBox, resultBox, historyBox, lagGuide()], profiles: [profilesBox, othersBox], vr: [vrCard.el] };
+  const shadersBox = h("div", { class: "card" });
+  const shaders = mountShaders(shadersBox, { game: () => chosen()?.exe ?? null, id: gameId });
+  const play = playButton({ id: () => current()?.id ?? null, exe: () => current()?.exe ?? null, name: () => current()?.name ?? null });
+  const GROUPS = { opt: [optBox, shadersBox], more: [fileBox, nvidiaBox], mods: [modsBox], test: [testBox, resultBox, historyBox, lagGuide()], profiles: [profilesBox, othersBox], vr: [vrCard.el] };
   type Group = keyof typeof GROUPS;
   const tabs = {} as Record<Group, HTMLElement>;
   const groups = {} as Record<Group, HTMLElement>;
@@ -549,7 +556,10 @@ export function mountGames(
       rtssAsked = true;
       void detectEnvironment().then((e) => (noRtss.checked = !e.rtss_running), () => undefined);
     }
-    if (id === "opt") void optimize.refresh();
+    if (id === "opt") {
+      void optimize.refresh();
+      void shaders.refresh();
+    }
     if (id === "mods") void mods.refresh();
     if (id === "more") {
       void nvidia.refresh();
@@ -563,7 +573,7 @@ export function mountGames(
   panels.append(...Object.values(groups));
   onPrefs((p) => (tabs.vr.hidden = !p.vr));
   const head = h("header", { class: "game-head" }, art, h("div", null, heading, picker.status));
-  replace(root, h("div", { class: "games" }, picker.el, h("div", { class: "game-main" }, head, h("nav", { class: "tabs", role: "tablist" }, ...Object.values(tabs)), progress.el, panels)));
+  replace(root, h("div", { class: "games" }, picker.el, h("div", { class: "game-main" }, head, h("div", { class: "tabs-bar" }, h("nav", { class: "tabs", role: "tablist" }, ...Object.values(tabs)), play.el), play.status, progress.el, panels)));
   showTab("opt");
 
   paintObs();

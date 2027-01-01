@@ -50,13 +50,30 @@ struct Profile {
     /// Todos, por orden.
     order: Vec<String>,
     on: BTreeSet<String>,
+    /// Los que tenía encendidos en Reloaded-II. Sin dato si el juego no estaba allí.
+    reloaded: Option<Vec<String>>,
 }
 
+/// Los `.pak` de RE Engine se guardan con su nombre, pero el juego los carga por número, seguidos.
+/// El número se decide al ponerlos: así, al apagar uno no queda un hueco.
+const PAKS: &str = "re_paks\\";
+
+pub(crate) fn is_re(root: &Path) -> bool {
+    root.join("re_chunk_000.pak").is_file()
+}
+
+/// Delante del número. Los juegos más nuevos numeran otro archivo.
+fn pak_stem(root: &Path) -> &'static str {
+    if root.join("re_chunk_000.pak.sub_000.pak").is_file() { "re_chunk_000.pak.sub_000.pak.patch_" } else { "re_chunk_000.pak.patch_" }
+}
+
+/// Así empieza el origen de las herramientas que pone `kit.rs`.
+const TOOL: &str = "tool/";
 const MAX_PROFILES: usize = 30;
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 #[serde(default)]
-struct List {
+pub(crate) struct List {
     /// Por orden: si dos cambian lo mismo, manda el último.
     mods: Vec<Pack>,
     /// Archivo tocado (en minúsculas) → si el juego ya lo tenía; la copia está en `originales`.
@@ -74,6 +91,11 @@ struct List {
 }
 
 impl List {
+    /// Nombre de una herramienta puesta por la app y si está encendida.
+    pub(crate) fn tool(&self, id: &str) -> Option<(String, bool)> {
+        self.mods.iter().find(|m| m.source.strip_prefix(TOOL) == Some(id)).map(|m| (m.name.clone(), m.on))
+    }
+
     fn save_active(&mut self) {
         let Some(p) = self.profiles.iter_mut().find(|p| Some(&p.id) == self.active.as_ref()) else { return };
         p.order = self.mods.iter().map(|m| m.id.clone()).collect();
@@ -84,7 +106,8 @@ impl List {
         let p = self.profiles.iter().find(|p| p.id == id).ok_or("mod_missing")?.clone();
         // Los que se trajeron después de guardarlo van al final, apagados.
         self.mods.sort_by_key(|m| p.order.iter().position(|o| *o == m.id).unwrap_or(usize::MAX));
-        self.mods.iter_mut().for_each(|m| m.on = p.on.contains(&m.id));
+        // Las herramientas no son de un perfil: sin ellas, los mods de los demás no irían.
+        self.mods.iter_mut().filter(|m| !m.source.starts_with(TOOL)).for_each(|m| m.on = p.on.contains(&m.id));
         self.active = Some(p.id);
         Ok(())
     }
@@ -99,8 +122,16 @@ struct Wish {
     library: Option<PathBuf>,
 }
 
+/// Qué mod pone un archivo, dónde y cómo se llama en la carpeta del mod.
+struct Want {
+    by: String,
+    to: String,
+    from: String,
+}
+type Wanted = BTreeMap<String, Want>;
+
 /// Los mods de un juego.
-struct Box {
+pub(crate) struct Box {
     home: PathBuf,
     root: PathBuf,
     /// Archivo con lo último que eligió el usuario.
@@ -144,9 +175,13 @@ fn is_config(name: &str) -> bool {
     [".ini", ".cfg", ".json", ".toml", ".xml", ".conf", ".yaml", ".yml", ".lua", ".txt"].iter().any(|e| name.to_lowercase().ends_with(e))
 }
 
-fn is_doc(path: &str) -> bool {
+pub(crate) fn is_doc(path: &str) -> bool {
     if crate::minecraft::placed(path) {
         return false;
+    }
+    // La ficha que leen Fluffy Mod Manager y la app, no un archivo del juego.
+    if path.rsplit('\\').next().is_some_and(|n| n.eq_ignore_ascii_case("modinfo.ini")) {
+        return true;
     }
     let n = path.rsplit('\\').next().unwrap_or(path).to_lowercase();
     ["readme", "read me", "leeme", "changelog", "license", "licence", "credits", "instructions"].iter().any(|s| n.starts_with(s)) || [".url", ".nfo", ".md", ".pdf", ".docx"].iter().any(|e| n.ends_with(e)) || (!path.contains('\\') && [".png", ".jpg", ".jpeg", ".webp", ".txt"].iter().any(|e| n.ends_with(e)))
@@ -201,16 +236,38 @@ impl Box {
         self.home.join("originales").join(key)
     }
 
+    /// ¿Lo que hay ahí lo puso la app y nadie lo ha cambiado?
+    fn is_ours(&self, l: &List, key: &str, path: &Path) -> bool {
+        l.placed.get(key).is_some_and(|p| {
+            disks::links_to(path, &p.from) || (!p.sha.is_empty() && p.from.metadata().ok().map(|m| m.len()) == path.metadata().ok().map(|m| m.len()) && sha_of(path).as_ref() == Some(&p.sha))
+        })
+    }
+
+    /// Primer número libre detrás de los que trae el juego.
+    fn first_pak(&self, l: &List) -> usize {
+        let stem = pak_stem(&self.root);
+        let names = std::fs::read_dir(&self.root).into_iter().flatten().flatten().map(|e| e.file_name().to_string_lossy().to_lowercase());
+        let taken = names.filter_map(|n| n.strip_prefix(stem)?.strip_suffix(".pak")?.parse::<usize>().ok().map(|i| (i, n.clone())));
+        taken.filter(|(_, n)| !self.is_ours(l, n, &self.root.join(n))).map(|(i, _)| i).max().unwrap_or(0) + 1
+    }
+
     /// Deja el juego como dice la lista. Si algo falla a medias, lo ya hecho queda apuntado y se puede repetir.
     fn apply(&self, l: &mut List) -> Res<()> {
-        let mut want: BTreeMap<String, (String, String)> = BTreeMap::new();
+        let mut want = Wanted::new();
+        let mut pak = if l.mods.iter().any(|m| m.on && m.files.iter().any(|f| f.starts_with(PAKS))) { self.first_pak(l) } else { 1 };
         for m in l.mods.iter().filter(|m| m.on) {
             for f in &m.files {
-                want.insert(f.to_lowercase(), (m.id.clone(), f.clone()));
+                let to = if f.starts_with(PAKS) {
+                    pak += 1;
+                    format!("{}{:03}.pak", pak_stem(&self.root), pak - 1)
+                } else {
+                    f.clone()
+                };
+                want.insert(to.to_lowercase(), Want { by: m.id.clone(), to, from: f.clone() });
             }
         }
         // Antes de tocar nada, los originales.
-        for (key, (_, rel)) in &want {
+        for (key, Want { to: rel, .. }) in &want {
             if !l.originals.contains_key(key) {
                 let from = self.root.join(rel);
                 if from.is_dir() {
@@ -235,12 +292,12 @@ impl Box {
         if sha_of(&to) == sha_of(from) { Ok(()) } else { Err("mod_failed") }
     }
 
-    fn write_all(&self, l: &mut List, want: &BTreeMap<String, (String, String)>) -> Res<()> {
+    fn write_all(&self, l: &mut List, want: &Wanted) -> Res<()> {
         let all: BTreeSet<String> = want.keys().chain(l.originals.keys()).cloned().collect();
         let total = all.len() as u64;
         for (n, key) in all.into_iter().enumerate() {
             tell("copy", n as u64, total);
-            let rel = want.get(&key).map_or(&key, |(_, r)| r).clone();
+            let rel = want.get(&key).map_or(&key, |w| &w.to).clone();
             let path = as_written(self.root.join(&rel));
             let before = l.placed.get(&key).cloned();
             // Un enlace nuestro no es del juego, aunque su disco no esté conectado.
@@ -262,9 +319,9 @@ impl Box {
                     }
                 }
             }
-            if let Some((by, _)) = want.get(&key) {
+            if let Some(Want { by, from: inside, .. }) = want.get(&key) {
                 let m = l.mods.iter().find(|m| m.id == *by).ok_or("mod_missing")?;
-                let from = self.store(l, m).join(&rel);
+                let from = self.store(l, m).join(inside);
                 if !from.is_file() {
                     return Err("mod_missing");
                 }
@@ -453,8 +510,8 @@ impl Box {
         })
     }
 
-    /// Nuevo, con los mods tal como están ahora.
-    fn new_profile(&self, name: &str) -> Res<()> {
+    /// Nuevo, con los mods tal como están ahora o, en blanco, con todos apagados.
+    fn new_profile(&self, name: &str, blank: bool) -> Res<()> {
         let mut l = self.list()?;
         let name: String = name.trim().chars().take(40).collect();
         if name.is_empty() || l.profiles.len() >= MAX_PROFILES {
@@ -465,9 +522,16 @@ impl Box {
         }
         let id = (1..).map(|n| format!("p{n}")).find(|i| l.profiles.iter().all(|p| p.id != *i)).unwrap_or_default();
         l.profiles.push(Profile { id: id.clone(), name, ..Default::default() });
-        l.active = Some(id);
+        l.active = Some(id.clone());
         l.save_active();
-        self.keep(&l)
+        if !blank {
+            return self.keep(&l);
+        }
+        let fresh = l.profiles.pop().map(|p| Profile { on: BTreeSet::new(), reloaded: Some(vec![]), ..p }).ok_or("mod_failed")?;
+        self.change(|l| {
+            l.profiles.push(fresh);
+            l.wear(&id)
+        })
     }
 
     /// Los mods se quedan como están.
@@ -481,7 +545,15 @@ impl Box {
     fn rows(&self) -> Res<Vec<Row>> {
         let l = self.list()?;
         let rows = l.mods.iter().enumerate().map(|(i, m)| {
-            let mine: BTreeSet<String> = m.files.iter().map(|f| f.to_lowercase()).collect();
+            // Dos `.pak` nunca se pisan: cada uno tiene su número.
+            let mine: BTreeSet<String> = m.files.iter().filter(|f| !f.starts_with(PAKS)).map(|f| f.to_lowercase()).collect();
+            let there = |f: &String| {
+                if !f.starts_with(PAKS) {
+                    return self.root.join(f).is_file();
+                }
+                let from = self.store(&l, m).join(f);
+                l.placed.iter().any(|(k, p)| p.from == from && self.root.join(k).is_file())
+            };
             Row {
                 id: m.id.clone(),
                 name: m.name.clone(),
@@ -493,11 +565,32 @@ impl Box {
                 configs: m.files.iter().filter(|f| is_config(f) && !is_doc(f)).take(SHOWN).cloned().collect(),
                 picture: self.image(&m.id).is_file(),
                 source: m.source.clone(),
-                broken: m.on && m.files.iter().any(|f| !self.root.join(f).is_file()),
+                broken: m.on && !m.files.iter().all(there),
             }
         });
         Ok(rows.collect())
     }
+}
+
+/// Pone una herramienta, o cambia la que había por la nueva.
+pub(crate) fn put_tool(shelf: &Shelf, spot: &Spot, id: &str, name: &str, from: &Path, files: &[(String, String)]) -> Res<()> {
+    let (b, source) = (Box::new(shelf, &spot.root), format!("{TOOL}{id}"));
+    let ours: BTreeSet<String> = shelf.placed_in(&spot.root).iter().map(|p| p.to_lowercase()).collect();
+    if files.iter().any(|f| ours.contains(&f.1.to_lowercase())) {
+        return Err("mod_clash");
+    }
+    let before: Vec<String> = b.list()?.mods.iter().filter(|m| m.source == source).map(|m| m.id.clone()).collect();
+    b.add(name, from, files, PathBuf::new(), &source, today())?;
+    before.iter().try_for_each(|old| b.remove(old))
+}
+
+/// ¿Hay algún mod encendido con archivos ahí dentro?
+pub(crate) fn uses(l: &List, top: &str) -> bool {
+    l.mods.iter().any(|m| m.on && m.files.iter().any(|f| f.to_lowercase().starts_with(top)))
+}
+
+pub(crate) fn listed(shelf: &Shelf, root: &Path) -> Res<List> {
+    Box::new(shelf, root).list()
 }
 
 /// Archivos del juego que ahora son de estos mods.
@@ -548,12 +641,110 @@ fn game_folders(root: &Path) -> Vec<String> {
     out
 }
 
-/// En Minecraft ya se ordenó al abrirlo.
-fn plan_for(root: &Path, files: &[String], exe_dir: &str, folders: &[String], game: &str) -> Plan {
+/// Un mod de RE Engine: carpetas del juego o un `.pak`, dentro de las que lo envuelvan.
+fn plan_re(files: &[String]) -> Option<Plan> {
+    let real: Vec<&str> = files.iter().map(String::as_str).filter(|f| !is_doc(f)).collect();
+    let mut strip = String::new();
+    for _ in 0..4 {
+        let rest: Vec<String> = real.iter().filter_map(|f| f.strip_prefix(strip.as_str())).map(str::to_lowercase).collect();
+        let tops: BTreeSet<&str> = rest.iter().filter_map(|f| top(f)).collect();
+        if tops.contains("natives") || tops.contains("reframework") || rest.iter().any(|f| top(f).is_none() && (f.ends_with(".pak") || f == "dinput8.dll")) {
+            return Some(Plan { strip, places: vec![Spotted { folder: String::new(), sure: true }] });
+        }
+        // Con las mayúsculas de verdad.
+        let first = real.first()?.strip_prefix(strip.as_str()).and_then(top)?;
+        if tops.len() != 1 || rest.iter().any(|f| top(f).is_none()) {
+            return None;
+        }
+        strip = format!("{strip}{first}\\");
+    }
+    None
+}
+
+/// Carpeta propia dentro de `mods`, como la leen HedgeModManager, SA Mod Manager y Shin Ryu Mod Manager.
+fn plan_named(files: &[String], base: &str, mark: Option<&str>, name: &str) -> Option<Plan> {
+    let real: Vec<&str> = files.iter().map(String::as_str).filter(|f| !is_doc(f)).collect();
+    let strip = match mark {
+        // La ficha del mod dice cuál es su carpeta.
+        Some(m) => {
+            let at = real.iter().filter(|f| f.rsplit('\\').next().is_some_and(|n| n.eq_ignore_ascii_case(m))).min_by_key(|f| f.matches('\\').count())?;
+            at[..at.len() - m.len()].to_string()
+        }
+        None => {
+            if real.iter().any(|f| is_program(f)) {
+                return None;
+            }
+            let mut strip = String::new();
+            for _ in 0..2 {
+                let tops: BTreeSet<Option<&str>> = real.iter().map(|f| f.strip_prefix(strip.as_str()).and_then(top)).collect();
+                match tops.into_iter().next() {
+                    Some(Some(t)) if real.iter().all(|f| f.strip_prefix(strip.as_str()).is_some_and(|r| top(r) == Some(t))) => strip = format!("{strip}{t}\\"),
+                    _ => break,
+                }
+                if !strip.to_lowercase().ends_with("mods\\") {
+                    break;
+                }
+            }
+            strip
+        }
+    };
+    let own = strip.trim_end_matches('\\').rsplit('\\').next().filter(|n| !n.is_empty() && !n.eq_ignore_ascii_case("mods")).unwrap_or(name);
+    let own = clean_name(own);
+    (!own.is_empty()).then(|| Plan { strip, places: vec![Spotted { folder: under(base, &format!("mods\\{own}")), sure: true }] })
+}
+
+fn clean_name(name: &str) -> String {
+    let n: String = name.chars().filter(|c| !c.is_control() && !"<>:\"/\\|?*".contains(*c)).take(60).collect();
+    n.trim().trim_end_matches('.').to_string()
+}
+
+fn under(base: &str, rest: &str) -> String {
+    if base.is_empty() { rest.to_string() } else { format!("{base}\\{rest}") }
+}
+
+/// Un mod de UE4SS: una carpeta con `Scripts\\main.lua` o `dlls\\main.dll`. Si ya trae su ruta completa, vale la general.
+fn plan_script(files: &[String], exe_dir: &str, name: &str) -> Option<Plan> {
+    let low = |f: &String| format!("\\{}", f.to_lowercase());
+    if files.iter().any(|f| low(f).contains("\\ue4ss\\") || low(f).contains("\\binaries\\win64\\") || [".pak", ".ucas", "\\dwmapi.dll"].iter().any(|e| low(f).ends_with(e))) {
+        return None;
+    }
+    let (f, tail) = files.iter().find_map(|f| ["\\scripts\\main.lua", "\\dlls\\main.dll"].iter().find(|e| low(f).ends_with(**e)).map(|e| (f, e.len())))?;
+    // Sin la barra que se le puso delante para comparar.
+    let strip = f[..(f.len() + 1 - tail)].to_string();
+    let own = strip.trim_end_matches('\\').rsplit('\\').next().filter(|n| !n.is_empty() && !n.eq_ignore_ascii_case("mods")).map_or_else(|| clean_name(name), String::from);
+    (!own.is_empty()).then(|| Plan { strip, places: vec![Spotted { folder: under(exe_dir, &format!("ue4ss\\Mods\\{own}")), sure: true }] })
+}
+
+/// Un mod de Unity suelto: BepInEx lee `BepInEx\\plugins` y MelonLoader, `Mods`.
+fn plan_unity(files: &[String], exe_dir: &str, native: bool, name: &str) -> Option<Plan> {
+    let real: Vec<&str> = files.iter().map(String::as_str).filter(|f| !is_doc(f)).collect();
+    let loose = real.iter().any(|f| top(f).is_none() && f.to_lowercase().ends_with(".dll") && !EXE_FILES.contains(&f.to_lowercase().as_str()));
+    let known = real.iter().filter_map(|f| top(f)).any(|t| ["bepinex", "melonloader", "mods", "plugins", "userlibs"].contains(&t.to_lowercase().as_str()));
+    let own = clean_name(name);
+    if !loose || known || own.is_empty() {
+        return None;
+    }
+    let folder = if native { "Mods".to_string() } else { format!("BepInEx\\plugins\\{own}") };
+    Some(Plan { strip: String::new(), places: vec![Spotted { folder: under(exe_dir, &folder), sure: true }] })
+}
+
+/// En Minecraft ya se ordenó al abrirlo. `name`: el del mod, por si no trae carpeta propia.
+fn plan_for(spot: &Spot, files: &[String], folders: &[String], name: &str) -> Plan {
+    let root = &spot.root;
+    let exe_dir = spot.dir.strip_prefix(root).map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
     if crate::minecraft::is_craft(root) {
         return Plan { strip: String::new(), places: vec![Spotted { folder: String::new(), sure: true }] };
     }
-    plan(files, exe_dir, folders, game)
+    let own = match crate::kit::family(&spot.name) {
+        _ if is_re(root) => plan_re(files),
+        Some("hedge" | "samanager") => plan_named(files, "", Some("mod.ini"), name),
+        Some("ryu") => plan_named(files, &exe_dir, None, name),
+        Some(_) => None,
+        None if crate::gamefiles::is_unreal(root) => plan_script(files, &exe_dir, name),
+        None if spot.dir.join("UnityPlayer.dll").is_file() => plan_unity(files, &exe_dir, spot.dir.join("GameAssembly.dll").is_file(), name),
+        None => None,
+    };
+    own.unwrap_or_else(|| plan(files, &exe_dir, folders, &root.file_name().unwrap_or_default().to_string_lossy()))
 }
 
 fn plan(files: &[String], exe_dir: &str, folders: &[String], game: &str) -> Plan {
@@ -610,6 +801,10 @@ fn plan(files: &[String], exe_dir: &str, folders: &[String], game: &str) -> Plan
 /// Carpetas entre las que hay que elegir cuando el mod trae varias versiones.
 fn parts(files: &[String]) -> Vec<String> {
     let real: Vec<&str> = files.iter().map(String::as_str).filter(|f| !is_doc(f)).collect();
+    // Carpetas del propio juego o de su herramienta: van todas juntas.
+    if real.iter().any(|f| f.split('\\').take(2).any(|d| ROOT_FOLDERS.contains(&d.to_lowercase().as_str()))) {
+        return vec![];
+    }
     if let Some(t) = real.first().and_then(|f| top(f)).map(|t| format!("{t}\\")) {
         if real.iter().all(|f| f.starts_with(&t) && f[t.len()..].contains('\\')) {
             let inner: BTreeSet<String> = real.iter().filter_map(|f| top(&f[t.len()..]).map(|p| format!("{t}{p}"))).collect();
@@ -620,38 +815,15 @@ fn parts(files: &[String]) -> Vec<String> {
     if tops.len() > 1 && real.iter().all(|f| f.contains('\\')) { tops.into_iter().map(String::from).collect() } else { vec![] }
 }
 
-/// Herramienta pensada para ese juego cuando sus mods necesitan algo más que copiar archivos.
-fn better(root: &Path, name: &str, files: &[String]) -> Option<&'static str> {
-    let n: String = name.to_lowercase().chars().filter(|c| c.is_alphanumeric() || *c == ' ').collect();
-    let is = |l: &[&str]| l.iter().any(|x| n.contains(x));
-    let low = |e: &str| files.iter().any(|f| f.to_lowercase().ends_with(e) || f.to_lowercase().contains(e));
-    if low("fomod\\moduleconfig.xml") || is(&["skyrim", "fallout 4", "fallout new vegas", "fallout 3", "starfield", "oblivion", "morrowind"]) {
-        Some("mo2")
-    } else if root.join("re_chunk_000.pak").is_file() {
-        Some("fluffy")
-    } else if is(&["persona 3 reload", "persona 4", "persona 5", "sonic heroes", "metaphor refantazio"]) {
-        Some("reloaded")
-    } else if is(&["sonic frontiers", "sonic generations", "sonic x shadow", "sonic unleashed"]) {
-        Some("hedge")
-    } else if is(&["yakuza", "like a dragon", "judgment"]) {
-        Some("ryu")
-    } else if is(&["stardew valley"]) {
-        Some("smapi")
-    } else {
-        None
-    }
+/// Instalador con preguntas: esta app no sabe hacerlas.
+fn is_guided(files: &[String]) -> bool {
+    files.iter().any(|f| f.to_lowercase().ends_with("fomod\\moduleconfig.xml"))
 }
 
 fn tool_page(id: &str) -> Option<&'static str> {
     Some(match id {
-        "mo2" => "https://github.com/ModOrganizer2/modorganizer/releases/latest",
-        "fluffy" => "https://www.fluffyquack.com/",
-        "reloaded" => "https://github.com/Reloaded-Project/Reloaded-II/releases/latest",
-        "hedge" => "https://github.com/hedge-dev/HedgeModManager/releases/latest",
-        "ryu" => "https://github.com/SRMM-Studio/ShinRyuModManager/releases/latest",
-        "smapi" => "https://smapi.io/",
         "vortex" => "https://www.nexusmods.com/about/vortex/",
-        _ => return None,
+        _ => return crate::kit::page(id),
     })
 }
 
@@ -690,7 +862,7 @@ fn copy_folder(from: &Path, to: &Path) -> Res<()> {
     Ok(())
 }
 
-fn unpack(file: &Path, to: &Path) -> Res<()> {
+pub(crate) fn unpack(file: &Path, to: &Path) -> Res<()> {
     if file.is_dir() {
         return copy_folder(file, to);
     }
@@ -763,13 +935,18 @@ pub struct Preview {
     picture: bool,
     /// Si no está vacía, hay que elegir una antes de seguir.
     parts: Vec<String>,
+    /// Cómo llama el autor a cada una; vacío si no lo dice.
+    labels: Vec<String>,
     part: Option<String>,
     places: Vec<Choice>,
     /// Trae programas o bibliotecas.
     programs: usize,
     /// Instalador con preguntas que esta app no sabe hacer.
     guided: bool,
-    tool: Option<&'static str>,
+    /// Herramienta que este mod necesita y el juego aún no tiene.
+    needs: Option<&'static str>,
+    /// Lo lleva Reloaded-II, en su carpeta.
+    reloaded: bool,
 }
 
 #[derive(Serialize, Debug)]
@@ -811,6 +988,26 @@ fn pairs(files: &[String], part: Option<&str>, strip: &str, folder: &str) -> Vec
     real.map(|f| (f.clone(), if folder.is_empty() { f[start.len()..].to_string() } else { format!("{folder}\\{}", &f[start.len()..]) })).collect()
 }
 
+/// Lo mismo, con los `.pak` de RE Engine apuntados para numerarlos al ponerlos.
+fn pairs_for(root: &Path, files: &[String], part: Option<&str>, strip: &str, folder: &str) -> Vec<(String, String)> {
+    let mut all = pairs(files, part, strip, folder);
+    if is_re(root) {
+        for (_, to) in all.iter_mut().filter(|(_, to)| !to.contains('\\') && to.to_lowercase().ends_with(".pak")) {
+            *to = format!("{PAKS}{to}");
+        }
+    }
+    all
+}
+
+/// Un dato de la ficha `modinfo.ini` de esa carpeta.
+fn sheet(dir: &Path, key: &str) -> Option<String> {
+    let text = std::fs::read(dir.join("modinfo.ini")).ok().filter(|b| b.len() < 200_000)?;
+    let text = String::from_utf8_lossy(&text).into_owned();
+    let line = text.lines().filter_map(|l| l.trim_start_matches('\u{feff}').split_once('=')).find(|(k, _)| k.trim().eq_ignore_ascii_case(key))?;
+    let v: String = line.1.trim().chars().filter(|c| !c.is_control()).take(80).collect();
+    (!v.is_empty()).then_some(v)
+}
+
 fn preview(shelf: &Shelf, spot: &Spot, part: Option<String>) -> Res<Preview> {
     let dir = waiting(shelf);
     let w = waited(shelf)?;
@@ -819,20 +1016,35 @@ fn preview(shelf: &Shelf, spot: &Spot, part: Option<String>) -> Res<Preview> {
     }
     let mut files = Vec::new();
     list_files(&dir.join("contenido"), &dir.join("contenido"), &mut files)?;
-    let (folders, exe_dir) = (game_folders(&spot.root), spot.dir.strip_prefix(&spot.root).map(|p| p.to_string_lossy().into_owned()).unwrap_or_default());
-    let game = spot.root.file_name().unwrap_or_default().to_string_lossy().into_owned();
+    let content = dir.join("contenido");
+    if let Some(n) = crate::reloaded::count(&content, &files) {
+        let place = Choice { folder: "Reloaded-II".into(), sure: true, count: n, replaces: vec![], replaced: 0, clashes: vec![], blocked: false };
+        return Ok(Preview {
+            needs: crate::reloaded::home().is_none().then_some("reloaded"),
+            picture: dir.join("imagen").is_file(),
+            programs: files.iter().filter(|f| is_program(f)).count(),
+            reloaded: true,
+            name: w.name,
+            parts: vec![],
+            labels: vec![],
+            part: None,
+            places: vec![place],
+            guided: false,
+        });
+    }
+    let folders = game_folders(&spot.root);
     let inside: Vec<String> = match &part {
         Some(p) if files.iter().any(|f| f.starts_with(&format!("{p}\\"))) => files.iter().filter_map(|f| f.strip_prefix(&format!("{p}\\"))).map(String::from).collect(),
         Some(_) => return Err("invalid_value"),
         None => files.clone(),
     };
-    let plan = plan_for(&spot.root, &inside, &exe_dir, &folders, &game);
+    let plan = plan_for(spot, &inside, &folders, &w.name);
     let many = if part.is_none() && !plan.places.first().is_some_and(|p| p.sure) { parts(&files) } else { vec![] };
     let packs = Box::new(shelf, &spot.root);
     let (list, ours) = (packs.list()?, shelf.placed_in(&spot.root));
     let places = plan.places.iter().map(|p| {
-        let all = pairs(&files, part.as_deref(), &plan.strip, &p.folder);
-        let keys: BTreeSet<String> = all.iter().map(|a| a.1.to_lowercase()).collect();
+        let all = pairs_for(&spot.root, &files, part.as_deref(), &plan.strip, &p.folder);
+        let keys: BTreeSet<String> = all.iter().filter(|a| !a.1.starts_with(PAKS)).map(|a| a.1.to_lowercase()).collect();
         let replaces: Vec<String> = all.iter().filter(|(_, to)| spot.root.join(to).is_file()).map(|a| a.1.clone()).collect();
         Choice {
             folder: p.folder.clone(),
@@ -848,8 +1060,10 @@ fn preview(shelf: &Shelf, spot: &Spot, part: Option<String>) -> Res<Preview> {
         name: w.name,
         picture: dir.join("imagen").is_file(),
         programs: inside.iter().filter(|f| is_program(f)).count(),
-        guided: files.iter().any(|f| f.to_lowercase().ends_with("fomod\\moduleconfig.xml")),
-        tool: better(&spot.root, &spot.name, &files),
+        guided: is_guided(&files),
+        needs: if many.is_empty() { crate::kit::missing(spot, &inside) } else { None },
+        reloaded: false,
+        labels: if many.iter().any(|p| sheet(&content.join(p), "name").is_some()) { many.iter().map(|p| sheet(&content.join(p), "name").unwrap_or_default()).collect() } else { vec![] },
         places: places.filter(|p| p.count > 0).collect(),
         parts: many,
         part,
@@ -883,7 +1097,7 @@ fn bring(shelf: &Shelf, spot: &Spot, file: &Path, known: Known) -> Res<Preview> 
         if all.is_empty() {
             return Err("mod_damaged");
         }
-        write_json_atomic(&dir.join("archivo.json"), &Waiting { name: known.name.unwrap_or_else(|| nice_name(file)), game: key_of(&spot.root), source: known.source.or_else(|| nexus_id(file).map(|i| format!("nexus/{i}"))).unwrap_or_default() }).map_err(why)?;
+        write_json_atomic(&dir.join("archivo.json"), &Waiting { name: known.name.or_else(|| sheet_name(&inside, &all)).unwrap_or_else(|| nice_name(file)), game: key_of(&spot.root), source: known.source.or_else(|| nexus_id(file).map(|i| format!("nexus/{i}"))).unwrap_or_default() }).map_err(why)?;
         if let Some(b) = known.picture.or_else(|| picture_inside(&inside, &all)).or_else(|| {
             tell("image", 0, 0);
             crate::modsearch::picture_of(&spot.name, nexus_id(file)?)
@@ -901,6 +1115,13 @@ const MAX_PICTURE: u64 = 8_000_000;
 
 fn small_picture(p: &Path) -> Option<Vec<u8>> {
     (p.metadata().ok()?.len() <= MAX_PICTURE).then(|| std::fs::read(p).ok())?.filter(|b| crate::net::is_picture(b))
+}
+
+/// Cómo lo llama su ficha, si solo trae una.
+fn sheet_name(dir: &Path, files: &[String]) -> Option<String> {
+    let mut all = files.iter().filter(|f| f.rsplit('\\').next().is_some_and(|n| n.eq_ignore_ascii_case("modinfo.ini")));
+    let one = all.next().filter(|_| all.next().is_none())?;
+    sheet(dir.join(one).parent()?, "name")
 }
 
 /// La que el autor metió para enseñar el mod, no una textura del juego.
@@ -984,7 +1205,8 @@ pub struct Packs {
     mods: Vec<Row>,
     /// Algo puesto por la app: se puede volver a vainilla.
     changed: bool,
-    tool: Option<&'static str>,
+    tools: Vec<crate::kit::Shown>,
+    reloaded: Option<crate::reloaded::State>,
     anticheat: Option<Anticheat>,
     craft: Option<crate::minecraft::Craft>,
 }
@@ -995,8 +1217,8 @@ pub async fn packs_list(game: String, exe: String, app: AppHandle) -> Result<Pac
         let b = Box::new(shelf, &spot.root);
         let mods = b.rows()?;
         let l = b.list()?;
-        let profiles = l.profiles.iter().map(|p| Named { id: p.id.clone(), name: p.name.clone(), count: p.on.len() }).collect();
-        Ok(Packs { craft: crate::minecraft::about(&spot.root), profiles, active: l.active.clone(), place: b.whereabouts(&l, disks::symlinks_allowed(shelf.root())), changed: mods.iter().any(|m| m.on) || !shelf.placed_in(&spot.root).is_empty(), tool: better(&spot.root, &spot.name, &[]), anticheat: spot.anticheat_now(shelf), mods })
+        let profiles = l.profiles.iter().map(|p| Named { id: p.id.clone(), name: p.name.clone(), count: l.mods.iter().filter(|m| p.on.contains(&m.id) && !m.source.starts_with(TOOL)).count() + if Some(&p.id) == l.active.as_ref() { crate::reloaded::enabled(spot).map_or(0, |r| r.len()) } else { p.reloaded.as_ref().map_or(0, Vec::len) } }).collect();
+        Ok(Packs { craft: crate::minecraft::about(&spot.root), profiles, active: l.active.clone(), place: b.whereabouts(&l, disks::symlinks_allowed(shelf.root())), changed: mods.iter().any(|m| m.on) || !shelf.placed_in(&spot.root).is_empty(), tools: crate::kit::shown(shelf, spot, &l), reloaded: crate::reloaded::state(spot), anticheat: spot.anticheat_now(shelf), mods })
     })
     .await
 }
@@ -1091,6 +1313,10 @@ fn modrinth_plan(shelf: &Shelf, spot: &Spot, id: u64) -> Res<Vec<crate::modrinth
     crate::modrinth::plan(&crate::minecraft::about(&spot.root).ok_or("mc_not_mod")?, &spot.root, id, ours)
 }
 
+fn today() -> String {
+    chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string()
+}
+
 fn put_items(shelf: &Shelf, spot: &Spot, all: &[crate::modrinth::Item], dir: &Path) -> Res<()> {
     let b = Box::new(shelf, &spot.root);
     for i in all {
@@ -1102,7 +1328,7 @@ fn put_items(shelf: &Shelf, spot: &Spot, all: &[crate::modrinth::Item], dir: &Pa
             let _ = std::fs::write(&picture, p);
         }
         let files = [(i.file.clone(), format!("{}\\{}", i.what.folder(), i.file))];
-        b.add(&i.name, dir, &files, picture, &source, chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string())?;
+        b.add(&i.name, dir, &files, picture, &source, today())?;
         for old in before {
             b.remove(&old)?;
         }
@@ -1129,12 +1355,18 @@ fn add(shelf: &Shelf, spot: &Spot, name: &str, part: Option<String>, folder: &st
         return Err("mod_clash");
     }
     let content = waiting(shelf).join("contenido");
+    if p.reloaded {
+        crate::reloaded::put(shelf, spot, &content)?;
+        let _ = std::fs::remove_dir_all(waiting(shelf));
+        return Ok(());
+    }
     let mut files = Vec::new();
     list_files(&content, &content, &mut files)?;
     let inside: Vec<String> = part.as_ref().map_or(files.clone(), |p| files.iter().filter_map(|f| f.strip_prefix(&format!("{p}\\"))).map(String::from).collect());
-    let exe_dir = spot.dir.strip_prefix(&spot.root).map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
-    let strip = plan_for(&spot.root, &inside, &exe_dir, &game_folders(&spot.root), &spot.root.file_name().unwrap_or_default().to_string_lossy()).strip;
-    Box::new(shelf, &spot.root).add(&name, &content, &pairs(&files, part.as_deref(), &strip, folder), waiting(shelf).join("imagen"), &waited(shelf)?.source, chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string())?;
+    let strip = plan_for(spot, &inside, &game_folders(&spot.root), &waited(shelf)?.name).strip;
+    let all = pairs_for(&spot.root, &files, part.as_deref(), &strip, folder);
+    Box::new(shelf, &spot.root).add(&name, &content, &all, waiting(shelf).join("imagen"), &waited(shelf)?.source, today())?;
+    crate::kit::after(shelf, spot)?;
     // Si traía varias carpetas, las demás esperan por si también las quiere.
     if part.is_none() {
         let _ = std::fs::remove_dir_all(waiting(shelf));
@@ -1157,6 +1389,30 @@ fn no_clash(shelf: &Shelf, spot: &Spot, l: &List, pick: impl Fn(&Pack) -> bool) 
     if l.mods.iter().any(|m| pick(m) && m.files.iter().any(|f| ours.contains(&f.to_lowercase()))) { Err("mod_clash") } else { Ok(()) }
 }
 
+/// Cambia de perfil también en Reloaded-II. `want`: los que quedan encendidos allí; sin dato, los de ahora.
+fn with_reloaded(shelf: &Shelf, spot: &Spot, want: Option<Vec<String>>, work: impl FnOnce() -> Res<()>) -> Res<()> {
+    let Some(now) = crate::reloaded::enabled(spot) else { return work() };
+    let want = want.unwrap_or_else(|| now.clone());
+    if want != now {
+        crate::reloaded::ready()?;
+    }
+    let b = Box::new(shelf, &spot.root);
+    let note = |on: &[String]| {
+        let mut l = b.list()?;
+        let active = l.active.clone();
+        let Some(p) = l.profiles.iter_mut().find(|p| Some(&p.id) == active.as_ref()) else { return Ok(()) };
+        p.reloaded = Some(on.to_vec());
+        b.keep(&l)
+    };
+    // El que se deja recuerda los suyos.
+    note(&now)?;
+    work()?;
+    if want != now {
+        crate::reloaded::wear(shelf, spot, &want)?;
+    }
+    note(&want)
+}
+
 /// Cambia al perfil elegido: apaga unos mods y enciende otros.
 #[tauri::command]
 pub async fn packs_wear(game: String, exe: String, id: String, accept: bool, app: AppHandle) -> Result<(), String> {
@@ -1164,18 +1420,20 @@ pub async fn packs_wear(game: String, exe: String, id: String, accept: bool, app
         let b = Box::new(shelf, &spot.root);
         let l = b.list()?;
         let on = l.profiles.iter().find(|p| p.id == id).ok_or("mod_missing")?.on.clone();
-        if !on.is_empty() {
+        let other = l.profiles.iter().find(|p| p.id == id).and_then(|p| p.reloaded.clone());
+        if !on.is_empty() || other.as_ref().is_some_and(|r| !r.is_empty()) {
             spot.accepted(shelf, accept)?;
         }
         no_clash(shelf, spot, &l, |m| on.contains(&m.id))?;
-        b.change(|l| l.wear(&id))
+        with_reloaded(shelf, spot, other, || b.change(|l| l.wear(&id)))?;
+        crate::kit::after(shelf, spot)
     })
     .await
 }
 
 #[tauri::command]
-pub async fn packs_profile_new(game: String, exe: String, name: String, app: AppHandle) -> Result<(), String> {
-    crate::mods::change(app, game, exe, move |shelf, spot| Box::new(shelf, &spot.root).new_profile(&name)).await
+pub async fn packs_profile_new(game: String, exe: String, name: String, blank: bool, app: AppHandle) -> Result<(), String> {
+    crate::mods::change(app, game, exe, move |shelf, spot| with_reloaded(shelf, spot, blank.then(Vec::new), || Box::new(shelf, &spot.root).new_profile(&name, blank))).await
 }
 
 #[tauri::command]
@@ -1201,7 +1459,8 @@ pub async fn packs_do(game: String, exe: String, id: String, act: Act, accept: b
             Act::On => {
                 spot.accepted(shelf, accept)?;
                 no_clash(shelf, spot, &b.list()?, |m| m.id == id)?;
-                b.switch(&id, true)
+                b.switch(&id, true)?;
+                crate::kit::after(shelf, spot)
             }
             Act::Off => b.switch(&id, false),
             Act::Earlier => b.up(&id, false),
@@ -1217,7 +1476,9 @@ pub async fn packs_do(game: String, exe: String, id: String, act: Act, accept: b
 pub async fn packs_vanilla(game: String, exe: String, app: AppHandle) -> Result<usize, String> {
     crate::mods::change(app, game, exe, |shelf, spot| {
         let left = clean_up(shelf, &spot.root)?;
-        Box::new(shelf, &spot.root).vanilla().map(|()| left)
+        Box::new(shelf, &spot.root).vanilla()?;
+        crate::kit::loose_off(&spot.root);
+        Ok(left)
     })
     .await
 }

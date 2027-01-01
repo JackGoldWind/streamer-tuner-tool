@@ -330,12 +330,12 @@ fn addon_for(app: Option<&str>, name: &str, unreal: bool) -> Option<Addon> {
 pub(crate) struct Spot {
     /// Carpeta del programa: ahí van los mods.
     pub(crate) dir: PathBuf,
-    exe: String,
-    wide: bool,
+    pub(crate) exe: String,
+    pub(crate) wide: bool,
     /// Solo usa DirectX 9.
     old: bool,
     pub(crate) root: PathBuf,
-    app: Option<String>,
+    pub(crate) app: Option<String>,
     pub(crate) name: String,
 }
 
@@ -645,7 +645,7 @@ pub(crate) fn list_files(root: &Path, dir: &Path, out: &mut Vec<String>) -> Res<
 
 #[derive(Serialize, Clone, Copy, Debug, PartialEq)]
 pub struct Progress {
-    /// `search`, `download`, `unpack`, `copy` o `installer`.
+    /// `search`, `download`, `unpack`, `copy`, `installer` o, con SCSKiller, `sh_plan`, `sh_warm`, `sh_save` y `sh_wait`.
     phase: &'static str,
     done: u64,
     /// 0 si no se puede saber.
@@ -668,14 +668,14 @@ pub(crate) fn go_on() -> Res<()> {
 // ---------- Descargas ----------
 
 #[derive(Debug, Clone, PartialEq)]
-struct Source {
-    url: String,
+pub(crate) struct Source {
+    pub(crate) url: String,
     sha: String,
     size: u64,
-    version: String,
+    pub(crate) version: String,
 }
 
-fn release(json: &[u8], pick: impl Fn(&str) -> bool) -> Option<Source> {
+pub(crate) fn release(json: &[u8], pick: impl Fn(&str) -> bool) -> Option<Source> {
     let r: serde_json::Value = serde_json::from_slice(json).ok()?;
     let a = r["assets"].as_array()?.iter().find(|a| a["name"].as_str().is_some_and(&pick))?;
     let sha = a["digest"].as_str()?.strip_prefix("sha256:").filter(|s| s.len() == 64)?;
@@ -705,7 +705,7 @@ fn find_source(what: Mod, addon: Option<&str>) -> Res<Source> {
 
 impl Shelf {
     /// Baja el archivo o aprovecha el que ya estaba, y comprueba su huella.
-    fn fetch(&self, group: &str, s: &Source, end: &str) -> Res<PathBuf> {
+    pub(crate) fn fetch(&self, group: &str, s: &Source, end: &str) -> Res<PathBuf> {
         let dir = self.root.join("descargas").join(group);
         std::fs::create_dir_all(&dir).map_err(why)?;
         let to = dir.join(format!("{}{end}", &s.sha[..20]));
@@ -739,7 +739,7 @@ impl Shelf {
         Ok(to)
     }
 
-    fn stage(&self) -> Res<PathBuf> {
+    pub(crate) fn stage(&self) -> Res<PathBuf> {
         let dir = self.root.join("preparando");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).map_err(why)?;
@@ -936,6 +936,11 @@ fn spot(game: &str, exe: &str) -> Res<Spot> {
 }
 
 impl Spot {
+    #[cfg(test)]
+    pub(crate) fn test(root: &Path, dir: &str, name: &str) -> Spot {
+        Spot { dir: root.join(dir), exe: "juego.exe".into(), wide: true, old: false, root: root.to_path_buf(), app: None, name: name.into() }
+    }
+
     fn running(&self) -> bool {
         if crate::minecraft::is_craft(&self.root) {
             return crate::minecraft::running(&self.root, &crate::gamefiles::processes());

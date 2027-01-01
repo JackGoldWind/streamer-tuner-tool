@@ -3,6 +3,7 @@ import { formatDate, tf } from "../format";
 import { t } from "../i18n";
 import { errorText, listSessions, nvidiaSet, nvidiaState, obsApplyPlan, obsReport, profileRemove, profileSave, profilesList, shareStatus, shareVote, type GameProfile, type GameSetup, type NvSetup, type NvState, type StreamPlan } from "../ipc";
 import { described, lastResult, MODS, planNow, QUALITIES, UPSCALES, type Result } from "../profiles";
+import { freeName } from "../mods";
 import { meets } from "../nvidia";
 import { toolName } from "../tools";
 import { nvLine } from "../nvidia-text";
@@ -157,6 +158,14 @@ export function mountProfiles(box: HTMLElement, hooks: { game(): string | null; 
     name.focus();
   };
 
+  /** Se crea al momento, sin ajustes; sin juego elegido, hay que decir cuál. */
+  const blank = async () => {
+    const game = hooks.game();
+    if (!game) return edit(empty(""));
+    const name = freeName(t("gp.blank_name"), all.filter((p) => p.game === game.toLowerCase()).map((p) => p.name.toLowerCase()));
+    if (await attempt(() => profileSave({ ...empty(game), name }), tf("gp.blanked", { name }))) await reload();
+  };
+
   const remove = async (p: GameProfile) => {
     if (!window.confirm(tf("gp.remove_confirm", { name: p.name }))) return;
     if (await attempt(() => profileRemove(p.id), t("gp.removed"))) await reload();
@@ -262,7 +271,7 @@ export function mountProfiles(box: HTMLElement, hooks: { game(): string | null; 
     h("h2", null, t("gp.title")),
     h("p", { class: "sub" }, t("gp.intro")),
     message,
-    h("button", { class: "btn secondary", onclick: () => edit(empty(hooks.game() ?? "")) }, t("gp.new")),
+    h("div", { class: "row" }, h("button", { class: "btn secondary", onclick: () => edit(empty(hooks.game() ?? "")) }, t("gp.new")), h("button", { class: "btn secondary", onclick: () => void blank() }, t("gp.blank"))),
     editor,
     list,
   );

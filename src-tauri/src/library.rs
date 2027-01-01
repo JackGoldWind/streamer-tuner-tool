@@ -41,6 +41,8 @@ struct Game {
     /// Número del juego en Steam, para su carátula.
     app: Option<String>,
     played: Option<u64>,
+    /// Dirección con la que Epic lo abre.
+    address: Option<String>,
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -108,7 +110,7 @@ fn subfolders(dir: &Path) -> Vec<PathBuf> {
 }
 
 fn game(name: impl Into<String>, store: Store, dir: PathBuf) -> Game {
-    Game { name: name.into(), store, dir, known: Vec::new(), app: None, played: None }
+    Game { name: name.into(), store, dir, known: Vec::new(), app: None, played: None, address: None }
 }
 
 /// Herramientas que Steam lista como si fueran juegos.
@@ -133,7 +135,9 @@ fn epic_item(text: &str) -> Option<Game> {
     let get = |k| v.get(k).and_then(|x| x.as_str()).filter(|s| !s.is_empty());
     let dir = path(get("InstallLocation")?);
     let known = get("LaunchExecutable").map(|e| dir.join(path(e))).into_iter().collect();
-    Some(Game { known, ..game(get("DisplayName")?, Store::Epic, dir) })
+    let plain = |k| get(k).filter(|s: &&str| s.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b)));
+    let address = plain("CatalogNamespace").zip(plain("CatalogItemId")).zip(plain("AppName")).map(|((n, i), a)| format!("com.epicgames.launcher://apps/{n}%3A{i}%3A{a}?action=launch&silent=true"));
+    Some(Game { known, address, ..game(get("DisplayName")?, Store::Epic, dir) })
 }
 
 fn epic_games(program_data: &Path, program_files: &Path) -> Vec<Game> {
@@ -390,15 +394,15 @@ fn id_of(g: &Game) -> String {
 pub async fn games_installed() -> Result<Vec<Installed>, String> {
     let list = tauri::async_runtime::spawn_blocking(all).await.map_err(|_| "games_failed")?;
     if let Ok(mut last) = LAST.lock() {
-        *last = list.iter().map(|g| (id_of(g), (g.app.clone(), g.dir.clone(), g.name.clone()))).collect();
+        *last = list.iter().map(|g| (id_of(g), g.clone())).collect();
     }
     Ok(list.into_iter().map(|g| Installed { id: id_of(&g), name: g.name, store: g.store, played: g.played }).collect())
 }
 
 // ---------- Carátulas ----------
 
-/// Número en Steam y carpeta de cada juego de la última lista, para no recorrer todo cada vez.
-static LAST: LazyLock<Mutex<HashMap<String, (Option<String>, PathBuf, String)>>> = LazyLock::new(Default::default);
+/// Los juegos de la última lista, para no recorrer todo cada vez.
+static LAST: LazyLock<Mutex<HashMap<String, Game>>> = LazyLock::new(Default::default);
 
 /// Un juego de la última lista.
 pub struct Chosen {
@@ -410,8 +414,37 @@ pub struct Chosen {
 }
 
 pub fn chosen(id: &str) -> Option<Chosen> {
-    LAST.lock().ok()?.get(id).map(|(app, dir, name)| Chosen { id: id.into(), app: app.clone(), dir: dir.clone(), name: name.clone() })
+    LAST.lock().ok()?.get(id).map(|g| Chosen { id: id.into(), app: g.app.clone(), dir: g.dir.clone(), name: g.name.clone() })
 }
+
+/// Cómo se abre un juego.
+#[derive(Debug, PartialEq)]
+pub enum Start {
+    /// Se lo pide a su tienda.
+    Address(String),
+    Program(PathBuf),
+    /// Su programa, directamente.
+    Exe,
+    /// Solo desde su propio lanzador.
+    Launcher,
+}
+
+fn start_of(g: &Game) -> Start {
+    match g.store {
+        Store::Steam => g.app.as_ref().filter(|a| !a.is_empty() && a.bytes().all(|b| b.is_ascii_digit())).map_or(Start::Exe, |a| Start::Address(format!("steam://rungameid/{a}"))),
+        Store::Epic => g.address.clone().map_or(Start::Exe, Start::Address),
+        _ if crate::minecraft::is_bedrock(&g.dir) => Start::Address("minecraft://".into()),
+        Store::Minecraft => Start::Launcher,
+        // Los de la tienda de Microsoft traen este programa para abrirlos.
+        Store::Xbox => Some(g.dir.join("gamelaunchhelper.exe")).filter(|p| p.is_file()).map_or(Start::Launcher, Start::Program),
+        _ => Start::Exe,
+    }
+}
+
+pub fn start(id: &str) -> Option<Start> {
+    LAST.lock().ok()?.get(id).map(start_of)
+}
+
 const MAX_COVER: u64 = 8_000_000;
 
 /// Imagen que Steam ya guardó en el PC: la carátula o, con `wide`, el fondo ancho. No descarga nada.
@@ -439,7 +472,7 @@ pub(crate) fn all_names() -> Vec<String> {
 #[tauri::command]
 pub async fn game_cover(id: String, wide: bool) -> Result<tauri::ipc::Response, String> {
     let find = move || {
-        let app = LAST.lock().ok()?.get(&id)?.0.clone()?;
+        let app = LAST.lock().ok()?.get(&id)?.app.clone()?;
         cover(&steam::steam_root()?.join(r"appcache\librarycache"), &app, wide)
     };
     let bytes = tauri::async_runtime::spawn_blocking(find).await.map_err(|_| "games_failed")?;
@@ -521,6 +554,17 @@ mod tests {
             println!("{:?} | {} | {:?} | {:?}", g.played, g.name, has(g, false), has(g, true));
         }
         println!("{} de {} con carátula", list.iter().filter(|g| has(g, false).is_some()).count(), list.len());
+    }
+
+    #[test]
+    fn each_store_opens_its_game() {
+        let of = |store, app: Option<&str>| start_of(&Game { app: app.map(String::from), ..game("X", store, PathBuf::from("C:\\X")) });
+        assert_eq!(of(Store::Steam, Some("42")), Start::Address("steam://rungameid/42".into()));
+        assert_eq!(of(Store::Steam, Some("4&2")), Start::Exe);
+        assert_eq!((of(Store::Gog, None), of(Store::Xbox, None), of(Store::Minecraft, None)), (Start::Exe, Start::Launcher, Start::Launcher));
+        let epic = |id: &str| epic_item(&format!(r#"{{"DisplayName":"A","InstallLocation":"C:\\\\A","CatalogNamespace":"n","CatalogItemId":"i","AppName":"{id}"}}"#)).map(|g| start_of(&g)).unwrap();
+        assert_eq!(epic("Fortnite"), Start::Address("com.epicgames.launcher://apps/n%3Ai%3AFortnite?action=launch&silent=true".into()));
+        assert_eq!(epic("a b&c"), Start::Exe);
     }
 
     #[test]

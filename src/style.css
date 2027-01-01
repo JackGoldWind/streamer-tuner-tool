@@ -307,3 +307,11 @@ label.stack textarea { font: inherit; color: var(--text); background: var(--bg);
 .mod-row > div > .row { margin-top: 6px; }
 .mod-drop { position: fixed; inset: 12px; z-index: 50; display: flex; align-items: center; justify-content: center; padding: 24px; text-align: center; font-size: 1.3rem; pointer-events: none; border: 3px dashed var(--accent); border-radius: 14px; background: color-mix(in srgb, var(--bg) 88%, transparent); }
 .mod-drop[hidden] { display: none; }
+.tabs-bar { display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); margin-bottom: 14px; }
+.tabs-bar .tabs { border: 0; margin: 0; flex: 1 1 auto; min-width: 0; gap: 2px; }
+.tabs-bar .tab { padding: 8px 10px; }
+.play { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; padding-bottom: 6px; }
+.play .btn { padding: 7px 12px; white-space: nowrap; }
+.play[hidden] { display: none; }
+.kit-row { padding: 8px 0; }
+.kit-row .row { margin-top: 6px; }

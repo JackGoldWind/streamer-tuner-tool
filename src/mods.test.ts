@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { ModCard, GameMods } from "./ipc";
-import { changed, fits, gpuKind, placeNotes, readNumber, recommended } from "./mods";
+import { freeName, changed, fits, gpuKind, placeNotes, readNumber, recommended } from "./mods";
 
 const field = (key: string, value = "auto") => ({ key, value, options: [], min: 48, max: 4000 });
 const card = (id: ModCard["id"], keys: string[]): ModCard => ({ id, state: "none", version: "", blocked: null, fields: keys.map((k) => field(k)), name: "", names: [], quality: "", general: false, extra: false });
@@ -35,4 +35,9 @@ test("avisa si los enlaces van a un disco más lento o que puede faltar", () => 
   expect(placeNotes(true, { ...w, mods_disk: null, symlinks: false })).toEqual(["permission", "unknown", "unplug"]);
   expect(placeNotes(true, { ...w, mods_disk: "nvme", same: true, symlinks: false })).toEqual(["fixed"]);
   expect(placeNotes(false, w)).toEqual(["copies"]);
+});
+
+test("el nombre libre no repite ninguno", () => {
+  expect(freeName("En blanco", [])).toBe("En blanco");
+  expect(freeName("En blanco", ["en blanco", "en blanco 2"])).toBe("En blanco 3");
 });

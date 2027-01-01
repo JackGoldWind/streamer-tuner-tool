@@ -9,6 +9,7 @@
 **Reglas:** cada consejo sale de algo medido; ningún cambio se hace sin permiso ni sin copia; solo se comparten resultados con tu permiso.
 
 ### Hecho
+- Herramientas de mods de cada juego, mods de Reloaded-II, botón «Jugar», shaders con SCSKiller y perfiles en blanco (0.28).
 - Minecraft Java y Bedrock: detectarlos y ponerles mods (0.27).
 - Arrastrar y soltar mods, y cargarlos al entrar (0.26).
 - Descargar mods desde la app: GameBanana directo y Nexus con espera en Descargas (0.25).
@@ -34,6 +35,7 @@
 - VR: conexión, mods y diagnóstico.
 
 ### Más adelante
+- Compartir con la comunidad las grabaciones de shaders, pidiendo permiso otra vez.
 - Compartir con la comunidad cada ajuste del juego, no solo el nivel general, pidiendo permiso otra vez.
 - Explicar en la app las opciones de más juegos (Capcom, Yakuza, Bethesda) y leer los de FromSoftware.
 - Poner la resolución y el escalado desde la app en los juegos que lo permitan.
@@ -66,6 +68,7 @@
 **Rules:** every suggestion comes from something measured; nothing changes without permission and a backup; results are only shared with your permission.
 
 ### Done
+- Mod tools for each game, Reloaded-II mods, "Play" button, shaders with SCSKiller and blank profiles (0.28).
 - Minecraft Java and Bedrock: find them and add mods (0.27).
 - Drag and drop mods, and load them on entry (0.26).
 - Download mods from the app: GameBanana directly and Nexus by waiting in Downloads (0.25).
@@ -91,6 +94,7 @@
 - VR: connection, mods and diagnosis.
 
 ### Later
+- Share shader recordings with the community, asking for permission again.
 - Share each game setting with the community, not only the overall level, asking for permission again.
 - Explain the options of more games in the app (Capcom, Yakuza, Bethesda) and read FromSoftware ones.
 - Set resolution and upscaling from the app in games that allow it.

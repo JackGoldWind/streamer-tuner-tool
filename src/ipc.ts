@@ -991,11 +991,24 @@ export const modsFolder = (g: ModGame) => invoke<void>("mods_folder", g);
 export type PackRow = { id: string; name: string; on: boolean; added: string; count: number; replaced: number; beaten_by: string[]; configs: string[]; picture: boolean; source: string; broken: boolean };
 export type DiskKind = "network" | "usb" | "hdd" | "ssd" | "nvme";
 export type ModPlace = { links: boolean; app: boolean; folder: string; game_disk: DiskKind | null; mods_disk: DiskKind | null; same: boolean; symlinks: boolean };
-export type Packs = { place: ModPlace; profiles: { id: string; name: string; count: number }[]; active: string | null; mods: PackRow[]; changed: boolean; tool: string | null; anticheat: Anticheat | null; craft: Craft | null };
+export type Packs = { place: ModPlace; profiles: { id: string; name: string; count: number }[]; active: string | null; mods: PackRow[]; changed: boolean; tools: KitTool[]; reloaded: { installed: boolean; mods: ReloadedMod[] } | null; anticheat: Anticheat | null; craft: Craft | null };
 /** Minecraft: los mods dependen de su versión y de su cargador. */
 export type Craft = { kind: "java" | "bedrock" | "unopened"; version: string | null; loader: string | null };
 export type PackPlace = { folder: string; sure: boolean; count: number; replaces: string[]; replaced: number; clashes: string[]; blocked: boolean };
-export type PackPreview = { name: string; picture: boolean; parts: string[]; part: string | null; places: PackPlace[]; programs: number; guided: boolean; tool: string | null };
+export type PackPreview = { name: string; picture: boolean; parts: string[]; labels: string[]; part: string | null; places: PackPlace[]; programs: number; guided: boolean; needs: string | null; reloaded: boolean };
+export type KitTool = { id: string; name: string; how: "inside" | "app" | "setup" | "page"; state: "none" | "put" | "off" | "there"; version: string | null; main: boolean; opens: boolean };
+export type ReloadedMod = { id: string; name: string; author: string; version: string; on: boolean; missing: string[]; picture: boolean };
+export const kitPut = (g: ModGame, id: string, accept: boolean) => invoke<void>("kit_put", { ...g, id, accept });
+export const kitOpen = (g: ModGame, id: string) => invoke<void>("kit_open", { ...g, id });
+/** Sin número, los apaga todos. */
+export const reloadedSwitch = (g: ModGame, id: string | null, on: boolean, accept: boolean) => invoke<void>("reloaded_switch", { ...g, id, on, accept });
+export const reloadedImage = (id: string) => invoke<ArrayBuffer>("reloaded_image", { id });
+export type Shaders = { installed: boolean; listed: boolean; status: "unsupported" | "needs_recording" | "ready" | "warmed" | "stale"; count: number | null; seconds: number | null; bytes: number | null; recorder: boolean; can_record: boolean; recording: number };
+export const shadersState = (game: string) => invoke<Shaders>("shaders_state", { game });
+export const shadersWarm = (g: ModGame) => invoke<void>("shaders_warm", g);
+export const shadersRecord = (g: ModGame, on: boolean, accept: boolean) => invoke<void>("shaders_record", { ...g, on, accept });
+export const launchWays = (game: string, exe: string | null) => invoke<{ mods: boolean }>("launch_ways", { game, exe });
+export const launch = (game: string, exe: string | null, mods: boolean) => invoke<void>("launch", { game, exe, mods });
 export const packsList = (g: ModGame) => invoke<Packs>("packs_list", g);
 export const packsPick = (g: ModGame) => invoke<PackPreview | null>("packs_pick", g);
 export const packsPreview = (g: ModGame, part: string | null) => invoke<PackPreview>("packs_preview", { ...g, part });
@@ -1009,7 +1022,7 @@ export const packsPlacePick = (g: ModGame) => invoke<ModPlace | null>("packs_pla
 export const packsPlaceSet = (g: ModGame, links: boolean, to: "keep" | "app" | "picked") => invoke<void>("packs_place_set", { ...g, links, to });
 export const packsDevelopers = () => invoke<void>("packs_developers");
 export const packsWear = (g: ModGame, id: string, accept: boolean) => invoke<void>("packs_wear", { ...g, id, accept });
-export const packsProfileNew = (g: ModGame, name: string) => invoke<void>("packs_profile_new", { ...g, name });
+export const packsProfileNew = (g: ModGame, name: string, blank: boolean) => invoke<void>("packs_profile_new", { ...g, name, blank });
 export const packsProfileDrop = (g: ModGame, id: string) => invoke<void>("packs_profile_drop", { ...g, id });
 /** Vacía si no hay. Sin número, la del que se está añadiendo. */
 export const packsImage = (g: ModGame, id: string) => invoke<ArrayBuffer>("packs_image", { ...g, id });
@@ -1082,7 +1095,7 @@ export const isGameSession = (r: Baseline | GameSession): r is GameSession => "i
 /** Qué vista arrancó la sesión en curso, para llevarle los errores que llegan por evento. */
 export const sessionOwner: { kind: "baseline" | "test" | null } = { kind: null };
 
-const KNOWN_ERRORS = ["mc_no_loader", "mc_no_version", "mc_no_match", "mc_not_mod", "mc_have", "mod_book", "mod_in_use", "mod_space", "mod_denied", "mod_failed", "mod_missing", "mod_name_taken", "mod_no_addon", "mod_changed", "mod_damaged", "mod_no_program", "mod_not_finished", "mod_blocked", "mod_latest", "mod_busy", "mod_anticheat", "mod_clash", "mod_rar", "mod_is_program", "mod_too_big", "mod_link_permission", "mod_link_disk", "mod_bad_folder", "mod_same_name", "mod_bad_site", "mod_bad_picture", "mod_unsafe", "mod_no_downloads", "games_failed", "game_gone", "nv_unknown", "gf_missing", "gf_failed", "gf_backup", "gf_running", "gf_locked", "gf_readonly", "gf_no_fields", "gf_off_limits", "nv_missing", "nv_failed", "nv_ambiguous", "nv_backup", "profiles_unreadable", "share_off", "not_tested", "network", "rejected", 
+const KNOWN_ERRORS = ["kit_gone", "rl_open", "rl_missing", "sh_unknown", "sh_missing", "sh_failed", "sh_refused", "launch_own", "launch_failed", "launch_running", "mc_no_loader", "mc_no_version", "mc_no_match", "mc_not_mod", "mc_have", "mod_book", "mod_in_use", "mod_space", "mod_denied", "mod_failed", "mod_missing", "mod_name_taken", "mod_no_addon", "mod_changed", "mod_damaged", "mod_no_program", "mod_not_finished", "mod_blocked", "mod_latest", "mod_busy", "mod_anticheat", "mod_clash", "mod_rar", "mod_is_program", "mod_too_big", "mod_link_permission", "mod_link_disk", "mod_bad_folder", "mod_same_name", "mod_bad_site", "mod_bad_picture", "mod_unsafe", "mod_no_downloads", "games_failed", "game_gone", "nv_unknown", "gf_missing", "gf_failed", "gf_backup", "gf_running", "gf_locked", "gf_readonly", "gf_no_fields", "gf_off_limits", "nv_missing", "nv_failed", "nv_ambiguous", "nv_backup", "profiles_unreadable", "share_off", "not_tested", "network", "rejected", 
   "obs_not_connected",
   "session_running",
   "game_not_running",

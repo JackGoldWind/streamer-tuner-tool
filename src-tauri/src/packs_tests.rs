@@ -330,9 +330,9 @@ fn profiles_swap_mods_that_do_not_get_along() {
         let before = x.game();
         x.b.relocate(links, None).unwrap();
         let a = x.add("A", &[("data.pak", "A"), ("a.ini", "k=1")]);
-        x.b.new_profile("Terror").unwrap();
-        assert_eq!(x.b.new_profile("terror"), Err("mod_same_name"));
-        x.b.new_profile("Bonito").unwrap();
+        x.b.new_profile("Terror", false).unwrap();
+        assert_eq!(x.b.new_profile("terror", false), Err("mod_same_name"));
+        x.b.new_profile("Bonito", false).unwrap();
         // En «Bonito» se apaga A y se trae B: «Terror» no cambia.
         x.b.switch(&a, false).unwrap();
         let b = x.add("B", &[("data.pak", "B")]);
@@ -478,4 +478,113 @@ fn a_minecraft_pack_ends_in_its_folder() {
     zip(&mut fs::File::create(&file).unwrap(), &[("rp.mcpack", &inner)]);
     let p = bring(&shelf, &spot, &file, Known::default()).unwrap();
     assert_eq!((p.places.len(), p.places[0].folder.as_str(), p.places[0].count), (1, "", 2));
+}
+
+#[test]
+fn a_blank_profile_starts_with_everything_off() {
+    let x = Bench::new();
+    let before = x.game();
+    let tools = tempfile::tempdir().unwrap();
+    put(&tools.path().join("dinput8.dll"), "herramienta");
+    let spot = Spot::test(&x.b.root, "", "Juego");
+    let shelf = Shelf::at(x.tmp.path().join("app"));
+    put_tool(&shelf, &spot, "reframework", "REFramework 1", tools.path(), &[("dinput8.dll".into(), "dinput8.dll".into())]).unwrap();
+    let a = x.add("A", &[("data.pak", "A")]);
+    x.b.new_profile("Con A", false).unwrap();
+    x.b.new_profile("Vacío", true).unwrap();
+    // Los mods se apagan; la herramienta se queda para los que se enciendan luego.
+    let mut want = before.clone();
+    want.insert("dinput8.dll".into(), "herramienta".into());
+    assert_eq!(x.game(), want);
+    let l = x.b.list().unwrap();
+    assert_eq!((l.active.clone(), l.tool("reframework")), (Some("p2".into()), Some(("REFramework 1".into(), true))));
+    x.b.change(|l| l.wear("p1")).unwrap();
+    assert_eq!(x.game()["data.pak"], "A");
+    x.b.change(|l| l.wear("p2")).unwrap();
+    assert_eq!(x.game()["data.pak"], "original");
+    // Otra versión de la herramienta ocupa el sitio de la de antes.
+    put(&tools.path().join("dinput8.dll"), "nueva");
+    put_tool(&shelf, &spot, "reframework", "REFramework 2", tools.path(), &[("dinput8.dll".into(), "dinput8.dll".into())]).unwrap();
+    assert_eq!((x.game()["dinput8.dll"].as_str(), x.b.list().unwrap().mods.len()), ("nueva", 2));
+    x.b.remove(&a).unwrap();
+    x.b.vanilla().unwrap();
+    assert_eq!(x.game(), before);
+}
+
+#[test]
+fn re_engine_paks_are_numbered_without_gaps() {
+    let x = Bench::new();
+    for n in ["re_chunk_000.pak", "re_chunk_000.pak.patch_001.pak", "re_chunk_000.pak.patch_002.pak"] {
+        put(&x.b.root.join(n), "del juego");
+    }
+    let before = x.game();
+    let p = |n: &str| format!("re_chunk_000.pak.patch_{n}.pak");
+    let a = x.add("A", &[("re_paks\\a.pak", "A"), ("natives\\x.tex", "a")]);
+    let b = x.add("B", &[("re_paks\\a.pak", "B")]);
+    let now = x.game();
+    assert_eq!((now[&p("003")].as_str(), now[&p("004")].as_str(), now["natives\\x.tex"].as_str()), ("A", "B", "a"));
+    assert!(x.b.rows().unwrap().iter().all(|r| !r.broken && r.beaten_by.is_empty()));
+    // Al apagar el primero, el segundo ocupa su número.
+    x.b.switch(&a, false).unwrap();
+    assert_eq!((x.game()[&p("003")].as_str(), x.game().contains_key(&p("004"))), ("B", false));
+    x.b.switch(&a, true).unwrap();
+    assert_eq!(x.game()[&p("004")], "B");
+    x.b.remove(&b).unwrap();
+    x.b.vanilla().unwrap();
+    assert_eq!(x.game(), before);
+}
+
+#[test]
+fn a_game_update_keeps_its_own_pak() {
+    let x = Bench::new();
+    put(&x.b.root.join("re_chunk_000.pak"), "del juego");
+    x.add("A", &[("re_paks\\a.pak", "A")]);
+    let first = x.b.root.join("re_chunk_000.pak.patch_001.pak");
+    assert_eq!(fs::read_to_string(&first).unwrap(), "A");
+    // Steam trae un parche con ese mismo número.
+    fs::remove_file(&first).unwrap();
+    fs::write(&first, "parche nuevo del juego").unwrap();
+    let b = x.add("B", &[("nuevo.txt", "b")]);
+    assert_eq!(x.game()["re_chunk_000.pak.patch_001.pak"], "parche nuevo del juego");
+    assert_eq!(x.game()["re_chunk_000.pak.patch_002.pak"], "A");
+    x.b.remove(&b).unwrap();
+    x.b.vanilla().unwrap();
+    assert_eq!(x.game()["re_chunk_000.pak.patch_001.pak"], "parche nuevo del juego");
+    assert!(!x.game().contains_key("re_chunk_000.pak.patch_002.pak"));
+}
+
+#[test]
+fn mods_of_each_manager_find_their_folder() {
+    let own = |l: &[&str]| l.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    let at = |spot: &Spot, files: &[&str]| {
+        let p = plan_for(spot, &own(files), &game_folders(&spot.root), "Mi mod");
+        (p.strip, p.places[0].folder.clone(), p.places[0].sure)
+    };
+    let s = |a: &str, b: &str| (a.to_string(), b.to_string(), true);
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = |n: &str, files: &[&str]| {
+        let root = tmp.path().join(n);
+        files.iter().for_each(|f| put(&root.join(f), ""));
+        root
+    };
+    let re = dir("re", &["re_chunk_000.pak"]);
+    let re = Spot::test(&re, "", "RESIDENT EVIL 4");
+    assert_eq!(at(&re, &["Traje\\modinfo.ini", "Traje\\natives\\stm\\a.tex", "Traje\\foto.png"]), s("Traje\\", ""));
+    assert_eq!(at(&re, &["Traje\\modinfo.ini", "Traje\\traje.pak"]), s("Traje\\", ""));
+    assert_eq!(pairs_for(&re.root, &own(&["Traje\\modinfo.ini", "Traje\\traje.pak"]), None, "Traje\\", ""), [("Traje\\traje.pak".to_string(), "re_paks\\traje.pak".to_string())]);
+    assert!(parts(&own(&["natives\\a", "reframework\\b"])).is_empty());
+    let sonic = Spot::test(&dir("sonic", &["a"]), "", "SONIC X SHADOW GENERATIONS");
+    assert_eq!(at(&sonic, &["Luz\\mod.ini", "Luz\\raw\\a.pac"]), s("Luz\\", "mods\\Luz"));
+    assert_eq!(at(&sonic, &["mod.ini", "raw\\a.pac"]), s("", "mods\\Mi mod"));
+    let kiryu = Spot::test(&dir("kiryu", &["runtime\\media\\a"]), "runtime\\media", "Yakuza: Like a Dragon");
+    assert_eq!(at(&kiryu, &["Traje\\chara\\a.bin"]), s("Traje\\", "runtime\\media\\mods\\Traje"));
+    assert_eq!(at(&kiryu, &["mods\\Traje\\chara\\a.bin"]), s("mods\\Traje\\", "runtime\\media\\mods\\Traje"));
+    let ue = Spot::test(&dir("ue", &["UNION\\Content\\Paks\\a.pak", "UNION\\Binaries\\Win64\\x"]), "UNION\\Binaries\\Win64", "Sonic Racing: CrossWorlds");
+    assert_eq!(at(&ue, &["luz_P.pak"]), s("", "UNION\\Content\\Paks\\~mods"));
+    assert_eq!(at(&ue, &["Camara\\enabled.txt", "Camara\\Scripts\\main.lua"]), s("Camara\\", "UNION\\Binaries\\Win64\\ue4ss\\Mods\\Camara"));
+    assert_eq!(at(&ue, &["Scripts\\main.lua"]), s("", "UNION\\Binaries\\Win64\\ue4ss\\Mods\\Mi mod"));
+    let mono = Spot::test(&dir("mono", &["UnityPlayer.dll"]), "", "Uno");
+    assert_eq!(at(&mono, &["Mapa.dll"]), s("", "BepInEx\\plugins\\Mi mod"));
+    let native = Spot::test(&dir("nat", &["UnityPlayer.dll", "GameAssembly.dll"]), "", "Otro");
+    assert_eq!(at(&native, &["Mapa.dll"]), s("", "Mods"));
 }

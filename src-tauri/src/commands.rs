@@ -923,6 +923,21 @@ pub(crate) fn shell_open(url: &str) -> bool {
     result.0 as isize > 32
 }
 
+/// Abre un programa en su carpeta. Si pide permiso de administrador, lo pregunta Windows.
+pub(crate) fn shell_start(program: &std::path::Path, args: &str, dir: Option<&std::path::Path>) -> bool {
+    use std::os::windows::ffi::OsStrExt;
+    use windows::core::{w, PCWSTR};
+    use windows::Win32::UI::Shell::ShellExecuteW;
+    use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+    let wide = |s: &std::ffi::OsStr| s.encode_wide().chain(std::iter::once(0)).collect::<Vec<u16>>();
+    let (file, args) = (wide(program.as_os_str()), wide(args.as_ref()));
+    let dir = dir.map(|d| wide(d.as_os_str()));
+    let result = unsafe {
+        ShellExecuteW(None, w!("open"), PCWSTR(file.as_ptr()), PCWSTR(args.as_ptr()), dir.as_ref().map_or(PCWSTR::null(), |d| PCWSTR(d.as_ptr())), SW_SHOWNORMAL)
+    };
+    result.0 as isize > 32
+}
+
 /// Abre en el navegador la página de un mod, solo si la URL sale de los datos.
 #[tauri::command]
 pub async fn open_mod_page(url: String) -> Result<(), String> {

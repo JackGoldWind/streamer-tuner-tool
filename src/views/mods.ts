@@ -2,8 +2,9 @@ import { h, replace } from "../dom";
 import { formatDate, tf } from "../format";
 import { t } from "../i18n";
 import { errorText, modsCancel, modsearch, modsearchClear, modsearchImage, modsearchOpen, bananaFiles, downloadsLook, downloadsWatch, onModDrag, packsDropped, packsBanana, packsTake, modsFolder, modsInstall, modsitesAdd, modsites, modsitesRemove, modsPage, modsProgress, modsRemove, modsSet, modsState, packsAdd, packsConfig, packsDo, packsDrop, packsImage, packsImagePick, packsList, packsPick, packsPreview, packsProfileDrop, packsProfileNew, packsTool, packsVanilla, packsWear, modrinthGet, modrinthPlan, type CraftItem, type CraftWhat, type ModCard, type ModField, type Arrived, type BananaFile, type ModFound, type ModShop, type OwnSite, type ModPage, type GameMods, type PackPreview, type Packs } from "../ipc";
+import { kitBox } from "./kit";
 import { placeChooser } from "./modplace";
-import { changed, fits, readNumber, recommended } from "../mods";
+import { changed, fits, freeName, readNumber, recommended } from "../mods";
 
 const CLEAR = "modsClear";
 const ADULT = "mods-adult";
@@ -254,6 +255,8 @@ export function mountMods(box: HTMLElement, hooks: Hooks): { refresh(): Promise<
 
   const place = placeChooser({ game: () => who(), still: () => busy || !!state?.running, run: (w, d) => void run(w, d), fail, render: () => renderMine() });
 
+  const kit = kitBox({ game: () => who(), accepted: () => accepted, allowed: () => allowed(), still: () => busy || !!state?.running, run: (w, d) => run(w, d), fail, reload: () => void load(), picture });
+
   // ---------- Los que trae el usuario ----------
 
   const previewBox = (p: PackPreview) => {
@@ -263,11 +266,13 @@ export function mountMods(box: HTMLElement, hooks: Hooks): { refresh(): Promise<
       render();
       void packsDrop().then(nextDropped);
     };
-    const again = (part: string) => void packsPreview(who(), part).then((n) => ((preview = { ...n, name: `${p.name} (${part.split("\\").pop()})` }), render()), fail);
+    const again = (part: string, label: string) => void packsPreview(who(), part).then((n) => ((preview = { ...n, name: `${p.name} (${label})` }), render()), fail);
+    const check = () => void packsPreview(who(), p.part).then((n) => ((preview = { ...n, name: p.name }), render()), fail);
+    const called = (x: string, i: number) => p.labels[i] || x.split("\\").pop() || x;
     const title = h("h3", null, tf("mod.pv_title", { name: p.name }));
-    const tool = p.tool ? toolTip(p.tool) : p.guided ? toolTip("mo2") : null;
+    const tool = p.guided ? toolTip("mo2") : p.needs ? kit.needs(p.needs, check) : null;
     if (p.parts.length) {
-      return h("div", { class: "nv-pending" }, title, h("p", null, t("mod.pv_parts")), h("div", { class: "row" }, ...p.parts.map((x) => h("button", { class: "btn secondary", onclick: () => again(x) }, x))), tool, h("button", { class: "link", onclick: close }, t("mod.pv_drop")));
+      return h("div", { class: "nv-pending" }, title, h("p", null, t("mod.pv_parts")), h("div", { class: "row" }, ...p.parts.map((x, i) => h("button", { class: "btn secondary", onclick: () => again(x, called(x, i)) }, p.labels[i] || x))), tool, h("button", { class: "link", onclick: close }, t("mod.pv_drop")));
     }
     const name = h("input", { type: "text", id: "mod-pv-name", value: p.name });
     name.maxLength = 80;
@@ -291,10 +296,10 @@ export function mountMods(box: HTMLElement, hooks: Hooks): { refresh(): Promise<
       ).then(() => (preview ? undefined : nextDropped()));
     const paint = () => {
       const c = pick();
-      add.disabled = !c || c.blocked || !allowed() || !name.value.trim();
+      add.disabled = !c || c.blocked || (p.reloaded && !!p.needs) || !allowed() || !name.value.trim();
       replace(
         detail,
-        c ? h("p", null, tf("mod.pv_count", { n: c.count }), " ", c.replaced ? tf("mod.pv_replaces", { n: c.replaced }) : t("mod.pv_new")) : h("p", { class: "alert-text" }, t("mod.pv_empty")),
+        p.reloaded ? h("p", null, t("kit.rl_preview")) : c ? h("p", null, tf("mod.pv_count", { n: c.count }), " ", c.replaced ? tf("mod.pv_replaces", { n: c.replaced }) : t("mod.pv_new")) : h("p", { class: "alert-text" }, t("mod.pv_empty")),
         c?.replaces.length ? h("details", null, h("summary", null, t("mod.pv_see")), h("ul", { class: "mod-files" }, ...c.replaces.map((f) => h("li", null, f)))) : null,
         c?.clashes.length ? h("p", { class: "sub" }, tf("mod.pv_clash", { names: names(c.clashes) })) : null,
         c?.blocked ? h("p", { class: "alert-text" }, t("err.mod_clash")) : null,
@@ -309,8 +314,8 @@ export function mountMods(box: HTMLElement, hooks: Hooks): { refresh(): Promise<
       { class: "nv-pending" },
       title,
       p.picture ? packPicture("", p.name) : null,
-      h("div", { class: "nv-row" }, h("div", null, h("label", { for: "mod-pv-name" }, t("mod.pv_name")), name), null),
-      craft() ? null : h("div", { class: "nv-row" }, h("div", null, h("label", { for: "mod-pv-place" }, t("mod.pv_place")), where), h("div", { class: "sub" }, t("mod.pv_place_help"))),
+      p.reloaded ? null : h("div", { class: "nv-row" }, h("div", null, h("label", { for: "mod-pv-name" }, t("mod.pv_name")), name), null),
+      craft() || p.reloaded ? null : h("div", { class: "nv-row" }, h("div", null, h("label", { for: "mod-pv-place" }, t("mod.pv_place")), where), h("div", { class: "sub" }, t("mod.pv_place_help"))),
       detail,
       p.programs ? h("p", { class: "sub" }, tf("mod.pv_programs", { n: p.programs })) : null,
       p.guided ? h("p", { class: "alert-text" }, t("mod.pv_guided")) : null,
@@ -380,9 +385,10 @@ export function mountMods(box: HTMLElement, hooks: Hooks): { refresh(): Promise<
           h("button", { class: "btn secondary", disabled: still || !p.changed, onclick: () => window.confirm(tf("mod.vanilla_ask", { name: hooks.name() ?? "" })) && void run(() => packsVanilla(who()), (left) => (left ? tf("mod.removed_left", { n: Number(left) }) : t("mod.vanilla_done"))) }, t("mod.vanilla")),
         ),
         preview ? previewBox(preview) : null,
-        p.tool && !preview ? toolTip(p.tool) : null,
+        kit.tools(p),
         profiles(p, still),
-        rows.length ? h("ul", { class: "mod-list" }, ...rows) : h("div", null, h("p", null, t("mod.mine_empty")), h("button", { class: "btn", onclick: () => go_to("search") }, t("mod.tab_search"))),
+        rows.length ? h("ul", { class: "mod-list" }, ...rows) : p.reloaded?.mods.length ? null : h("div", null, h("p", null, t("mod.mine_empty")), h("button", { class: "btn", onclick: () => go_to("search") }, t("mod.tab_search"))),
+        kit.reloaded(p),
         place.view(p.place),
       ),
     );
@@ -390,7 +396,6 @@ export function mountMods(box: HTMLElement, hooks: Hooks): { refresh(): Promise<
 
   /** Grupos de mods que se usan juntos. */
   const profiles = (p: Packs, still: boolean) => {
-    if (!p.mods.length && !p.profiles.length) return null;
     const pick = h("select", { id: "mod-profile", disabled: still }, h("option", { value: "" }, t("mod.p_none")), ...p.profiles.map((x) => h("option", { value: x.id }, tf("mod.p_row", { name: x.name, n: x.count }))));
     pick.value = p.active ?? "";
     const now = p.profiles.find((x) => x.id === p.active);
@@ -405,10 +410,16 @@ export function mountMods(box: HTMLElement, hooks: Hooks): { refresh(): Promise<
     });
     const name = h("input", { type: "text", id: "mod-profile-name", placeholder: t("mod.p_name"), "aria-label": t("mod.p_name") });
     name.maxLength = 40;
-    const form = h("form", { class: "row" }, name, h("button", { class: "btn secondary", type: "submit", disabled: still }, t("mod.p_save")));
+    const form = h("form", { class: "row" }, name, h("button", { class: "btn secondary", type: "submit", disabled: still || !(p.mods.length || p.reloaded?.mods.length) }, t("mod.p_save")), h("button", { class: "btn secondary", type: "button", disabled: still, onclick: () => void blank() }, t("mod.p_blank")));
+    /** Todos apagados, para empezar de cero. Sin nombre escrito, se le pone uno. */
+    const blank = () => {
+      const all = p.profiles.map((x) => x.name.toLowerCase());
+      const called = name.value.trim() || freeName(t("mod.p_blank_name"), all);
+      return run(() => packsProfileNew(who(), called, true), tf("mod.p_blanked", { name: called }));
+    };
     form.addEventListener("submit", (e) => {
       e.preventDefault();
-      if (name.value.trim()) void run(() => packsProfileNew(who(), name.value), tf("mod.p_saved", { name: name.value.trim() }));
+      if (name.value.trim()) void run(() => packsProfileNew(who(), name.value, false), tf("mod.p_saved", { name: name.value.trim() }));
     });
     return h(
       "div",

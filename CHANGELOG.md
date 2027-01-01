@@ -1,5 +1,27 @@
 # Novedades · Changelog
 
+## 0.28.0 — 2027-01-01
+
+**Español**
+
+- **Mods sin varios administradores.** La app pone sola los mods que antes pedían Fluffy Mod Manager (Resident Evil, Monster Hunter, Street Fighter 6…): reconoce su formato y los carga en orden. En los juegos de Persona ves, enciendes, apagas y añades los mods de Reloaded-II sin abrirlo.
+- **Herramientas de cada juego.** Si un juego o un mod necesita algo más, la pestaña Mods te lo dice y lo descarga de su página oficial: REFramework, UE4SS, BepInEx, MelonLoader, Ultimate ASI Loader, Shin Ryu Mod Manager, Reloaded-II, HedgeModManager y SA Mod Manager.
+- **Botón «Jugar».** Está a la derecha de las pestañas de cada juego. Si el juego usa Reloaded-II, también sale «Con mods».
+- **Menos tirones con SCSKiller.** En «Optimizar» puedes preparar los shaders de un juego antes de jugar, con [SCSKiller](https://github.com/BlueHeisenberg/SCSKiller), de BlueHeisenberg. Si el juego lo necesita, graba los suyos mientras juegas.
+- **Perfiles en blanco.** Crea un perfil de mods con todo apagado, o un perfil de juego sin ajustes, con un solo botón. Los perfiles de mods también recuerdan los de Reloaded-II.
+
+**Falta probar** las herramientas en partidas reales. Si algo falla, cuéntalo en Issues. Compartir grabaciones de shaders con la comunidad llegará en otra versión.
+
+**English**
+
+- **Mods without several managers.** The app adds the mods that used to need Fluffy Mod Manager by itself (Resident Evil, Monster Hunter, Street Fighter 6…): it knows their format and loads them in order. In Persona games you can see, turn on, turn off and add Reloaded-II mods without opening it.
+- **Tools for each game.** If a game or a mod needs something else, the Mods tab tells you and downloads it from its official page: REFramework, UE4SS, BepInEx, MelonLoader, Ultimate ASI Loader, Shin Ryu Mod Manager, Reloaded-II, HedgeModManager and SA Mod Manager.
+- **"Play" button.** It is to the right of each game's tabs. If the game uses Reloaded-II, "With mods" appears too.
+- **Less stutter with SCSKiller.** In "Optimize" you can prepare a game's shaders before you play, with [SCSKiller](https://github.com/BlueHeisenberg/SCSKiller) by BlueHeisenberg. If the game needs it, it records its own while you play.
+- **Blank profiles.** Create a mod profile with everything off, or a game profile with no settings, with one button. Mod profiles also remember the Reloaded-II ones.
+
+**Not yet tested:** the tools in real matches. If something fails, tell us in Issues. Sharing shader recordings with the community will come in another version.
+
 ## 0.27.0 — 2027-01-01
 
 **Español**

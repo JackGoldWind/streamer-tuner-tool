@@ -54,3 +54,11 @@ export function placeNotes(links: boolean, w: ModPlace): string[] {
   } else out.push("unknown");
   return [...out, "unplug"];
 }
+
+/** «En blanco», «En blanco 2»… el primero que no esté usado. `used`, en minúsculas. */
+export function freeName(base: string, used: string[]): string {
+  for (let n = 1; ; n++) {
+    const name = n === 1 ? base : `${base} ${n}`;
+    if (!used.includes(name.toLowerCase())) return name;
+  }
+}

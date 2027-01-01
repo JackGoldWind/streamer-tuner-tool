@@ -18,8 +18,12 @@ pub mod model;
 pub mod mods;
 pub mod modsearch;
 pub mod banana;
+pub mod kit;
+pub mod launch;
 pub mod minecraft;
 pub mod modrinth;
+pub mod reloaded;
+pub mod shaders;
 mod disks;
 mod downloads;
 mod packs;
@@ -204,6 +208,15 @@ pub fn run() {
             mods::mods_cancel,
             mods::mods_page,
             mods::mods_folder,
+            kit::kit_put,
+            kit::kit_open,
+            reloaded::reloaded_switch,
+            reloaded::reloaded_image,
+            shaders::shaders_state,
+            shaders::shaders_warm,
+            shaders::shaders_record,
+            launch::launch,
+            launch::launch_ways,
             packs::packs_list,
             packs::packs_pick,
             packs::packs_preview,

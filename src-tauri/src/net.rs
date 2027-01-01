@@ -17,6 +17,16 @@ pub const ALLOWED_PREFIXES: &[&str] = &[
     "https://api.github.com/repos/optiscaler/OptiScaler/releases/latest",
     "https://api.github.com/repos/artur-graniszewski/DLSS-Enabler/releases/latest",
     "https://api.github.com/repos/clshortfuse/renodx/releases/tags/snapshot",
+    "https://api.github.com/repos/praydog/REFramework-nightly/releases/latest",
+    "https://api.github.com/repos/UE4SS-RE/RE-UE4SS/releases/latest",
+    "https://api.github.com/repos/BepInEx/BepInEx/releases/latest",
+    "https://api.github.com/repos/LavaGang/MelonLoader/releases/latest",
+    "https://api.github.com/repos/ThirteenAG/Ultimate-ASI-Loader/releases/latest",
+    "https://api.github.com/repos/SRMM-Studio/ShinRyuModManager/releases/latest",
+    "https://api.github.com/repos/Reloaded-Project/Reloaded-II/releases/latest",
+    "https://api.github.com/repos/hedge-dev/HedgeModManager/releases/latest",
+    "https://api.github.com/repos/X-Hax/SA-Mod-Manager/releases/latest",
+    "https://api.github.com/repos/BlueHeisenberg/SCSKiller/releases/latest",
 ];
 
 /// De dónde se bajan los mods que elige el usuario.
@@ -25,6 +35,16 @@ const DOWNLOADS: &[&str] = &[
     "https://github.com/artur-graniszewski/DLSS-Enabler/releases/download/",
     "https://github.com/clshortfuse/renodx/releases/download/snapshot/",
     "https://reshade.me/downloads/",
+    "https://github.com/praydog/REFramework-nightly/releases/download/",
+    "https://github.com/UE4SS-RE/RE-UE4SS/releases/download/",
+    "https://github.com/BepInEx/BepInEx/releases/download/",
+    "https://github.com/LavaGang/MelonLoader/releases/download/",
+    "https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases/download/",
+    "https://github.com/SRMM-Studio/ShinRyuModManager/releases/download/",
+    "https://github.com/Reloaded-Project/Reloaded-II/releases/download/",
+    "https://github.com/hedge-dev/HedgeModManager/releases/download/",
+    "https://github.com/X-Hax/SA-Mod-Manager/releases/download/",
+    "https://github.com/BlueHeisenberg/SCSKiller/releases/download/",
 ];
 
 /// GitHub guarda los archivos en otro servidor suyo y redirige a él.
