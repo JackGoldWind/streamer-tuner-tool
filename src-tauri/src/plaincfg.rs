@@ -1,12 +1,16 @@
 //! Archivos de ajustes sencillos, con una opción por línea: `.ini`, `.cfg`, XML y JSON.
-//! Solo se entienden de verdad unas pocas opciones (`vsync`, `blur`…); las demás de gráficos se
-//! enseñan con el nombre que les da el juego (`raw:Nombre`) y se cambian por otra del mismo tipo.
+//! Solo se entienden de verdad unas pocas opciones (`vsync`, `blur`…); las demás llevan el nombre que
+//! les da el juego (`raw:Nombre`), que la pantalla traduce, y se cambian por otra del mismo tipo.
+//! Lo que no es un ajuste (versiones, identificadores, teclas, claves…) no se enseña.
 
 use std::ops::Range;
 
 /// Delante del nombre de una opción que la app no sabe explicar.
 pub const RAW: &str = "raw:";
-const MAX_FIELDS: usize = 60;
+/// Entre la sección y el nombre, cuando el nombre se repite en varias.
+const IN: &str = " › ";
+const MAX_FIELDS: usize = 1000;
+const MAX_NUMBER: usize = 24;
 const MAX_WORD: usize = 32;
 
 const SWITCHES: [(&str, &[&str]); 4] = [
@@ -20,20 +24,140 @@ const GRAPHICS: [&str; 34] = [
     "shadow", "texture", "quality", "antialias", "fxaa", "msaa", "smaa", "aniso", "bloom", "blur", "reflection", "ssao", "ambientocclusion", "fps", "framerate", "vsync", "lod", "distance", "effect",
     "particle", "grass", "detail", "depthoffield", "shader", "lighting", "volumetric", "mesh", "foliage", "raytrac", "dlss", "fsr", "resolutionscal", "upscal", "framelimit",
 ];
-const NOT_GRAPHICS: [&str; 18] =
-    ["audio", "sound", "voice", "music", "path", "name", "file", "window", "language", "bind", "token", "password", "secret", "user", "server", "benchmark", "mouse", "camera"];
+const NOT_GRAPHICS: [&str; 7] = ["audio", "sound", "voice", "music", "language", "mouse", "camera"];
+/// Palabras de cosas que no son un ajuste, o que son privadas.
+const JUNK: [&str; 53] = [
+    "version", "hash", "guid", "uuid", "serial", "vendor", "revision", "description", "driver", "crash", "sentinel", "token", "password", "passwd", "secret", "auth", "session", "cookie", "login", "account",
+    "email", "username", "user", "name", "path", "file", "filename", "folder", "directory", "url", "host", "server", "port", "ip", "address", "key", "keys", "bind", "binding", "class", "package", "packages", "adapter",
+    "luid", "crc", "telemetry", "id", "ids", "uid", "timestamp", "debug", "editor", "developer",
+];
+const JUNK_PARTS: [&str; 24] = [
+    "benchmark", "lastuserconfirmed", "lastconfirmed", "lastrecommended", "desiredscreen", "windowpos", "displaymodecount", "subsys", "lastopened", "firstboot", "firstopen", "hasseen", "hasshown", "password", "secret",
+    "steamid", "preexecute", "metadata", "maxgraphicdetail", "windowleft", "windowtop", "windowright", "windowbottom", "sessionid",
+];
+const JUNK_NAMES: [&str; 28] = [
+    "left", "right", "up", "down", "start", "back", "lt", "rt", "lb", "rb", "posx", "posy", "windowx", "windowy", "mainx", "mainy", "screenleft", "screentop", "date", "protocol", "map", "deviceid", "devicehash",
+    "guidversion", "gpu", "secondarygpu", "capability", "shaderwarmed",
+];
+const JUNK_VALUES: [&str; 7] = ["KEY_", "KB_", "KP_", "MOUSE_", "GAMEPAD_", "IK_", "LocKey#"];
+/// Delante del nombre, dicen que es de encender y apagar.
+const VERBS: [&str; 14] = ["enable", "enabled", "use", "allow", "show", "is", "has", "disable", "hide", "invert", "no", "skip", "do", "mute"];
+const STATES: [&str; 10] = ["enable", "enabled", "disable", "disabled", "on", "active", "invert", "inverted", "toggle", "mute"];
+/// Opciones que van por escalones.
+const STEPS: [&str; 14] = ["quality", "level", "detail", "setting", "option", "type", "mode", "preset", "lod", "antialiasing", "msaa", "aa", "style", "filtering"];
+/// Cantidades: un 0 o un 1 no quiere decir apagado o encendido.
+const AMOUNTS: [&str; 62] = [
+    "count", "number", "num", "size", "distance", "dist", "scale", "radius", "bias", "index", "width", "height", "factor", "multiplier", "mult", "range", "speed", "time", "volume", "brightness", "gamma", "contrast",
+    "saturation", "intensity", "strength", "amount", "min", "max", "minimum", "maximum", "limit", "resolution", "x", "y", "z", "fov", "fps", "rate", "framerate", "refresh", "opacity", "alpha", "sensitivity", "sharpness",
+    "language", "monitor", "display", "screen", "threads", "memory", "angle", "percent", "offset", "power", "delay", "difficulty", "region", "output", "denom", "axis", "threshold", "deadzone",
+];
+const RUNGS: [(&str, u8); 11] =
+    [("lowest", 0), ("very_low", 1), ("low", 2), ("normal", 3), ("medium", 3), ("standard", 3), ("high", 4), ("very_high", 5), ("highest", 6), ("ultra", 7), ("epic", 7)];
+const PAIRS: [(&str, &str); 7] = [("true", "false"), ("on", "off"), ("yes", "no"), ("enabled", "disabled"), ("enable", "disable"), ("1", "0"), ("active", "inactive")];
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Entry {
     /// `vsync`, `limit`… o `raw:Nombre`.
     pub key: String,
+    /// En las de encender y apagar, `on`, `off` u otro número que tuviera.
     pub value: String,
     pub switch: bool,
+    /// Valores habituales. El juego puede admitir otros.
+    pub suggest: Vec<String>,
+    /// De gráficos: lo que distingue el archivo que se busca.
+    graphic: bool,
     at: Range<usize>,
 }
 
 fn low(name: &str) -> String {
     name.chars().filter(char::is_ascii_alphanumeric).collect::<String>().to_lowercase()
+}
+
+/// Palabras de un nombre: `bUseVSync_DX11` → `b use v sync dx 11`.
+fn words(name: &str) -> Vec<String> {
+    let c: Vec<char> = name.chars().collect();
+    let mut out = vec![String::new()];
+    for (i, x) in c.iter().enumerate() {
+        let before = i.checked_sub(1).map(|p| c[p]);
+        let starts = x.is_ascii_uppercase() && (before.is_some_and(|b| b.is_ascii_lowercase()) || (before.is_some_and(|b| b.is_ascii_uppercase()) && c.get(i + 1).is_some_and(char::is_ascii_lowercase)));
+        if !x.is_ascii_alphanumeric() || starts || before.is_some_and(|b| b.is_ascii_digit() != x.is_ascii_digit()) {
+            out.push(String::new());
+        }
+        if x.is_ascii_alphanumeric() {
+            out.last_mut().unwrap().push(x.to_ascii_lowercase());
+        }
+    }
+    out.retain(|w| !w.is_empty());
+    out
+}
+
+/// ¿Es algo que no toca a la imagen, al sonido ni a los controles?
+fn junk(name: &str, value: &str) -> bool {
+    let plain = low(name);
+    let numbered = |p: &str| plain.strip_prefix(p).is_some_and(|r| r.starts_with(|c: char| c.is_ascii_digit()));
+    let code = || value.split('.').count() > 1 && !is_number(value) && value.starts_with(|c: char| c.is_ascii_alphabetic());
+    plain.len() < 2
+        || name.len() > 64
+        || JUNK_NAMES.contains(&plain.as_str())
+        || JUNK_PARTS.iter().any(|p| plain.contains(p))
+        || words(name).iter().any(|w| JUNK.contains(&w.as_str()))
+        || numbered("kb")
+        || numbered("displaymode")
+        || ["button", "lstick", "rstick"].iter().any(|p| plain.starts_with(p))
+        || value == "-2147483648"
+        || JUNK_VALUES.iter().any(|p| value.starts_with(p))
+        || code()
+}
+
+/// Si el nombre dice que es de encender y apagar. Sin contar las que lo son solo a veces.
+fn switch_name(name: &str) -> bool {
+    let last = name.rsplit('.').next().unwrap_or(name);
+    let mut c = last.chars();
+    let mut w = words(last);
+    w.retain(|w| !w.starts_with(|c: char| c.is_ascii_digit()));
+    (c.next() == Some('b') && c.next().is_some_and(|c| c.is_ascii_uppercase())) || w.first().is_some_and(|f| VERBS.contains(&f.as_str())) || (w.len() > 1 && STATES.contains(&w[w.len() - 1].as_str()))
+}
+
+/// Valores habituales para elegir sin escribir. `standard`: el archivo es de los que usan esa palabra.
+fn suggest(name: &str, value: &str, standard: bool, seen: &[String]) -> Vec<String> {
+    let w = words(name);
+    let has = |l: &[&str]| w.iter().any(|x| l.contains(&x.as_str()) || (x.len() > 5 && l.iter().any(|y| y.len() > 4 && x.ends_with(y))));
+    if let Some(n) = value.parse::<u32>().ok().filter(|n| *n <= 64 && n.to_string() == value) {
+        let ends = w.iter().rev().find(|x| !x.starts_with(|c: char| c.is_ascii_digit())).is_some_and(|x| ["quality", "level", "mode", "preset", "type", "style", "option"].contains(&x.as_str()));
+        let list = |l: &[u32]| l.iter().map(u32::to_string).collect();
+        if low(name).contains("aniso") && [4, 8, 16].contains(&n) {
+            return list(&[1, 2, 4, 8, 16]);
+        }
+        if n <= 10 && has(&STEPS) && !has(&["fov", "volume", "brightness", "gamma", "contrast", "index"]) && (ends || !has(&["bias", "count", "size", "distance", "sharpness", "scale", "rate", "min", "max"])) {
+            return (0..=(n + 1).max(4)).map(|n| n.to_string()).collect();
+        }
+        return if n <= 1 && !has(&AMOUNTS) { list(&[0, 1]) } else { vec![] };
+    }
+    // `SHADOW_QUALITY_HIGH`: delante va el nombre de la opción.
+    let lower = value.to_lowercase();
+    let Some((rung, _)) = RUNGS.iter().filter(|(r, _)| lower == *r || lower == r.replace('_', "") || lower.ends_with(&format!("_{r}"))).max_by_key(|(r, _)| r.len()) else { return vec![] };
+    let joined = !lower.ends_with(rung);
+    let (head, now) = value.split_at(value.len() - if joined { rung.len() - 1 } else { rung.len() });
+    let mut all: Vec<&str> = if standard { vec!["lowest", "low", "standard", "high", "highest"] } else { vec!["low", "medium", "high"] };
+    if !standard {
+        all.extend(["lowest", "very_low", "very_high", "highest", "ultra"].iter().filter(|r| seen.iter().any(|s| s == *r || *s == r.replace('_', ""))));
+    }
+    all.push(rung);
+    all.sort_by_key(|r| RUNGS.iter().find(|x| x.0 == *r).map(|x| x.1));
+    all.dedup();
+    let rank = |r: &str| RUNGS.iter().find(|x| x.0 == r).map(|x| x.1);
+    all.retain(|r| r == rung || rank(r) != rank(rung));
+    let style = |r: &str| {
+        let r = if joined || !now.contains('_') { r.replace('_', "") } else { r.to_string() };
+        if now.chars().all(|c| !c.is_ascii_lowercase()) {
+            r.to_uppercase()
+        } else if now.starts_with(|c: char| c.is_ascii_uppercase()) {
+            r[..1].to_uppercase() + &r[1..]
+        } else {
+            r
+        }
+    };
+    all.into_iter().map(|r| if r == *rung { value.to_string() } else { format!("{head}{}", style(r)) }).collect()
 }
 
 fn attribute(line: &str, name: &str) -> Option<Range<usize>> {
@@ -43,7 +167,7 @@ fn attribute(line: &str, name: &str) -> Option<Range<usize>> {
 }
 
 /// Nombre y sitio del valor de una línea.
-fn pair(line: &str) -> Option<(&str, Range<usize>)> {
+pub(crate) fn pair(line: &str) -> Option<(&str, Range<usize>)> {
     let body = line.trim_start();
     let skip = line.len() - body.len();
     if body.starts_with([';', '#', '[']) || body.starts_with("//") || body.starts_with("<!") {
@@ -85,81 +209,146 @@ fn pair(line: &str) -> Option<(&str, Range<usize>)> {
     Some((name, start..start + value[..end].trim_end_matches([' ', '\t', '\r', '\n', ',', ';']).len()))
 }
 
-fn on(v: &str, digits: bool) -> Option<bool> {
-    match v.to_lowercase().as_str() {
-        "true" | "on" => Some(true),
-        "false" | "off" => Some(false),
-        "1" if digits => Some(true),
-        "0" if digits => Some(false),
-        _ => None,
-    }
+pub fn is_limit(name: &str) -> bool {
+    LIMITS.contains(&low(name).as_str())
+}
+
+pub fn on(v: &str, digits: bool) -> Option<bool> {
+    let v = v.to_lowercase();
+    let (yes, _) = PAIRS.iter().filter(|p| digits || p.0 != "1").find(|p| v == p.0 || v == p.1)?;
+    Some(v == *yes)
 }
 
 fn is_number(v: &str) -> bool {
     let body = v.strip_prefix('-').unwrap_or(v);
-    !body.is_empty() && v.len() <= 12 && body.chars().all(|c| c.is_ascii_digit() || c == '.') && v.parse::<f64>().is_ok() && !body.ends_with('.')
+    !body.is_empty() && v.len() <= MAX_NUMBER && body.chars().all(|c| c.is_ascii_digit() || c == '.') && v.parse::<f64>().is_ok() && !body.ends_with('.')
 }
 
-/// ¿Se puede poner `new` donde ponía `old`? Un número por otro igual de entero, una palabra por otra.
+/// ¿Se puede poner `new` donde ponía `old`? Un número por otro igual de entero (con decimales si los
+/// tenía), una palabra por otra.
 pub fn same_kind(old: &str, new: &str) -> bool {
     let word = |v: &str| !v.is_empty() && v.len() <= MAX_WORD && v.trim() == v && v.chars().all(|c| c.is_ascii_alphanumeric() || "_ .-".contains(c));
     if is_number(old) {
-        return is_number(new) && (old.contains('.') || !new.contains('.'));
+        return is_number(new) && old.contains('.') == new.contains('.');
     }
     word(old) && word(new) && !is_number(new)
 }
 
+/// Secciones de un `.ini`, o ramas de un XML o un JSON, según se va leyendo.
+#[derive(Default)]
+struct Place {
+    open: Vec<String>,
+}
+
+impl Place {
+    /// `false`: la línea abre una rama y no es una opción.
+    fn step(&mut self, line: &str) -> bool {
+        let l = line.trim().trim_end_matches(',');
+        if let Some(s) = l.strip_prefix('[').and_then(|s| s.split_once(']')) {
+            if !s.0.is_empty() {
+                self.open = vec![s.0.to_string()];
+            }
+            return false;
+        }
+        if l.starts_with("</") || l.starts_with('}') || l.starts_with(']') {
+            self.open.pop();
+            return false;
+        }
+        if l.ends_with('{') || l.ends_with('[') {
+            self.open.push(l.strip_prefix('"').and_then(|q| q.split_once('"')).map_or_else(String::new, |q| q.0.to_string()));
+            return false;
+        }
+        if l.starts_with('<') && !l.starts_with("<!") && !l.starts_with("<?") && l.ends_with('>') && !l.ends_with("/>") && !l.contains("</") {
+            let tag = l[1..].split([' ', '>']).next().unwrap_or("");
+            self.open.push(attribute(line, "name").map_or(tag, |r| &line[r]).to_string());
+            return false;
+        }
+        true
+    }
+
+    fn name(&self) -> &str {
+        self.open.last().map_or("", String::as_str)
+    }
+}
+
 pub fn entries(text: &str) -> Vec<Entry> {
-    let mut found: Vec<(String, Entry)> = Vec::new();
-    let mut at = 0;
+    read(text, true, &[])
+}
+
+/// `known`: reconocer las que la app explica. Sin `skip`, que son las que ya se leen de otra forma.
+pub fn read(text: &str, known: bool, skip: &[&str]) -> Vec<Entry> {
+    let mut all = Vec::new();
+    let (mut at, mut place) = (0, Place::default());
     for line in text.split_inclusive('\n') {
         let start = at;
         at += line.len();
-        let Some((name, place)) = pair(line) else { continue };
-        let value = line[place.clone()].to_string();
-        let plain = low(name);
-        let known = |list: &[&str]| list.contains(&plain.as_str());
-        let limit = || known(&LIMITS) && value.parse::<u32>().is_ok_and(|n| (24..=1000).contains(&n));
-        let graphics = || name.len() <= 48 && GRAPHICS.iter().any(|g| plain.contains(g)) && !NOT_GRAPHICS.iter().any(|g| plain.contains(g)) && same_kind(&value, &value);
-        let (key, switch) = match SWITCHES.iter().find(|(_, names)| known(names)).filter(|_| on(&value, true).is_some()) {
-            Some((k, _)) => (k.to_string(), true),
-            None if limit() => ("limit".into(), false),
-            None if graphics() => (format!("{RAW}{name}"), on(&value, false).is_some()),
-            None => continue,
-        };
-        found.push((name.to_lowercase(), Entry { key, value, switch, at: start + place.start..start + place.end }));
-    }
-    // Repetida en varias secciones no se sabe cuál usa el juego.
-    let names: Vec<String> = found.iter().map(|(n, _)| n.clone()).collect();
-    let mut out: Vec<Entry> = Vec::new();
-    for (name, mut e) in found {
-        if names.iter().filter(|n| **n == name).count() > 1 {
+        if !place.step(line) {
             continue;
         }
-        if out.iter().any(|o| o.key == e.key) {
-            e.key = format!("{RAW}{name}");
+        let Some((name, r)) = pair(line) else { continue };
+        let value = &line[r.clone()];
+        if !skip.iter().any(|s| s.eq_ignore_ascii_case(name)) && same_kind(value, value) && !junk(name, value) {
+            all.push((place.name().to_string(), name, value, start + r.start..start + r.end));
         }
-        out.push(e);
+    }
+    let seen: Vec<String> = all.iter().map(|x| x.2.to_lowercase()).collect();
+    let standard = seen.iter().any(|s| s == "standard") || text.contains("Capability=DirectX");
+    let mut times = std::collections::BTreeMap::<String, Vec<String>>::new();
+    for (section, name, ..) in &all {
+        times.entry(name.to_lowercase()).or_default().push(section.to_lowercase());
+    }
+    let mut out: Vec<Entry> = Vec::new();
+    for (section, name, value, at) in all {
+        let (sections, here) = (&times[&name.to_lowercase()], section.to_lowercase());
+        let mut title = name.to_string();
+        if sections.len() > 1 {
+            // Unreal Engine 3 repite sus ajustes en otras secciones, pero usa esta.
+            let main = "systemsettings";
+            let usual = sections.iter().filter(|s| *s == main).count() == 1;
+            if usual && here.starts_with(main) && here != main || sections.iter().filter(|s| **s == here).count() > 1 {
+                continue;
+            }
+            if !usual || here != main {
+                title = format!("{section}{IN}{name}");
+            }
+        }
+        let plain = low(name);
+        let whole = value.parse::<u32>().ok().filter(|n| n.to_string() == value);
+        let concept = SWITCHES.iter().find(|(_, names)| names.contains(&plain.as_str())).map(|s| s.0);
+        let worded = on(value, false).is_some();
+        let switch = worded || ((concept.is_some() || switch_name(name)) && whole.is_some_and(|n| n <= 9));
+        let limit = is_limit(name) && whole.is_some_and(|n| n <= 1000);
+        let mut key = match concept.filter(|_| switch).or(limit.then_some("limit")).filter(|_| known && !title.contains(IN)) {
+            Some(k) => k.to_string(),
+            None => format!("{RAW}{title}"),
+        };
+        if out.iter().any(|o| o.key == key) {
+            key = format!("{RAW}{title}");
+        }
+        if out.iter().any(|o| o.key == key) {
+            continue;
+        }
+        let shown = match on(value, true).filter(|_| switch) {
+            Some(true) => "on".to_string(),
+            Some(false) => "off".into(),
+            None => value.to_string(),
+        };
+        let graphic = concept.is_some() || limit || (GRAPHICS.iter().any(|g| plain.contains(g)) && !NOT_GRAPHICS.iter().any(|g| plain.contains(g)));
+        let suggest = if switch || limit { vec![] } else { suggest(name, value, standard, &seen) };
+        out.push(Entry { key, value: shown, switch, suggest, graphic, at });
     }
     out.truncate(MAX_FIELDS);
     out
 }
 
-pub fn is_on(e: &Entry) -> bool {
-    on(&e.value, true) == Some(true)
-}
-
 /// Escribe el valor con las mismas palabras que ya usa esa línea.
-pub fn put(text: &mut String, key: &str, v: &str) -> Option<()> {
-    let e = entries(text).into_iter().find(|e| e.key == key)?;
-    let new = if e.switch {
-        let (yes, no) = match e.value.to_lowercase().as_str() {
-            "true" | "false" => ("true", "false"),
-            "on" | "off" => ("on", "off"),
-            _ => ("1", "0"),
-        };
+pub fn put(text: &mut String, all: &[Entry], key: &str, v: &str) -> Option<()> {
+    let e = all.iter().find(|e| e.key == key)?;
+    let old = text.get(e.at.clone())?;
+    let new = if e.switch && (v == "on" || v == "off") {
+        let (yes, no) = PAIRS.iter().find(|p| old.eq_ignore_ascii_case(p.0) || old.eq_ignore_ascii_case(p.1)).unwrap_or(&("1", "0"));
         let w = if v == "on" { yes } else { no };
-        let mut letters = e.value.chars();
+        let mut letters = old.chars();
         match (letters.next().is_some_and(char::is_uppercase), letters.next().is_some_and(char::is_uppercase)) {
             (true, true) => w.to_uppercase(),
             (true, false) => w[..1].to_uppercase() + &w[1..],
@@ -168,13 +357,13 @@ pub fn put(text: &mut String, key: &str, v: &str) -> Option<()> {
     } else {
         v.to_string()
     };
-    text.replace_range(e.at, &new);
+    text.replace_range(e.at.clone(), &new);
     Some(())
 }
 
 /// Cuánto parece ser el archivo de ajustes de gráficos del juego. `None`: no tiene nada que tocar.
 pub fn score(file: &str, text: &str) -> Option<i32> {
-    let all = entries(text);
+    let all: Vec<Entry> = entries(text).into_iter().filter(|e| e.graphic).collect();
     if all.is_empty() {
         return None;
     }
@@ -198,20 +387,46 @@ mod tests {
 
     #[test]
     fn reads_one_option_per_line_in_several_formats() {
-        assert_eq!(all("[Video]\r\nVSync = true\r\nSHADOW_QUALITY = SHADOW_HIGH ; nota\r\n; Bloom=1\r\nVolume=3\r\n"), [p("vsync", "true"), p("raw:SHADOW_QUALITY", "SHADOW_HIGH")]);
-        assert_eq!(all("vsync 1\nshadowQuality 2\nresolution 1920 1080 60\n"), [p("vsync", "1"), p("raw:shadowQuality", "2")]);
-        assert_eq!(all("\"wait_vsync\" \"0\"\n\"limit_fps\" \"60\"\nseta r_shadowquality \"2\"\n"), [p("vsync", "0"), p("limit", "60"), p("raw:r_shadowquality", "2")]);
-        assert_eq!(all("  <Vsync value=\"0\" />\n<Property name=\"ShadowDetail\" value=\"High\" />\n"), [p("vsync", "0"), p("raw:ShadowDetail", "High")]);
-        assert_eq!(all("{\n  \"VSync\": 0,\n  \"DisplayQuality\": 2\n}"), [p("vsync", "0"), p("raw:DisplayQuality", "2")]);
-        assert_eq!(all("VIDEO      VSYNC=OFF\nFps\t2\nSSAO\t1"), [p("vsync", "OFF"), p("raw:Fps", "2"), p("raw:SSAO", "1")]);
+        assert_eq!(all("[Video]\r\nVSync = true\r\nSHADOW_QUALITY = SHADOW_HIGH ; nota\r\n; Bloom=1\r\nVolume=3\r\n"), [p("vsync", "on"), p("raw:SHADOW_QUALITY", "SHADOW_HIGH"), p("raw:Volume", "3")]);
+        assert_eq!(all("vsync 1\nshadowQuality 2\nresolution 1920 1080 60\n"), [p("vsync", "on"), p("raw:shadowQuality", "2"), p("raw:resolution", "1920 1080 60")]);
+        assert_eq!(all("\"wait_vsync\" \"0\"\n\"limit_fps\" \"60\"\nseta r_shadowquality \"2\"\n"), [p("vsync", "off"), p("limit", "60"), p("raw:r_shadowquality", "2")]);
+        assert_eq!(all("  <Vsync value=\"0\" />\n<Property name=\"ShadowDetail\" value=\"High\" />\n"), [p("vsync", "off"), p("raw:ShadowDetail", "High")]);
+        assert_eq!(all("{\n  \"VSync\": 0,\n  \"DisplayQuality\": 2\n}"), [p("vsync", "off"), p("raw:DisplayQuality", "2")]);
+        assert_eq!(all("VIDEO      VSYNC=OFF\nFps\t2\nSSAO\t1"), [p("vsync", "off"), p("raw:Fps", "2"), p("raw:SSAO", "1")]);
     }
 
     #[test]
-    fn what_it_does_not_understand_is_left_alone() {
-        // Al revés, con otro significado, o con más de dos valores.
-        assert_eq!(all("no_vsync 0\nVSync=2\nFrameRateLimit=2\n"), [p("raw:no_vsync", "0"), p("raw:VSync", "2"), p("raw:FrameRateLimit", "2")]);
-        // Repetidas, sonido, rutas y claves.
-        assert_eq!(all("Bloom=1\n[b]\nBloom=0\nAudioQuality=2\nTexturePath=abc\nShadowColor=(R=0,G=1)\nserver_token_quality=abc\n"), []);
+    fn odd_values_and_private_lines() {
+        // Con más de dos valores se respeta el que había.
+        assert_eq!(all("no_vsync 0\nVSync=2\nFrameRateLimit=2\n"), [p("raw:no_vsync", "off"), p("vsync", "2"), p("limit", "2")]);
+        assert_eq!(all("TexturePath=abc\nShadowColor=(R=0,G=1)\nserver_token_quality=abc\nVersion=3\nDisplayMode13_Width=640\nKB01=2\nfire=KEY_NONE\nRender=Render.Render\nUseLock=-2147483648\nLB=6\n"), []);
+        // «UseRay…» no es «user».
+        assert_eq!(all("UseRayTracing=0\nbShadows=1\nMotionBlurMode=1\n"), [p("raw:UseRayTracing", "off"), p("raw:bShadows", "on"), p("raw:MotionBlurMode", "1")]);
+    }
+
+    #[test]
+    fn repeated_names_say_where_they_are() {
+        assert_eq!(all("Bloom=1\n[b]\nBloom=0\n"), [p("raw: › Bloom", "on"), p("raw:b › Bloom", "off")]);
+        assert_eq!(all("[a]\nBloom=1\nBloom=0\n"), []);
+        assert_eq!(all("[SystemSettings]\nBloom=True\n[SystemSettingsEditor]\nBloom=False\n"), [p("bloom", "on")]);
+        let nms = "<Data>\n  <Property name=\"ShadowQuality\" value=\"TkTypes\">\n    <Property name=\"GraphicDetail\" value=\"Ultra\" />\n  </Property>\n  <Property name=\"WaterQuality\" value=\"TkTypes\">\n    <Property name=\"GraphicDetail\" value=\"High\" />\n  </Property>\n</Data>\n";
+        assert_eq!(all(nms), [p("raw:ShadowQuality › GraphicDetail", "Ultra"), p("raw:WaterQuality › GraphicDetail", "High")]);
+    }
+
+    #[test]
+    fn usual_values_to_choose_from() {
+        let list = |text: &str| entries(text)[0].suggest.join(" ");
+        assert_eq!(list("ShadowQuality=2"), "0 1 2 3 4");
+        assert_eq!(list("ShadowQuality=6"), "0 1 2 3 4 5 6 7");
+        assert_eq!(list("ssao=1"), "0 1");
+        assert_eq!(list("MaxAnisotropy=16"), "1 2 4 8 16");
+        assert_eq!(list("ShadowQuality=HIGH"), "LOW MEDIUM HIGH");
+        assert_eq!(list("ShadowQuality=High\nWaterQuality=Ultra"), "Low Medium High Ultra");
+        assert_eq!(list("ShadowQuality=HIGHEST\nLightingQuality=STANDARD"), "LOWEST LOW STANDARD HIGH HIGHEST");
+        assert_eq!(list("SHADOW_QUALITY=SHADOW_QUALITY_HIGH"), "SHADOW_QUALITY_LOW SHADOW_QUALITY_MEDIUM SHADOW_QUALITY_HIGH");
+        for none in ["ShadowDistance=1", "AA=TAA", "VSync=1", "sharpness=5", "MasterVolume=1", "scale=0.5", "ImageQualityRate=1"] {
+            assert_eq!(list(none), "", "{none}");
+        }
     }
 
     #[test]
@@ -219,15 +434,16 @@ mod tests {
         let old = "[a]\r\nVSYNC=ON\r\nMotionBlur=False ; gusto\r\nMaxFPS=240\r\nShadowQuality=3\r\n";
         let mut t = old.to_string();
         for (k, v) in [("vsync", "off"), ("blur", "on"), ("limit", "60"), ("raw:ShadowQuality", "1")] {
-            put(&mut t, k, v).unwrap();
+            let all = entries(&t);
+            put(&mut t, &all, k, v).unwrap();
         }
         assert_eq!(t, "[a]\r\nVSYNC=OFF\r\nMotionBlur=True ; gusto\r\nMaxFPS=60\r\nShadowQuality=1\r\n");
     }
 
     #[test]
     fn a_value_is_only_swapped_for_one_of_its_kind() {
-        assert!(same_kind("2", "3") && same_kind("1.5", "2") && same_kind("HIGH", "VERY_LOW"));
-        assert!(!same_kind("2", "alto") && !same_kind("2", "1.5") && !same_kind("HIGH", "3") && !same_kind("HIGH", "a\nb") && !same_kind("HIGH", "x\"y") && !same_kind("2", ""));
+        assert!(same_kind("2", "3") && same_kind("1.5", "2.0") && same_kind("HIGH", "VERY_LOW"));
+        assert!(!same_kind("2", "alto") && !same_kind("2", "1.5") && !same_kind("1.5", "2") && !same_kind("HIGH", "3") && !same_kind("HIGH", "a\nb") && !same_kind("HIGH", "x\"y") && !same_kind("2", ""));
     }
 
     #[test]

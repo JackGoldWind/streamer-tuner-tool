@@ -9,6 +9,7 @@
 **Reglas:** cada consejo sale de algo medido; ningún cambio se hace sin permiso ni sin copia; solo se comparten resultados con tu permiso.
 
 ### Hecho
+- Casi todas las opciones del archivo de cada juego, traducidas, por temas y con listas para elegir (0.28.1).
 - Herramientas de mods de cada juego, mods de Reloaded-II, botón «Jugar», shaders con SCSKiller y perfiles en blanco (0.28).
 - Minecraft Java y Bedrock: detectarlos y ponerles mods (0.27).
 - Arrastrar y soltar mods, y cargarlos al entrar (0.26).
@@ -68,6 +69,7 @@
 **Rules:** every suggestion comes from something measured; nothing changes without permission and a backup; results are only shared with your permission.
 
 ### Done
+- Almost every option in each game's file, with readable names, sorted by topic and with lists to choose from (0.28.1).
 - Mod tools for each game, Reloaded-II mods, "Play" button, shaders with SCSKiller and blank profiles (0.28).
 - Minecraft Java and Bedrock: find them and add mods (0.27).
 - Drag and drop mods, and load them on entry (0.26).

@@ -920,9 +920,11 @@ export interface FileField {
   value: string;
   /** De menos a más. Vacío: es un número entre `min` y `max`. */
   options: string[];
+  /** Valores habituales; se puede escribir otro. */
+  suggest: string[];
   min: number;
   max: number;
-  /** 0 es «sin límite». */
+  /** 0 es «sin límite» o «lo decide el juego». */
   zero: boolean;
 }
 export interface FileState {

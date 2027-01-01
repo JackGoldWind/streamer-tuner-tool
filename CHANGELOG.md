@@ -1,5 +1,31 @@
 # Novedades · Changelog
 
+## 0.28.1 — 2027-01-01
+
+**Español**
+
+- **Muchos más ajustes de cada juego.** En «Avanzado» ahora salen casi todas las opciones que guarda el juego: gráficos, pantalla, sonido, ratón, mando, idioma… Antes solo salían unas pocas. Van ordenadas por temas y con un buscador.
+- **Nombres que se entienden.** `ShadowQuality`, `shadow_quality` o `motionblurEnabled` ahora son «Calidad de las sombras» y «Desenfoque de movimiento». El nombre original sale al lado, por si sigues una guía. Lo que la app no sabe traducir queda aparte, en inglés.
+- **Encendido y apagado de verdad.** Las opciones que el juego guarda como 0 y 1, True y False o Yes y No se eligen como «Encendido» o «Apagado».
+- **La calidad se elige de una lista.** Ya no hay que adivinar qué escribir: salen los niveles habituales de ese juego y, si necesitas otro, «Escribir otro valor…».
+- **Más juegos bien leídos**, como No Man's Sky, y los que repiten la misma opción en varias partes del archivo.
+
+No se enseñan las teclas, los datos internos ni nada que parezca una clave o una cuenta. Como siempre, se guarda una copia antes de cambiar nada y puedes volver atrás.
+
+**A tener en cuenta:** los niveles de las listas son los habituales, y algún juego puede no aceptar todos. Cambia pocas cosas cada vez y compruébalo en el juego.
+
+**English**
+
+- **Many more settings for each game.** "Advanced" now shows almost every option the game saves: graphics, screen, sound, mouse, gamepad, language… Before, only a few appeared. They are sorted by topic and have a search box.
+- **Names you can understand.** `ShadowQuality`, `shadow_quality` or `motionblurEnabled` are now "Shadow quality" and "Motion blur". The original name is shown next to it, in case you follow a guide. What the app isn't sure about is kept apart.
+- **Real on and off.** Options the game saves as 0 and 1, True and False or Yes and No are chosen as "On" or "Off".
+- **Pick quality from a list.** No more guessing what to type: you get that game's usual levels and, if you need another one, "Type another value…".
+- **More games read correctly**, such as No Man's Sky, and those that repeat the same option in several parts of the file.
+
+Key bindings, internal data and anything that looks like a password or an account are not shown. As always, a copy is saved before changing anything and you can go back.
+
+**Keep in mind:** the levels in the lists are the usual ones, and some games may not accept them all. Change a few things at a time and check in the game.
+
 ## 0.28.0 — 2027-01-01
 
 **Español**

@@ -104,9 +104,13 @@ export const fromQuality = (s: FileState, q: NonNullable<GameSetup["quality"]>):
 
 const NUMBER = /^-?\d*\.?\d+$/;
 /** Un número por otro igual de entero, o una palabra por otra. Lo mismo que comprueba la app al guardar. */
-function sameKind(old: string, v: string): boolean {
-  if (NUMBER.test(old)) return NUMBER.test(v) && v.length <= 12 && /\d/.test(v) && (old.includes(".") || !v.includes("."));
-  return /^[A-Za-z0-9_ .-]{1,32}$/.test(v) && !NUMBER.test(v);
+function sameKind(f: FileField, text: string): string | undefined {
+  if (!NUMBER.test(f.value)) return /^[A-Za-z0-9_ .-]{1,32}$/.test(text) && !NUMBER.test(text) ? text : undefined;
+  let v = text.replace(",", ".");
+  // Si llevaba decimales, el juego los espera.
+  if (f.value.includes(".") && /^-?\d+$/.test(v)) v += ".0";
+  const good = NUMBER.test(v) && v.length <= 24 && f.value.includes(".") === v.includes(".");
+  return good && (f.min === f.max || (Number(v) >= f.min && Number(v) <= f.max)) ? v : undefined;
 }
 
 /** `undefined`: no vale. En el límite, vacío es sin límite. */
@@ -115,7 +119,7 @@ export function parseNumber(f: FileField, text: string): string | undefined {
   if (f.zero && (v === "" || v === "0")) return "0";
   // Lo que ya tenía el archivo se respeta aunque se salga de lo que se ofrece.
   if (v === f.value) return v;
-  if (rawName(f.key) !== null) return sameKind(f.value, v) ? v : undefined;
+  if (rawName(f.key) !== null) return sameKind(f, v);
   const n = Number(v);
   return Number.isInteger(n) && n >= f.min && n <= f.max ? String(n) : undefined;
 }

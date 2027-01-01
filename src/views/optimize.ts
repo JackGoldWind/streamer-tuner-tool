@@ -215,14 +215,16 @@ export function mountOptimize(box: HTMLElement, hooks: { game(): string | null; 
     // Los básicos, los que ya no están como vienen de fábrica y los que toca lo elegido.
     const shown = nv ? new Set([...unusual(nv.setup), ...nvChanged()]) : new Set<string>();
     const fields = usableFile ? sorted(usableFile.fields.filter((f) => rawName(f.key) === null)) : [];
+    const extra = usableFile ? usableFile.fields.length - fields.length : 0;
     const driver = nv;
     replace(
       box,
       h("h2", null, t("opt.title")),
       looks,
       about,
-      fields.length ? h("h3", null, t("opt.g_file")) : null,
+      fields.length || extra ? h("h3", null, t("opt.g_file")) : null,
       ...fields.map(fileRow),
+      extra > 0 ? h("p", null, tf("opt.extra", { n: extra }), " ", h("button", { class: "link", onclick: () => hooks.advanced() }, t("opt.extra_go"))) : null,
       driver ? h("h3", null, t("opt.g_nv")) : null,
       ...(driver ? ALL.filter((d) => d.easy || shown.has(d.key)).map((d) => nvRow(driver, d)) : []),
       usableFile ? null : h("p", { class: "sub" }, t(file?.locked ? "gf.locked" : file?.read_only ? "gf.read_only" : "opt.only_nv")),

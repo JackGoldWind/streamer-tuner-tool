@@ -106,15 +106,36 @@ pub struct Field {
     value: String,
     /// De menos a más. Vacío: es un número entre `min` y `max`, o lo que diga `plaincfg::same_kind` si es `raw:`.
     options: Vec<String>,
-    min: u32,
-    max: u32,
+    /// Valores habituales; se puede escribir otro.
+    suggest: Vec<String>,
+    min: f64,
+    max: f64,
     /// En el límite de FPS, 0 es «sin límite».
     zero: bool,
 }
 
 impl Field {
     fn pick(key: &'static str, value: impl Into<String>, options: &[&str]) -> Self {
-        Self { key: key.into(), value: value.into(), options: options.iter().map(|s| s.to_string()).collect(), min: 0, max: 0, zero: false }
+        Self { key: key.into(), value: value.into(), options: options.iter().map(|s| s.to_string()).collect(), suggest: vec![], min: 0.0, max: 0.0, zero: false }
+    }
+
+    fn number(key: &'static str, value: String, min: f64, max: f64, zero: bool) -> Self {
+        Self { min, max, zero, ..Self::pick(key, value, &[]) }
+    }
+
+    fn from(e: plaincfg::Entry) -> Self {
+        let mut f = Self { key: e.key.into(), value: e.value, suggest: e.suggest, ..Self::pick("", "", &[]) };
+        if e.switch {
+            f.options = vec!["off".into(), "on".into()];
+            // Un valor de más, como un 2, se puede dejar.
+            if !f.options.contains(&f.value) {
+                f.options.push(f.value.clone());
+            }
+        } else if f.key == "limit" {
+            // Un número pequeño no son FPS, sino una opción del menú o «sin límite».
+            (f.min, f.max) = if f.value.parse().is_ok_and(|n: f64| n < 20.0) { (0.0, 500.0) } else { (20.0, 500.0) };
+        }
+        f
     }
 
     fn accepts(&self, v: &str) -> bool {
@@ -122,9 +143,9 @@ impl Field {
             return self.options.iter().any(|o| o == v);
         }
         if self.key.starts_with(plaincfg::RAW) {
-            return plaincfg::same_kind(&self.value, v);
+            return plaincfg::same_kind(&self.value, v) && (self.min == self.max || v.parse().is_ok_and(|n: f64| (self.min..=self.max).contains(&n)));
         }
-        v.parse::<u32>().is_ok_and(|n| (self.zero && n == 0) || (self.min..=self.max).contains(&n))
+        v.parse::<u32>().is_ok_and(|n| (self.zero && n == 0) || (self.min..=self.max).contains(&f64::from(n)))
     }
 }
 
@@ -158,8 +179,13 @@ fn unreal_field(text: &str, (key, name, kind): (&'static str, &str, Kind)) -> Op
     let number = raw.parse::<f64>().ok().filter(|n| n.is_finite());
     match kind {
         Kind::Level => {
-            let n = number.filter(|n| n.fract() == 0.0 && (0.0..=4.0).contains(n))? as usize;
+            let n = number.filter(|n| n.fract() == 0.0)?;
             let all = ["0", "1", "2", "3", "4"];
+            // Algún juego deja un número sin sentido: se enseña y se puede cambiar.
+            if !(0.0..=4.0).contains(&n) {
+                return Some(Field::pick(key, raw, &[raw, "0", "1", "2", "3"]));
+            }
+            let n = n as usize;
             // El nivel cinemático no está pensado para jugar: solo se ofrece si ya estaba puesto.
             Some(Field::pick(key, all[n], &all[..if n == 4 { 5 } else { 4 }]))
         }
@@ -169,12 +195,12 @@ fn unreal_field(text: &str, (key, name, kind): (&'static str, &str, Kind)) -> Op
         }
         Kind::Limit => {
             let n = number.filter(|n| (0.0..=1000.0).contains(n))?;
-            Some(Field { key: key.into(), value: format!("{n:.0}"), options: vec![], min: 20, max: 500, zero: true })
+            Some(Field::number(key, format!("{n:.0}"), 20.0, 500.0, true))
         }
-        // En UE5, 0 es «lo que decida el juego» y no se toca.
+        // En UE5, 0 es «lo que decida el juego»: solo se ofrece si ya estaba.
         Kind::Percent => {
-            let n = number.filter(|n| (10.0..=100.0).contains(n))?;
-            Some(Field { key: key.into(), value: format!("{n:.0}"), options: vec![], min: 50, max: 100, zero: false })
+            let n = number.filter(|n| *n == 0.0 || (10.0..=100.0).contains(n))?;
+            Some(Field::number(key, format!("{n:.0}"), 50.0, 100.0, n == 0.0))
         }
     }
 }
@@ -225,8 +251,36 @@ fn cyberpunk_field(text: &str, (key, name): (&'static str, &str)) -> Option<Fiel
         return Some(Field::pick(key, on_off(on), &["off", "on"]));
     }
     let options: Vec<String> = o["values"].as_array()?.iter().map(plain).collect::<Option<_>>()?;
-    let f = Field { key: key.into(), value: plain(&o["value"])?, options, min: 0, max: 0, zero: false };
+    let f = Field { options, ..Field::pick(key, plain(&o["value"])?, &[]) };
     (f.options.len() > 1 && f.accepts(&f.value)).then_some(f)
+}
+
+/// Las demás opciones del menú de Cyberpunk, con los valores que dice su archivo.
+fn cyberpunk_rest(text: &str) -> Vec<Field> {
+    let all: serde_json::Value = serde_json::from_str(text).unwrap_or_default();
+    let groups = all["data"].as_array().into_iter().flatten();
+    let menus = groups.filter(|g| g["group_name"].as_str().is_some_and(|n| !["key_bindings", "ui_to_remove", "gallery", "dlcContent", "presets", "language"].iter().any(|x| n.contains(x))));
+    let one = |o: &serde_json::Value| {
+        let name = o["name"].as_str().filter(|n| !n.ends_with("_UNSUPPORTED") && !n.contains("Telemetry"))?;
+        if CYBERPUNK.iter().any(|k| k.1 == name) || [CP_LIMIT.0, CP_LIMIT.1].contains(&name) {
+            return None;
+        }
+        // Repetida: no se sabe cuál usa el juego.
+        json_option(text, name)?;
+        let mut f = Field::pick("", plain(&o["value"]).unwrap_or_default(), &[]);
+        f.key = format!("{}{name}", plaincfg::RAW).into();
+        if let Some(on) = o["value"].as_bool() {
+            (f.value, f.options) = (on_off(on).into(), vec!["off".into(), "on".into()]);
+            return Some(f);
+        }
+        if let Some(v) = o["values"].as_array() {
+            f.options = v.iter().map(plain).collect::<Option<_>>()?;
+            return (f.options.len() > 1 && f.options.contains(&f.value) && !f.options.iter().any(|v| v.contains('#'))).then_some(f);
+        }
+        (f.min, f.max) = (o["min_value"].as_f64()?, o["max_value"].as_f64()?);
+        (f.max > f.min && f.accepts(&f.value)).then_some(f)
+    };
+    menus.flat_map(|g| g["options"].as_array().into_iter().flatten()).filter_map(one).collect()
 }
 
 fn json_set(text: &mut String, name: &str, key: &str, new: &str) -> Option<()> {
@@ -236,24 +290,34 @@ fn json_set(text: &mut String, name: &str, key: &str, new: &str) -> Option<()> {
     Some(())
 }
 
+/// Lo que trae el archivo de un juego de Unreal además de lo común a todos.
+fn unreal_rest(text: &str) -> Vec<plaincfg::Entry> {
+    plaincfg::read(text, false, &UNREAL.map(|d| d.1))
+}
+
+/// Todos los de Unreal numeran igual el modo de pantalla.
+fn unreal_window(mut f: Field) -> Field {
+    if f.key == "raw:FullscreenMode" && ["0", "1", "2"].contains(&f.value.as_str()) {
+        f.options = vec!["0".into(), "1".into(), "2".into()];
+    }
+    f
+}
+
 impl Engine {
     fn fields(self, text: &str) -> Vec<Field> {
         match self {
-            Self::Unreal => UNREAL.iter().filter_map(|d| unreal_field(text, *d)).collect(),
+            Self::Unreal => {
+                let known: Vec<Field> = UNREAL.iter().filter_map(|d| unreal_field(text, *d)).collect();
+                known.into_iter().chain(unreal_rest(text).into_iter().map(Field::from)).map(unreal_window).collect()
+            }
             Self::Cyberpunk => {
                 let limit = || {
                     let (on, n) = (json_read(text, CP_LIMIT.0)?["value"].as_bool()?, json_read(text, CP_LIMIT.1)?["value"].as_u64()?);
-                    Some(Field { key: "limit".into(), value: if on { n.to_string() } else { "0".into() }, options: vec![], min: 20, max: 240, zero: true })
+                    Some(Field::number("limit", if on { n.to_string() } else { "0".into() }, 20.0, 240.0, true))
                 };
-                CYBERPUNK.iter().filter_map(|d| cyberpunk_field(text, *d)).chain(limit()).collect()
+                CYBERPUNK.iter().filter_map(|d| cyberpunk_field(text, *d)).chain(limit()).chain(cyberpunk_rest(text)).collect()
             }
-            Self::Plain => plaincfg::entries(text)
-                .into_iter()
-                .map(|e| {
-                    let (value, options) = if e.switch { (on_off(plaincfg::is_on(&e)).to_string(), vec!["off".to_string(), "on".into()]) } else { (e.value, vec![]) };
-                    Field { key: e.key.into(), value, options, min: 20, max: 500, zero: false }
-                })
-                .collect(),
+            Self::Plain => plaincfg::entries(text).into_iter().map(Field::from).collect(),
         }
     }
 
@@ -273,13 +337,20 @@ impl Engine {
                 continue;
             }
             match self {
+                Self::Unreal if k.starts_with(plaincfg::RAW) => {
+                    let all = unreal_rest(&out);
+                    plaincfg::put(&mut out, &all, k, v).ok_or("gf_failed")?;
+                }
                 Self::Unreal => {
                     let (_, name, kind) = UNREAL.iter().find(|d| d.0 == k).ok_or("invalid_value")?;
                     let (at, old) = ini_value(&out, name).ok_or("gf_failed")?;
                     let (new, end) = (unreal_raw(old, *kind, v), at + old.len());
                     out.replace_range(at..end, &new);
                 }
-                Self::Plain => plaincfg::put(&mut out, k, v).ok_or("gf_failed")?,
+                Self::Plain => {
+                    let all = plaincfg::entries(&out);
+                    plaincfg::put(&mut out, &all, k, v).ok_or("gf_failed")?;
+                }
                 Self::Cyberpunk if k == "limit" => {
                     json_set(&mut out, CP_LIMIT.0, "value", if v == "0" { "false" } else { "true" }).ok_or("gf_failed")?;
                     if v != "0" {
@@ -287,7 +358,7 @@ impl Engine {
                     }
                 }
                 Self::Cyberpunk => {
-                    let (_, name) = CYBERPUNK.iter().find(|d| d.0 == k).ok_or("invalid_value")?;
+                    let name = k.strip_prefix(plaincfg::RAW).or_else(|| CYBERPUNK.iter().find(|d| d.0 == k).map(|d| d.1)).ok_or("invalid_value")?;
                     let option = json_read(&out, name).ok_or("gf_failed")?;
                     let new = match &option["value"] {
                         serde_json::Value::Bool(_) => (v == "on").to_string(),
@@ -444,7 +515,7 @@ fn best_plain(places: &[PathBuf]) -> Option<PathBuf> {
 /// Con qué se lee un archivo que señaló el usuario.
 fn engine_of(path: &Path) -> Option<Engine> {
     let text = decode(&std::fs::metadata(path).ok().filter(|m| m.is_file() && m.len() <= MAX_FILE).and_then(|_| std::fs::read(path).ok())?)?.0;
-    [Engine::Unreal, Engine::Cyberpunk, Engine::Plain].into_iter().find(|e| e.fields(&text).len() >= if *e == Engine::Plain { 1 } else { 3 })
+    [Engine::Unreal, Engine::Cyberpunk, Engine::Plain].into_iter().find(|e| e.fields(&text).iter().filter(|f| *e == Engine::Plain || !f.key.starts_with(plaincfg::RAW)).count() >= if *e == Engine::Plain { 1 } else { 3 })
 }
 
 /// El archivo de ajustes más reciente de una carpeta `Saved/Config`.
@@ -585,6 +656,27 @@ struct Extra {
     install: Option<PathBuf>,
 }
 
+/// Lo guardado por versiones anteriores, que llamaban «True» a lo que ahora es `on` y `raw:` a algún límite.
+fn modern(fields: &[Field], saved: BTreeMap<String, Saved>) -> BTreeMap<String, Saved> {
+    let has = |k: &str| fields.iter().find(|f| f.key == k);
+    let old_limit = |k: &str| has(k).is_none() && k.strip_prefix(plaincfg::RAW).is_some_and(plaincfg::is_limit) && has("limit").is_some();
+    let taken = saved.contains_key("limit");
+    saved
+        .into_iter()
+        .map(|(k, mut s)| {
+            let k = if !taken && old_limit(&k) { "limit".to_string() } else { k };
+            if has(&k).is_some_and(|f| f.options.iter().any(|o| o == "on")) {
+                for v in [&mut s.before, &mut s.after] {
+                    if let Some(x) = plaincfg::on(v, true) {
+                        *v = on_off(x).into();
+                    }
+                }
+            }
+            (k, s)
+        })
+        .collect()
+}
+
 static LOCK: Mutex<()> = Mutex::new(());
 
 /// ¿Está hecho con Unreal? Lo dicen sus carpetas, aunque aún no haya guardado ajustes.
@@ -722,7 +814,7 @@ impl Files {
         let f = self.get(id)?;
         let fields = f.engine.fields(&self.load(f)?.0);
         let book = self.book()?;
-        let saved = book.changes.get(id).cloned().unwrap_or_default();
+        let saved = modern(&fields, book.changes.get(id).cloned().unwrap_or_default());
         let now = |k: &str| fields.iter().find(|x| x.key == k).map(|x| x.value.as_str());
         Ok(State {
             changed: saved.iter().filter(|(k, s)| now(k) == Some(&s.after)).map(|(k, _)| k.clone()).collect(),
@@ -764,12 +856,14 @@ impl Files {
         self.writable(f, &old)?;
         let (text, utf16) = self.load(f)?;
         let new = f.engine.edit(&text, want)?;
-        let changed: Vec<Field> = f.engine.fields(&text).into_iter().filter(|x| want.get(&*x.key).is_some_and(|v| *v != x.value)).collect();
+        let fields = f.engine.fields(&text);
+        let changed: Vec<&Field> = fields.iter().filter(|x| want.get(&*x.key).is_some_and(|v| *v != x.value)).collect();
         if changed.is_empty() {
             return Ok(0);
         }
         let mut book = old.clone();
         let saved = book.changes.entry(id.to_string()).or_default();
+        *saved = modern(&fields, std::mem::take(saved));
         if saved.is_empty() {
             let ext = f.path.extension().unwrap_or_default().to_string_lossy().into_owned();
             let copy = self.root.join("archivos").join(id).join(format!("original.{ext}"));
@@ -797,7 +891,9 @@ impl Files {
         let f = self.get(id)?;
         let mut book = self.book()?;
         self.writable(f, &book)?;
-        let saved = book.changes.remove(id).ok_or("nothing_to_undo")?;
+        let (text, utf16) = self.load(f)?;
+        let now = f.engine.fields(&text);
+        let saved = modern(&now, book.changes.remove(id).ok_or("nothing_to_undo")?);
         let (these, rest): (BTreeMap<_, _>, BTreeMap<_, _>) = saved.into_iter().partition(|(k, _)| key.is_none_or(|x| x == k));
         if these.is_empty() {
             return Err("nothing_to_undo");
@@ -805,8 +901,6 @@ impl Files {
         if !rest.is_empty() {
             book.changes.insert(id.to_string(), rest);
         }
-        let (text, utf16) = self.load(f)?;
-        let now = f.engine.fields(&text);
         let back: Setup = these.iter().filter(|(k, s)| now.iter().any(|x| x.key == k.as_str() && x.value == s.after)).map(|(k, s)| (k.clone(), s.before.clone())).collect();
         if !back.is_empty() {
             // Lo que había puede salirse de lo que ofrece la app y hay que devolverlo igual.
@@ -1089,15 +1183,21 @@ mod tests {
 
     #[test]
     fn unreal_reads_only_what_it_understands() {
-        assert_eq!(values(Engine::Unreal, INI), setup(&[("scale", "100"), ("shadows", "3"), ("effects", "2"), ("vsync", "off"), ("limit", "60")]));
-        assert!(values(Engine::Unreal, "bUseVSync=True\nbUseVSync=False\nsg.ResolutionQuality=0").is_empty(), "repetido o sin valor claro: no se toca");
+        assert_eq!(values(Engine::Unreal, INI), setup(&[("scale", "100"), ("shadows", "3"), ("textures", "-1758521065"), ("effects", "2"), ("vsync", "off"), ("limit", "60")]));
+        assert_eq!(values(Engine::Unreal, "bUseVSync=True\nbUseVSync=False\nsg.ResolutionQuality=0"), setup(&[("scale", "0")]), "repetido: no se toca");
+        // Lo propio de cada juego sale con su nombre.
+        let more = "[a]\nbUseVSync=True\nDLSSQuality=3\nbAmbientOcclusion=True\nFullscreenMode=1\nMusicVolume=1.000000\nLastUserConfirmedResolutionSizeX=1920\n";
+        let want = setup(&[("vsync", "on"), ("raw:DLSSQuality", "3"), ("raw:bAmbientOcclusion", "on"), ("raw:FullscreenMode", "1"), ("raw:MusicVolume", "1.000000")]);
+        assert_eq!(values(Engine::Unreal, more), want);
+        let new = Engine::Unreal.edit(more, &setup(&[("raw:DLSSQuality", "1"), ("raw:bAmbientOcclusion", "off"), ("raw:FullscreenMode", "0"), ("raw:MusicVolume", "0.5"), ("vsync", "off")])).unwrap();
+        assert_eq!(new, more.replace("DLSSQuality=3", "DLSSQuality=1").replace("True", "False").replace("Mode=1", "Mode=0").replace("1.000000", "0.5"));
     }
 
     #[test]
     fn unreal_changes_only_those_values() {
         let new = Engine::Unreal.edit(INI, &setup(&[("shadows", "1"), ("vsync", "on"), ("limit", "0"), ("effects", "2")])).unwrap();
         assert_eq!(new, INI.replace("ShadowQuality=3", "ShadowQuality=1").replace("VSync=False", "VSync=True").replace("60.000000", "0.000000"));
-        for bad in [("shadows", "9"), ("shadows", "4"), ("textures", "1"), ("limit", "5"), ("scale", "20"), ("vsync", "1"), ("otro", "1"), ("limit", "60\nx=1")] {
+        for bad in [("shadows", "9"), ("shadows", "4"), ("textures", "4"), ("limit", "5"), ("scale", "20"), ("vsync", "1"), ("otro", "1"), ("limit", "60\nx=1")] {
             assert_eq!(Engine::Unreal.edit(INI, &setup(&[bad])), Err("invalid_value"), "{bad:?}");
         }
     }
@@ -1215,7 +1315,7 @@ mod tests {
         std::fs::create_dir_all(ini.parent().unwrap()).unwrap();
         std::fs::write(&ini, "VSync=1\r\nShadowQuality=2\r\nVolume=7\r\n").unwrap();
         std::fs::write(ini.with_file_name("KidEditor.ini"), "VSync=1\r\n").unwrap();
-        std::fs::write(ini.with_file_name("nada.ini"), "Volume=7\r\n").unwrap();
+        std::fs::write(ini.with_file_name("nada.ini"), "Path=7\r\n").unwrap();
         assert_eq!(best_plain(&[ini.parent().unwrap().to_path_buf()]), Some(ini.clone()));
 
         let game = Chosen { id: "g1".into(), app: None, dir: dir.clone(), name: "Ninja".into() };
@@ -1230,11 +1330,20 @@ mod tests {
         assert_eq!(x.current("game.exe", Some(&other)), None);
 
         let keys: Vec<String> = x.state(&id).unwrap().fields.iter().map(|f| f.key.to_string()).collect();
-        assert_eq!(keys, ["vsync", "raw:ShadowQuality"]);
+        assert_eq!(keys, ["vsync", "raw:ShadowQuality", "raw:Volume"]);
         assert_eq!(x.set(&id, &setup(&[("raw:ShadowQuality", "alto")])), Err("invalid_value"));
         assert_eq!(x.set(&id, &setup(&[("vsync", "off"), ("raw:ShadowQuality", "1")])), Ok(2));
         assert_eq!(std::fs::read_to_string(&ini).unwrap(), "VSync=0\r\nShadowQuality=1\r\nVolume=7\r\n");
         assert_eq!(x.restore(&id, None), Ok(0));
+        // Un cambio guardado por una versión anterior, con las palabras del archivo.
+        std::fs::write(&ini, "VSync=1\r\nUseBloom=False\r\nmax_fps=2\r\n").unwrap();
+        let was = |before: &str, after: &str| Saved { before: before.into(), after: after.into() };
+        let mut book = x.book().unwrap();
+        book.changes.insert(id.clone(), [("raw:UseBloom".to_string(), was("True", "False")), ("raw:max_fps".into(), was("1", "2"))].into());
+        x.keep(&book).unwrap();
+        assert_eq!((x.state(&id).unwrap().changed, x.restore(&id, None)), (vec!["limit".to_string(), "raw:UseBloom".into()], Ok(0)));
+        assert_eq!(std::fs::read_to_string(&ini).unwrap(), "VSync=1\r\nUseBloom=True\r\nmax_fps=1\r\n");
+        std::fs::write(&ini, "VSync=1\r\nShadowQuality=2\r\nVolume=7\r\n").unwrap();
         assert_eq!(std::fs::read_to_string(&ini).unwrap(), "VSync=1\r\nShadowQuality=2\r\nVolume=7\r\n");
     }
 
@@ -1292,6 +1401,40 @@ mod tests {
                 None if !p.found.is_empty() => println!("CARPETA {}", g.name),
                 None if p.registry => println!("REGISTRO {}", g.name),
                 None => {}
+            }
+        }
+    }
+
+    /// Otro valor de los que se ofrecen, para cada ajuste que los tenga.
+    fn another(fields: &[Field]) -> Setup {
+        fields.iter().filter_map(|f| Some((f.key.to_string(), f.options.iter().chain(&f.suggest).find(|o| **o != f.value)?.clone()))).collect()
+    }
+
+    /// Solo lee: qué opciones trae cada archivo de este PC y cuáles se enseñan.
+    #[test]
+    #[ignore]
+    fn live_names() {
+        let dir = tempfile::tempdir().unwrap();
+        let roots = Roots::real().unwrap();
+        let mut all: Vec<(String, Engine, PathBuf)> = Files::real(dir.path().to_path_buf()).unwrap().games.into_iter().map(|g| (g.name, g.engine, g.path)).collect();
+        for g in steam::installed_games(&steam::steam_root().unwrap()).into_iter().filter(|g| !is_unreal(&g.install_dir)) {
+            if let Some(f) = best_plain(&places(&roots, Some(&g.app_id), &g.install_dir).found) {
+                all.push((g.name, Engine::Plain, f));
+            }
+        }
+        for (name, engine, path) in all {
+            let Some((text, _)) = std::fs::read(&path).ok().and_then(|b| decode(&b)) else { continue };
+            let shown = engine.fields(&text);
+            println!("## {name} | {engine:?} | {} | {}", path.file_name().unwrap().to_string_lossy(), shown.len());
+            // Ida y vuelta en memoria: cambia una línea por ajuste y todo vuelve igual.
+            let want = another(&shown);
+            let new = engine.edit(&text, &want).unwrap();
+            let old: Setup = shown.iter().map(|f| (f.key.to_string(), f.value.clone())).collect();
+            assert!(engine.replace(&new, &old).unwrap() == text, "{name}");
+            let lines = new.lines().zip(text.lines()).filter(|(a, b)| a != b).count();
+            assert!(engine == Engine::Cyberpunk || lines == want.len(), "{name}: {lines} {}", want.len());
+            for f in shown {
+                println!("{}\t{}\t{}\t{}\t{}-{}", f.key, f.value, f.options.join("|"), f.suggest.join("|"), f.min, f.max);
             }
         }
     }
@@ -1369,7 +1512,7 @@ mod tests {
         for g in x.games.clone() {
             let original = std::fs::read(&g.path).unwrap();
             let fields = x.state(&g.id).unwrap().fields;
-            let want: Setup = fields.iter().filter(|f| !f.options.is_empty()).map(|f| (f.key.to_string(), f.options.iter().find(|o| **o != f.value).unwrap().clone())).collect();
+            let want: Setup = another(&fields);
             let done = x.set(&g.id, &want);
             assert_eq!(done, if protected(&g) { Err("gf_locked") } else { Ok(want.len()) }, "{}", g.name);
             if done.is_ok() {
