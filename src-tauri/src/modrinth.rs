@@ -115,6 +115,7 @@ fn found(v: &Value) -> Vec<Found> {
             count: 0,
             bytes: 0,
             pic: false,
+            needs: vec![],
             image: text(&m["icon_url"]),
         })
     })

@@ -91,6 +91,8 @@ export function kitBox(hooks: Hooks) {
       );
     },
     reloaded,
+    /** Solo el botón de traerla. */
+    get: (id: string) => h("button", { class: "btn secondary", disabled: id === "reloaded" ? hooks.still() : !hooks.allowed(), onclick: () => void put(id, id === "reloaded") }, t(id === "reloaded" ? "kit.get_setup" : "kit.get")),
     /** Aviso de un mod que pide una herramienta que falta. */
     needs(id: string, again: () => void) {
       const setup = id === "reloaded";

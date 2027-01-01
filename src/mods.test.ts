@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
-import type { ModCard, GameMods } from "./ipc";
-import { freeName, changed, fits, gpuKind, placeNotes, readNumber, recommended } from "./mods";
+import type { ModCard, GameMods, ModNeed, Packs } from "./ipc";
+import { freeName, changed, fits, gpuKind, needState, placeNotes, readNumber, recommended, stepsAfter } from "./mods";
 
 const field = (key: string, value = "auto") => ({ key, value, options: [], min: 48, max: 4000 });
 const card = (id: ModCard["id"], keys: string[]): ModCard => ({ id, state: "none", version: "", blocked: null, fields: keys.map((k) => field(k)), name: "", names: [], quality: "", general: false, extra: false });
@@ -40,4 +40,21 @@ test("avisa si los enlaces van a un disco más lento o que puede faltar", () => 
 test("el nombre libre no repite ninguno", () => {
   expect(freeName("En blanco", [])).toBe("En blanco");
   expect(freeName("En blanco", ["en blanco", "en blanco 2"])).toBe("En blanco 3");
+});
+
+const need = (from: ModNeed["from"], id = 0, tool: string | null = null): ModNeed => ({ from, id, tool, name: "x", notes: "" });
+const pack = (source: string, on = true, beaten_by: string[] = []) => ({ id: source, name: source, source, on, beaten_by }) as unknown as Packs["mods"][number];
+
+test("dice qué falta de lo que pide un mod", () => {
+  const p = { mods: [pack("nexus/1"), pack("nexus/2", false)], tools: [{ id: "reframework", state: "there" }] } as unknown as Packs;
+  expect([need("nexus", 1), need("nexus", 2), need("nexus", 3), need("gamebanana", 1), need("store"), need("else")].map((n) => needState(n, p))).toEqual(["have", "off", "missing", "missing", "unknown", "unknown"]);
+  expect([need("tool", 0, "reframework"), need("tool", 0, "ue4ss")].map((n) => needState(n, p))).toEqual(["have", "unknown"]);
+  expect(needState(need("nexus", 1), null)).toBe("unknown");
+});
+
+test("un añadido tapado por su mod base tiene que bajar", () => {
+  const mods = [pack("nexus/9", true, ["nexus/1"]), pack("nexus/5"), pack("nexus/1")];
+  expect(stepsAfter(0, [need("nexus", 1)], mods)).toBe(2);
+  expect(stepsAfter(0, [need("nexus", 5)], mods)).toBe(0);
+  expect(stepsAfter(0, [need("nexus", 1)], [pack("nexus/9", false, ["nexus/1"]), pack("nexus/1")])).toBe(0);
 });

@@ -88,6 +88,8 @@ pub(crate) struct List {
     profiles: Vec<Profile>,
     /// El perfil en uso: lo que se encienda o se ordene se guarda en él.
     active: Option<String>,
+    /// Desde cuándo REFramework apunta los archivos que carga.
+    pub(crate) watched: String,
 }
 
 impl List {
@@ -544,6 +546,7 @@ impl Box {
 
     fn rows(&self) -> Res<Vec<Row>> {
         let l = self.list()?;
+        let last = if is_re(&self.root) { crate::kit::last_used(&self.root).filter(|u| !l.watched.is_empty() && u.0 > l.watched) } else { None };
         let rows = l.mods.iter().enumerate().map(|(i, m)| {
             // Dos `.pak` nunca se pisan: cada uno tiene su número.
             let mine: BTreeSet<String> = m.files.iter().filter(|f| !f.starts_with(PAKS)).map(|f| f.to_lowercase()).collect();
@@ -566,9 +569,24 @@ impl Box {
                 picture: self.image(&m.id).is_file(),
                 source: m.source.clone(),
                 broken: m.on && !m.files.iter().all(there),
+                used: self.used(&l, m, last.as_ref()),
             }
         });
         Ok(rows.collect())
+    }
+}
+
+impl Box {
+    /// ¿Lo usó el juego la última vez? Solo se sabe con REFramework y archivos sueltos.
+    fn used(&self, l: &List, m: &Pack, last: Option<&(String, BTreeSet<String>)>) -> Option<Used> {
+        let mine: Vec<String> = m.files.iter().map(|f| f.to_lowercase()).filter(|f| f.starts_with("natives\\")).collect();
+        if !m.on || mine.is_empty() || !is_re(&self.root) {
+            return None;
+        }
+        Some(match last.filter(|u| u.0 > m.added) {
+            Some((when, files)) => Used { state: if mine.iter().any(|f| files.contains(f)) { "yes" } else { "no" }, when: when.clone(), count: mine.iter().filter(|f| files.contains(*f)).count(), of: mine.len() },
+            None => Used { state: if l.watched.is_empty() { "off" } else { "wait" }, when: String::new(), count: 0, of: mine.len() },
+        })
     }
 }
 
@@ -591,6 +609,12 @@ pub(crate) fn uses(l: &List, top: &str) -> bool {
 
 pub(crate) fn listed(shelf: &Shelf, root: &Path) -> Res<List> {
     Box::new(shelf, root).list()
+}
+
+/// A partir de ahora se puede saber qué mods usó el juego.
+pub(crate) fn watch(shelf: &Shelf, root: &Path, mut l: List) -> Res<()> {
+    l.watched = today();
+    Box::new(shelf, root).keep(&l)
 }
 
 /// Archivos del juego que ahora son de estos mods.
@@ -945,6 +969,8 @@ pub struct Preview {
     guided: bool,
     /// Herramienta que este mod necesita y el juego aún no tiene.
     needs: Option<&'static str>,
+    /// De dónde salió, para mirar en su página qué más pide.
+    source: String,
     /// Lo lleva Reloaded-II, en su carpeta.
     reloaded: bool,
 }
@@ -1024,6 +1050,7 @@ fn preview(shelf: &Shelf, spot: &Spot, part: Option<String>) -> Res<Preview> {
             picture: dir.join("imagen").is_file(),
             programs: files.iter().filter(|f| is_program(f)).count(),
             reloaded: true,
+            source: w.source,
             name: w.name,
             parts: vec![],
             labels: vec![],
@@ -1063,6 +1090,7 @@ fn preview(shelf: &Shelf, spot: &Spot, part: Option<String>) -> Res<Preview> {
         guided: is_guided(&files),
         needs: if many.is_empty() { crate::kit::missing(spot, &inside) } else { None },
         reloaded: false,
+        source: w.source,
         labels: if many.iter().any(|p| sheet(&content.join(p), "name").is_some()) { many.iter().map(|p| sheet(&content.join(p), "name").unwrap_or_default()).collect() } else { vec![] },
         places: places.filter(|p| p.count > 0).collect(),
         parts: many,
@@ -1173,6 +1201,17 @@ pub struct Row {
     picture: bool,
     source: String,
     broken: bool,
+    used: Option<Used>,
+}
+
+/// Si el juego cargó los archivos de un mod la última vez que se abrió.
+#[derive(Serialize, Debug, PartialEq)]
+pub struct Used {
+    /// `off` (no se apunta), `wait` (aún no se ha jugado desde entonces), `yes` o `no`.
+    state: &'static str,
+    when: String,
+    count: usize,
+    of: usize,
 }
 
 /// Dónde se guardan los mods de un juego y cómo llegan a él.
@@ -1449,6 +1488,8 @@ pub enum Act {
     Earlier,
     Later,
     Remove,
+    /// Que REFramework apunte qué archivos carga.
+    Watch,
 }
 
 #[tauri::command]
@@ -1466,6 +1507,7 @@ pub async fn packs_do(game: String, exe: String, id: String, act: Act, accept: b
             Act::Earlier => b.up(&id, false),
             Act::Later => b.up(&id, true),
             Act::Remove => b.remove(&id),
+            Act::Watch => crate::kit::after(shelf, spot),
         }
     })
     .await

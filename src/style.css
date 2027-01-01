@@ -315,5 +315,10 @@ label.stack textarea { font: inherit; color: var(--text); background: var(--bg);
 .play { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; padding-bottom: 6px; }
 .play .btn { padding: 7px 12px; white-space: nowrap; }
 .play[hidden] { display: none; }
+.nv-pending .mod-pic ~ .nv-row + .nv-row { clear: both; }
+.mod-needs { margin: 8px 0; }
+.mod-needs ul { list-style: none; margin: 4px 0 0; padding: 0; }
+.mod-needs li { padding: 4px 0; }
+.mod-needs .btn { margin-left: 8px; }
 .kit-row { padding: 8px 0; }
 .kit-row .row { margin-top: 6px; }

@@ -512,6 +512,26 @@ fn a_blank_profile_starts_with_everything_off() {
 }
 
 #[test]
+fn says_if_the_game_used_a_mod() {
+    let x = Bench::new();
+    put(&x.b.root.join("re_chunk_000.pak"), "0");
+    x.add("A", &[("natives\\STM\\x.tex", "a"), ("natives\\STM\\y.tex", "b"), ("modinfo.ini", "c")]);
+    x.add("B", &[("natives\\STM\\z.tex", "a")]);
+    let state = || x.b.rows().unwrap().iter().map(|r| r.used.as_ref().map(|u| (u.state, u.count, u.of)).unwrap()).collect::<Vec<_>>();
+    assert_eq!(state(), [("off", 0, 2), ("off", 0, 1)]);
+    let mut l = x.b.list().unwrap();
+    l.watched = "2026-01-01 00:00:00".into();
+    l.mods.iter_mut().for_each(|m| m.added = "2026-01-01 00:00:00".into());
+    x.b.keep(&l).unwrap();
+    assert_eq!(state(), [("wait", 0, 2), ("wait", 0, 1)]);
+    let log = |day: &str| std::fs::write(x.b.root.join("reframework_loose_files.txt"), format!("[{day} 08:54:12.862] [LooseFileLoader2] [info] LooseFileLoader constructed\n[{day} 08:55:01.100] [LooseFileLoader2] [info] natives/stm/X.tex\n")).unwrap();
+    log("2025-12-31");
+    assert_eq!(state()[0].0, "wait");
+    log("2026-01-02");
+    assert_eq!(state(), [("yes", 1, 2), ("no", 0, 1)]);
+}
+
+#[test]
 fn re_engine_paks_are_numbered_without_gaps() {
     let x = Bench::new();
     for n in ["re_chunk_000.pak", "re_chunk_000.pak.patch_001.pak", "re_chunk_000.pak.patch_002.pak"] {

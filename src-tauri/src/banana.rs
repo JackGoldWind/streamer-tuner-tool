@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 const PER: u32 = 15;
 const MAX_FILE: u64 = 20_000_000_000;
 
-fn ask(path: &str) -> Result<Value, &'static str> {
+pub(crate) fn ask(path: &str) -> Result<Value, &'static str> {
     serde_json::from_slice(&crate::net::banana(path).map_err(|_| "network")?).map_err(|_| "network")
 }
 
@@ -58,6 +58,7 @@ fn mods(v: &Value, adult: bool, clear: bool) -> Vec<Found> {
             bytes: 0,
             pic: false,
             // No tiene versión borrosa.
+            needs: vec![],
             image: if risky && !clear { String::new() } else { picture(m).unwrap_or_default() },
         })
     })

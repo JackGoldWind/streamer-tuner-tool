@@ -69,15 +69,32 @@ fn loose_files_are_turned_on_once_and_cleaned() {
     let tmp = tempfile::tempdir().unwrap();
     let file = tmp.path().join(FW_CONFIG);
     loose_on(tmp.path()).unwrap();
-    assert_eq!(fs::read_to_string(&file).unwrap(), "LooseFileLoader_Enabled=true\n");
+    assert_eq!(fs::read_to_string(&file).unwrap(), "LooseFileLoader_Enabled=true\nLooseFileLoader_LogLooseFiles=true\n");
     loose_off(tmp.path());
     assert!(!file.exists());
     fs::write(&file, "Otra=1\nLooseFileLoader_Enabled=false\n").unwrap();
-    loose_on(tmp.path()).unwrap();
-    loose_on(tmp.path()).unwrap();
-    assert_eq!(fs::read_to_string(&file).unwrap(), "Otra=1\nLooseFileLoader_Enabled=true\n");
+    assert!(loose_on(tmp.path()).unwrap());
+    assert!(!loose_on(tmp.path()).unwrap());
+    assert_eq!(fs::read_to_string(&file).unwrap(), "Otra=1\nLooseFileLoader_Enabled=true\nLooseFileLoader_LogLooseFiles=true\n");
     loose_off(tmp.path());
     assert!(file.exists());
+}
+
+#[test]
+fn reads_what_the_game_loaded() {
+    let tmp = tempfile::tempdir().unwrap();
+    assert!(last_used(tmp.path()).is_none());
+    fs::write(tmp.path().join(LOG), "[2027-01-01 08:54:12.862] [LooseFileLoader2] [info] LooseFileLoader constructed\n[2027-01-01 08:55:01.100] [LooseFileLoader2] [info] natives/STM/_Chainsaw/A b.tex.143221013\n").unwrap();
+    let (when, files) = last_used(tmp.path()).unwrap();
+    assert_eq!((when.as_str(), files.into_iter().collect::<Vec<_>>()), ("2027-01-01 08:54:12", own(&["natives\\stm\\_chainsaw\\a b.tex.143221013"])));
+}
+
+#[test]
+fn tools_are_known_by_name_or_repo() {
+    assert_eq!(called("REFramework (nightly) v1.5", ""), Some("reframework"));
+    assert_eq!(called("REFramework Direct2D", ""), None);
+    assert_eq!(called("x", "https://github.com/UE4SS-RE/RE-UE4SS/releases"), Some("ue4ss"));
+    assert_eq!(called("", ""), None);
 }
 
 #[test]

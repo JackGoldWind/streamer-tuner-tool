@@ -17,6 +17,7 @@ pub mod modcfg;
 pub mod model;
 pub mod mods;
 pub mod modsearch;
+pub mod needs;
 pub mod banana;
 pub mod kit;
 pub mod launch;
@@ -223,6 +224,7 @@ pub fn run() {
             packs::packs_drop,
             packs::packs_add,
             packs::packs_do,
+            needs::mod_needs,
             packs::packs_vanilla,
             packs::packs_config,
             packs::packs_tool,

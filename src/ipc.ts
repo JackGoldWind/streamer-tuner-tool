@@ -990,14 +990,14 @@ export const modsCancel = () => invoke<void>("mods_cancel");
 export const modsPage = (what: ModId) => invoke<void>("mods_page", { what });
 export const modsFolder = (g: ModGame) => invoke<void>("mods_folder", g);
 
-export type PackRow = { id: string; name: string; on: boolean; added: string; count: number; replaced: number; beaten_by: string[]; configs: string[]; picture: boolean; source: string; broken: boolean };
+export type PackRow = { id: string; name: string; on: boolean; added: string; count: number; replaced: number; beaten_by: string[]; configs: string[]; picture: boolean; source: string; broken: boolean; used: { state: "off" | "wait" | "yes" | "no"; when: string; count: number; of: number } | null };
 export type DiskKind = "network" | "usb" | "hdd" | "ssd" | "nvme";
 export type ModPlace = { links: boolean; app: boolean; folder: string; game_disk: DiskKind | null; mods_disk: DiskKind | null; same: boolean; symlinks: boolean };
 export type Packs = { place: ModPlace; profiles: { id: string; name: string; count: number }[]; active: string | null; mods: PackRow[]; changed: boolean; tools: KitTool[]; reloaded: { installed: boolean; mods: ReloadedMod[] } | null; anticheat: Anticheat | null; craft: Craft | null };
 /** Minecraft: los mods dependen de su versión y de su cargador. */
 export type Craft = { kind: "java" | "bedrock" | "unopened"; version: string | null; loader: string | null };
 export type PackPlace = { folder: string; sure: boolean; count: number; replaces: string[]; replaced: number; clashes: string[]; blocked: boolean };
-export type PackPreview = { name: string; picture: boolean; parts: string[]; labels: string[]; part: string | null; places: PackPlace[]; programs: number; guided: boolean; needs: string | null; reloaded: boolean };
+export type PackPreview = { name: string; picture: boolean; parts: string[]; labels: string[]; part: string | null; places: PackPlace[]; programs: number; guided: boolean; needs: string | null; source: string; reloaded: boolean };
 export type KitTool = { id: string; name: string; how: "inside" | "app" | "setup" | "page"; state: "none" | "put" | "off" | "there"; version: string | null; main: boolean; opens: boolean };
 export type ReloadedMod = { id: string; name: string; author: string; version: string; on: boolean; missing: string[]; picture: boolean };
 export const kitPut = (g: ModGame, id: string, accept: boolean) => invoke<void>("kit_put", { ...g, id, accept });
@@ -1016,7 +1016,7 @@ export const packsPick = (g: ModGame) => invoke<PackPreview | null>("packs_pick"
 export const packsPreview = (g: ModGame, part: string | null) => invoke<PackPreview>("packs_preview", { ...g, part });
 export const packsDrop = () => invoke<void>("packs_drop");
 export const packsAdd = (g: ModGame, name: string, part: string | null, folder: string, accept: boolean) => invoke<void>("packs_add", { ...g, name, part, folder, accept });
-export const packsDo = (g: ModGame, id: string, act: "on" | "off" | "earlier" | "later" | "remove", accept: boolean) => invoke<void>("packs_do", { ...g, id, act, accept });
+export const packsDo = (g: ModGame, id: string, act: "on" | "off" | "earlier" | "later" | "remove" | "watch", accept: boolean) => invoke<void>("packs_do", { ...g, id, act, accept });
 /** Cuántos archivos se dejaron porque ya no son los que puso la app. */
 export const packsVanilla = (g: ModGame) => invoke<number>("packs_vanilla", g);
 export const packsConfig = (g: ModGame, id: string, file: string) => invoke<void>("packs_config", { ...g, id, file });
@@ -1031,7 +1031,11 @@ export const packsImage = (g: ModGame, id: string) => invoke<ArrayBuffer>("packs
 export const packsImagePick = (g: ModGame, id: string) => invoke<boolean>("packs_image_pick", { ...g, id });
 export const packsTool = (id: string) => invoke<void>("packs_tool", { id });
 
-export type ModFound = { id: number; name: string; summary: string; author: string; version: string; downloads: number; likes: number; updated: string; adult: boolean; slug: string | null; count: number; bytes: number; pic: boolean };
+export type ModFound = { id: number; name: string; summary: string; author: string; version: string; downloads: number; likes: number; updated: string; adult: boolean; slug: string | null; count: number; bytes: number; pic: boolean; needs: ModNeed[] };
+/** Lo que pide un mod, según su página. */
+export type ModNeed = { from: "nexus" | "gamebanana" | "tool" | "store" | "else"; id: number; tool: string | null; name: string; notes: string };
+export type ModAbout = { summary: string; needs: ModNeed[] };
+export const modNeeds = (game: string, called: string | null, site: string | null, sources: string[]) => invoke<{ site: string; mods: Record<string, ModAbout> }>("mod_needs", { game, called, site, sources });
 export type ModPage = { games: { domain: string; name: string; mods: number }[]; sure: boolean; total: number; per: number; mods: ModFound[] };
 export type ModShop = "nexus" | "gamebanana" | "modrinth";
 export type CraftWhat = "mod" | "resourcepack" | "shader";

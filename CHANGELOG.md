@@ -1,5 +1,25 @@
 # Novedades · Changelog
 
+## 0.28.2 — 2027-01-01
+
+**Español**
+
+- **La app te dice qué más necesita cada mod.** Lo lee de su página en Nexus y GameBanana, y lo enseña en el buscador, al añadirlo y en «Mis mods»: qué tienes ya, qué tienes apagado y qué te falta, con un botón para conseguirlo.
+- **Qué cambia de verdad.** Al añadir un mod y en tu lista sale el resumen de su autor, por ejemplo «solo cambia el traje de la chaqueta». Las fotos de la página pueden enseñar también otros mods que no vienen en ese.
+- **¿Funciona o no?** En los juegos RE Engine con REFramework (Resident Evil, Devil May Cry 5, Street Fighter 6…), la app te dice si el juego cargó los archivos del mod la última vez que jugaste.
+- **Orden correcto.** Si un añadido queda tapado por el mod que retoca, la app avisa y lo pone después con un clic.
+
+**A tener en cuenta:** solo se sabe lo que el autor apuntó en la página. El contenido de pago y lo que está en otras webs se avisa, pero la app no puede comprobarlo.
+
+**English**
+
+- **The app tells you what else each mod needs.** It reads it from the mod's page on Nexus and GameBanana and shows it in the search, when adding it and in "My mods": what you already have, what you have off and what's missing, with a button to get it.
+- **What it really changes.** When adding a mod, and in your list, you see its author's summary, for example "only replaces the jacket outfit". The pictures on the page may also show other mods that don't come with it.
+- **Does it work or not?** In RE Engine games with REFramework (Resident Evil, Devil May Cry 5, Street Fighter 6…), the app tells you whether the game loaded the mod's files the last time you played.
+- **Right order.** If an add-on is covered by the mod it adjusts, the app warns you and moves it after with one click.
+
+**Keep in mind:** it only knows what the author wrote on the page. Paid content and things on other sites are mentioned, but the app can't check them.
+
 ## 0.28.1 — 2027-01-01
 
 **Español**

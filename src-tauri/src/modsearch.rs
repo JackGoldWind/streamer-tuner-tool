@@ -38,6 +38,8 @@ pub struct Found {
     pub(crate) bytes: u64,
     /// Hay imagen: se pide con `modsearch_image`.
     pub(crate) pic: bool,
+    /// Lo que pide, según su página.
+    pub(crate) needs: Vec<crate::needs::Need>,
     #[serde(skip)]
     pub(crate) image: String,
 }
@@ -66,7 +68,7 @@ pub(crate) fn text(v: &Value) -> String {
     v.as_str().unwrap_or_default().trim().to_string()
 }
 
-fn ask(query: &str, variables: Value) -> Result<Value, &'static str> {
+pub(crate) fn ask(query: &str, variables: Value) -> Result<Value, &'static str> {
     let body = crate::net::nexus(&json!({ "query": query, "variables": variables }).to_string()).map_err(|_| "network")?;
     let v: Value = serde_json::from_slice(&body).map_err(|_| "network")?;
     if v["data"].is_object() { Ok(v["data"].clone()) } else { Err("network") }
@@ -145,7 +147,8 @@ pub(crate) fn picture_of(game: &str, id: u64) -> Option<Vec<u8>> {
     crate::net::image(&picture(&v["mods"]["nodes"][0], clear()))
 }
 
-fn mods(v: &Value, adult: bool) -> (u64, Vec<Found>) {
+/// `game`: número del juego en Nexus.
+fn mods(v: &Value, adult: bool, game: u64) -> (u64, Vec<Found>) {
     let all = v["mods"]["nodes"].as_array().into_iter().flatten().filter(|m| m["status"] == "published" && (adult || m["adultContent"] != true));
     let found = all
         .filter_map(|m| {
@@ -163,6 +166,7 @@ fn mods(v: &Value, adult: bool) -> (u64, Vec<Found>) {
                 count: 0,
                 bytes: 0,
                 pic: false,
+                needs: crate::needs::of_nexus(m, game),
                 image: picture(m, clear()),
             })
         })
@@ -194,6 +198,7 @@ fn packs(v: &Value, adult: bool) -> (u64, Vec<Found>) {
                 bytes: number(&last["totalSize"]),
                 pic: false,
                 // Nexus no da una versión borrosa de las de adultos: esas van sin imagen si no se pidió ver.
+                needs: vec![],
                 image: if risky && !clear() { String::new() } else { text(&m["tileImage"]["thumbnailUrl"]) },
             })
         })
@@ -270,10 +275,10 @@ fn search(name: &str, domain: Option<String>, words: &str, order: Order, page: u
         return Ok(Page { games, sure, total, per: PAGE, mods });
     }
     let v = ask(
-        "query($f:ModsFilter,$s:[ModsSort!],$n:Int,$o:Int){mods(filter:$f,sort:$s,count:$n,offset:$o){totalCount nodes{modId name summary author version downloads endorsements updatedAt status adultContent thumbnailUrl thumbnailLargeUrl thumbnailLargeBlurredUrl}}}",
+        &format!("query($f:ModsFilter,$s:[ModsSort!],$n:Int,$o:Int){{mods(filter:$f,sort:$s,count:$n,offset:$o){{totalCount nodes{{modId name summary author version downloads endorsements updatedAt status adultContent thumbnailUrl thumbnailLargeUrl thumbnailLargeBlurredUrl {}}}}}}}", crate::needs::ASKED),
         json!({ "f": filter, "s": [{ by: { "direction": "DESC" } }], "n": PAGE, "o": page.min(50) * PAGE }),
     )?;
-    let (total, mut mods) = mods(&v, adult);
+    let (total, mut mods) = mods(&v, adult, game.number);
     remember(&game.domain, &mut mods);
     Ok(Page { games, sure, total, per: PAGE, mods })
 }
@@ -294,14 +299,19 @@ fn known(shop: Shop, steam: Option<&str>) -> Option<String> {
     SAME_NAME.iter().find(|k| k.0 == shop && Some(k.1) == steam).map(|k| k.2.to_string())
 }
 
+/// Con qué nombre se busca ese juego en esa página, y cuál eligió el usuario allí.
+pub(crate) fn asked(shop: Shop, g: &crate::library::Chosen, called: Option<String>, site: Option<String>) -> (String, Option<String>) {
+    // El usuario puede escribir cómo se llama en esa página.
+    let typed = called.map(|c| words_of(&c)).filter(|c| !c.is_empty());
+    let site = site.or_else(|| typed.is_none().then(|| known(shop, g.app.as_deref()))?);
+    (typed.unwrap_or_else(|| g.name.clone()), site)
+}
+
 #[tauri::command]
 pub async fn modsearch(shop: Shop, game: String, called: Option<String>, site: Option<String>, words: String, order: Order, page: u32, adult: bool, bundles: bool, what: Option<crate::modrinth::What>) -> Result<Page, String> {
     let find = move || {
         let g = crate::library::chosen(&game).ok_or("game_gone")?;
-        // El usuario puede escribir cómo se llama en esa página.
-        let typed = called.map(|c| words_of(&c)).filter(|c| !c.is_empty());
-        let site = site.or_else(|| typed.is_none().then(|| known(shop, g.app.as_deref()))?);
-        let name = typed.unwrap_or(g.name);
+        let (name, site) = asked(shop, &g, called, site);
         match shop {
             Shop::Modrinth => crate::minecraft::about(&g.dir).ok_or("mc_not_mod").and_then(|c| crate::modrinth::search(&c, what.unwrap_or(crate::modrinth::What::Mod), &words, order, page)).map(|mut p| {
                 remember("modrinth", &mut p.mods);
@@ -468,7 +478,7 @@ mod tests {
     #[test]
     fn adult_and_hidden_mods_are_left_out() {
         let m = |id: u64, status: &str, adult: bool| json!({ "modId": id, "name": "x", "status": status, "adultContent": adult, "updatedAt": "2026-02-11T22:24:09Z" });
-        let (total, l) = mods(&json!({ "mods": { "totalCount": 3, "nodes": [m(1, "published", false), m(2, "hidden", false), m(3, "published", true)] } }), false);
+        let (total, l) = mods(&json!({ "mods": { "totalCount": 3, "nodes": [m(1, "published", false), m(2, "hidden", false), m(3, "published", true)] } }), false, 1);
         assert_eq!((total, l.len(), l[0].id, l[0].updated.as_str()), (3, 1, 1, "2026-02-11"));
     }
 

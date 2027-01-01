@@ -1,4 +1,4 @@
-import type { DiskKind, GameMods, ModCard, ModPlace } from "./ipc";
+import type { DiskKind, GameMods, ModCard, ModNeed, ModPlace, Packs } from "./ipc";
 
 export type GpuKind = "rtx" | "nvidia" | "amd" | "intel" | "";
 
@@ -61,4 +61,22 @@ export function freeName(base: string, used: string[]): string {
     const name = n === 1 ? base : `${base} ${n}`;
     if (!used.includes(name.toLowerCase())) return name;
   }
+}
+
+/** ¿Está ya lo que pide un mod? `unknown`: la app no lo puede saber. */
+export function needState(n: ModNeed, p: Pick<Packs, "mods" | "tools"> | null): "have" | "off" | "missing" | "unknown" {
+  if (n.from === "store" || n.from === "else" || !p) return "unknown";
+  if (n.from === "tool") {
+    const s = p.tools.find((x) => x.id === n.tool)?.state;
+    return s === "put" || s === "there" ? "have" : s === "off" ? "off" : s ? "missing" : "unknown";
+  }
+  const m = p.mods.filter((x) => x.source === `${n.from}/${n.id}`);
+  return m.some((x) => x.on) ? "have" : m.length ? "off" : "missing";
+}
+
+/** Un añadido va después del mod que retoca: si no, el otro lo tapa. Cuántos puestos hay que bajarlo. */
+export function stepsAfter(at: number, needs: ModNeed[], mods: Packs["mods"]): number {
+  const me = mods[at];
+  const over = mods.map((m, i) => (i > at && m.on && me.beaten_by.includes(m.name) && needs.some((n) => m.source === `${n.from}/${n.id}`) ? i - at : 0));
+  return me.on ? Math.max(0, ...over) : 0;
 }

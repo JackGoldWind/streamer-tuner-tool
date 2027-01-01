@@ -54,6 +54,18 @@ fn tool(id: &str) -> Option<&'static Tool> {
     TOOLS.iter().find(|t| t.id == id)
 }
 
+/// La herramienta que nombra la página de un mod, aunque diga «nightly» o la versión.
+pub(crate) fn called(name: &str, url: &str) -> Option<&'static str> {
+    let bare = |s: &str| {
+        let low = s.to_lowercase();
+        let words = low.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty() && !["nightly", "latest", "version", "for", "the"].contains(w) && !w.trim_start_matches('v').bytes().all(|b| b.is_ascii_digit()));
+        words.collect::<String>()
+    };
+    let (name, url) = (bare(name), url.to_lowercase());
+    let repo = |t: &Tool| t.api.strip_prefix("https://api.github.com/repos/").and_then(|a| a.strip_suffix("/releases/latest")).is_some_and(|r| url.starts_with(&format!("https://github.com/{}", r.to_lowercase())));
+    TOOLS.iter().find(|t| bare(t.name) == name || repo(t)).map(|t| t.id)
+}
+
 pub(crate) fn page(id: &str) -> Option<&'static str> {
     tool(id).map(|t| t.page)
 }
@@ -224,26 +236,42 @@ pub(crate) fn missing(spot: &Spot, files: &[String]) -> Option<&'static str> {
 // ---------- REFramework ----------
 
 const FW_CONFIG: &str = "re2_fw_config.txt";
-const LOOSE: &str = "LooseFileLoader_Enabled";
+/// Cargar archivos sueltos, y apuntar cuáles cargó en `LOG`.
+const LOOSE: [&str; 2] = ["LooseFileLoader_Enabled", "LooseFileLoader_LogLooseFiles"];
+const LOG: &str = "reframework_loose_files.txt";
 
 /// REFramework trae apagado el cargar archivos sueltos, y así van muchos mods.
-fn loose_on(root: &Path) -> Res<()> {
+/// Dice si cambió algo.
+fn loose_on(root: &Path) -> Res<bool> {
     let path = root.join(FW_CONFIG);
     let text = std::fs::read_to_string(&path).unwrap_or_default();
-    let is = |l: &str| l.split_once('=').is_some_and(|(k, _)| k.trim() == LOOSE);
-    let line = format!("{LOOSE}=true");
-    if text.lines().any(|l| is(l) && l.replace(' ', "") == line) {
-        return Ok(());
+    let want = LOOSE.map(|k| format!("{k}=true"));
+    if want.iter().all(|w| text.lines().any(|l| l.replace(' ', "") == *w)) {
+        return Ok(false);
     }
-    let mut all: Vec<&str> = text.lines().filter(|l| !is(l)).collect();
-    all.push(&line);
-    std::fs::write(path, all.join("\n") + "\n").map_err(why)
+    let mut all: Vec<&str> = text.lines().filter(|l| !l.split_once('=').is_some_and(|(k, _)| LOOSE.contains(&k.trim()))).collect();
+    all.extend(want.iter().map(String::as_str));
+    std::fs::write(path, all.join("\n") + "\n").map_err(why)?;
+    Ok(true)
+}
+
+/// Lo que REFramework apuntó la última vez que se abrió el juego: cuándo, y los archivos sueltos que cargó.
+pub(crate) fn last_used(root: &Path) -> Option<(String, std::collections::BTreeSet<String>)> {
+    let bytes = std::fs::read(root.join(LOG)).ok().filter(|b| b.len() < 50_000_000)?;
+    let text = String::from_utf8_lossy(&bytes);
+    // «[2027-01-01 08:54:12.862] [LooseFileLoader2] [info] natives/stm/…»
+    let when = text.lines().next()?.strip_prefix('[')?.get(..19)?.to_string();
+    let files = text.lines().filter_map(|l| {
+        let p = l.splitn(4, "] ").nth(3)?.trim().to_lowercase().replace('/', "\\");
+        Some(p[p.find("natives\\")?..].to_string())
+    });
+    Some((when, files.collect()))
 }
 
 /// Borra el archivo si solo tiene lo que escribió la app.
 pub(crate) fn loose_off(root: &Path) {
     let path = root.join(FW_CONFIG);
-    if std::fs::read_to_string(&path).is_ok_and(|t| t.trim() == format!("{LOOSE}=true")) {
+    if std::fs::read_to_string(&path).is_ok_and(|t| t.lines().all(|l| LOOSE.iter().any(|k| l.trim() == format!("{k}=true")))) {
         let _ = std::fs::remove_file(path);
     }
 }
@@ -251,7 +279,10 @@ pub(crate) fn loose_off(root: &Path) {
 /// Lo que falta hacer cuando se enciende un mod.
 pub(crate) fn after(shelf: &Shelf, spot: &Spot) -> Res<()> {
     if crate::packs::is_re(&spot.root) && crate::packs::uses(&crate::packs::listed(shelf, &spot.root)?, "natives\\") {
-        loose_on(&spot.root)?;
+        let l = crate::packs::listed(shelf, &spot.root)?;
+        if loose_on(&spot.root)? || l.watched.is_empty() {
+            crate::packs::watch(shelf, &spot.root, l)?;
+        }
     }
     Ok(())
 }
