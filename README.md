@@ -19,7 +19,7 @@
 ## Qué hace
 
 - **Perfiles por juego.** Guarda cómo juegas, para solo jugar o para directo, prueba cada perfil y compara los FPS. También puedes partir de lo que les funciona a otras personas con tu misma gráfica.
-- **Optimizar en un clic.** Elige mejor imagen, equilibrado o más fluidez; ves los cambios antes y puedes deshacerlos.
+- **Optimizar.** Ves los ajustes que tiene el juego ahora. Elige un preset (mejor imagen, equilibrado o más fluidez) o cambia cada uno a mano, y puedes deshacerlo.
 - **A tu gusto.** Tres pantallas de Inicio, cinco colores y solo las partes que uses.
 - **Tus juegos instalados.** Búscalos por nombre, de Steam, Epic, GOG, Xbox y otras tiendas, y ajústalos sin abrirlos.
 - **Ajustes de NVIDIA por juego.** 110 ajustes explicados, también los que NVIDIA no enseña (Resizable BAR, Smooth Motion, RTX HDR…), con buscador, presets listos y los tuyos propios, con copia y vuelta atrás.
@@ -94,7 +94,7 @@ No tiene relación con OBS, NVIDIA, Meta, Valve ni Aitum.
 ## What it does
 
 - **Profiles per game.** Save how you play, for just playing or streaming, test each profile and compare FPS. You can also start from what works for other people with your graphics card.
-- **Optimize in one click.** Choose better image, balanced or smoother; you see the changes first and can undo them.
+- **Optimize.** You see the settings the game has now. Pick a preset (better image, balanced or smoother) or change each one by hand, and you can undo it.
 - **Your way.** Three Home screens, five colors and only the parts you use.
 - **Your installed games.** Find them by name, from Steam, Epic, GOG, Xbox and other stores, and tune them without opening them.
 - **NVIDIA settings per game.** 110 explained settings, including ones NVIDIA doesn't show (Resizable BAR, Smooth Motion, RTX HDR…), with search, ready-made presets and your own, with a backup and a way back.

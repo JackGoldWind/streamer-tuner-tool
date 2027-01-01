@@ -1,6 +1,6 @@
 import { tf } from "./format";
 import { t } from "./i18n";
-import type { NvSetup } from "./ipc";
+import type { NvSetup, NvState } from "./ipc";
 import { plain } from "./library";
 import { ALL, changes, definition, NONE, NV, unusual, valueOf, type NvValue } from "./nvidia";
 
@@ -27,6 +27,9 @@ export function valueText(key: string, v: NvValue | undefined): string {
 /** "Límite de 60 FPS · Latencia baja: Activada", o que todo está normal. */
 export const nvLine = (s: NvSetup): string =>
   unusual(s).map((k) => (k === "limit" ? tf("nv.line_limit", { n: Number(s.limit) }) : `${t("nv." + k)}: ${valueText(k, s[k])}`)).join(" · ") || t("nv.line_normal");
+
+/** Como `valueText`, pero dice qué vale hoy lo que decide NVIDIA. */
+export const optionText = (s: NvState, key: string, v: NvValue): string => (v === NONE && key in s.given ? tf("nv.none_now", { v: valueText(key, s.given[key]) }) : valueText(key, v));
 
 /** Una línea por cambio: "Energía: Normal → Máximo rendimiento". */
 export const changeLines = (now: NvSetup, want: NvSetup): string[] => changes(now, want).map((k) => `${t("nv." + k)}: ${valueText(k, valueOf(now, k))} → ${valueText(k, want[k])}`);

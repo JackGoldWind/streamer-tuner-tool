@@ -1,5 +1,19 @@
 # Novedades · Changelog
 
+## 0.22.1 — 2027-01-01
+
+**Español**
+
+- **Al entrar en un juego ves los ajustes que tiene ahora.** Antes, «Optimizar» marcaba un preset sin que lo pidieras. Ahora empieza en «Como está ahora» y no cambia nada hasta que eliges.
+- **Preset o a mano, en la misma página.** Elige un preset o cambia ajuste por ajuste, y mézclalos si quieres. Debajo de cada cambio ves el valor de ahora.
+- La lista de cambios separa los del juego de los de NVIDIA.
+
+**English**
+
+- **Opening a game now shows the settings it has right now.** Before, “Optimize” picked a preset without you asking. It now starts at “As it is now” and changes nothing until you choose.
+- **Preset or by hand, on the same page.** Pick a preset or change settings one by one, and mix both if you like. Under each change you see the current value.
+- The list of changes separates the game's own from the NVIDIA ones.
+
 ## 0.22.0 — 2027-01-01
 
 **Español**

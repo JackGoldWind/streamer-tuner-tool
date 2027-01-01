@@ -5,7 +5,7 @@ import { t } from "../i18n";
 import { errorText, nvidiaRestore, nvidiaSet, nvidiaState, type NvSetup, type NvState } from "../ipc";
 import { plain } from "../library";
 import { ALL, changes, meets, NONE, NV_GROUPS, parseOwn, parseValue, preset, PRESETS, together, valueOf, withOwn, type NvDef, type OwnPreset } from "../nvidia";
-import { changeLines, nvLine, valueText, searchSettings } from "../nvidia-text";
+import { changeLines, nvLine, optionText, valueText, searchSettings } from "../nvidia-text";
 import { toolName } from "../tools";
 
 const OWN = "nv-presets";
@@ -46,7 +46,7 @@ export function mountNvidia(box: HTMLElement, hooks: { game(): string | null }):
       apply.disabled = lines.length === 0 && invalid.size === 0;
       replace(pending, lines.length ? h("div", { class: "nv-pending" }, h("strong", null, t("nv.pending")), h("ul", null, ...lines.map((l) => h("li", null, l))), h("button", { class: "link", onclick: () => ((draft = null), redraw()) }, t("nv.discard"))) : null);
     };
-    const given = (d: NvDef) => (d.key in s.given ? tf("nv.none_now", { v: valueText(d.key, s.given[d.key]) }) : t("nv.none"));
+    const given = (d: NvDef) => optionText(s, d.key, NONE);
     const control = (d: NvDef) => {
       const id = "nv-" + d.key;
       const v = valueOf(values, d.key);
@@ -66,7 +66,7 @@ export function mountNvidia(box: HTMLElement, hooks: { game(): string | null }):
         });
         return el;
       }
-      const el = h("select", { id }, v === null || s.setup[d.key] === null ? h("option", { value: "" }, t("nv.other")) : null, ...d.values.map((x) => h("option", { value: x }, x === NONE ? given(d) : valueText(d.key, x))));
+      const el = h("select", { id }, v === null || s.setup[d.key] === null ? h("option", { value: "" }, t("nv.other")) : null, ...d.values.map((x) => h("option", { value: x }, optionText(s, d.key, x))));
       el.value = String(v ?? "");
       el.addEventListener("change", () => {
         values[d.key] = el.value || null;
