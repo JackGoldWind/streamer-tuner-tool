@@ -437,6 +437,8 @@ export function mountGames(
     refreshGame();
   };
   let shownExe: string | null = null;
+  /** El de la biblioteca, si es el elegido. */
+  const gameId = () => (found && chosen()?.exe.toLowerCase() === found.exe ? found.id : null);
   const refreshGame = () => {
     shownExe = chosen()?.exe ?? null;
     void optimize.refresh();
@@ -475,9 +477,9 @@ export function mountGames(
   const nvidiaBox = h("div", { class: "card" });
   const nvidia = mountNvidia(nvidiaBox, { game: () => chosen()?.exe ?? null });
   const fileBox = h("div", { class: "card" });
-  const gameFile = mountGameFile(fileBox, { game: () => chosen()?.exe ?? null });
+  const gameFile = mountGameFile(fileBox, { game: () => chosen()?.exe ?? null, id: gameId });
   const optBox = h("div", { class: "card" });
-  const optimize = mountOptimize(optBox, { game: () => chosen()?.exe ?? null, changed: () => (void nvidia.refresh(true), void gameFile.refresh()), advanced: () => showTab("more") });
+  const optimize = mountOptimize(optBox, { game: () => chosen()?.exe ?? null, id: gameId, changed: () => (void nvidia.refresh(true), void gameFile.refresh()), advanced: () => showTab("more") });
   const others = mountPlayCommunity(othersBox, { game: () => chosen()?.exe ?? null, saved: () => void profiles.reload() });
   void others.refresh();
 

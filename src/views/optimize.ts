@@ -40,7 +40,7 @@ interface Row {
 }
 
 /** Un botón que pone lo recomendado en NVIDIA y en el archivo del juego, enseñando antes cada cambio. */
-export function mountOptimize(box: HTMLElement, hooks: { game(): string | null; changed(): void; advanced(): void }): { refresh(): Promise<void> } {
+export function mountOptimize(box: HTMLElement, hooks: { game(): string | null; id(): string | null; changed(): void; advanced(): void }): { refresh(): Promise<void> } {
   let turn = 0;
   let nv: NvState | null = null;
   let file: FileState | null = null;
@@ -144,7 +144,7 @@ export function mountOptimize(box: HTMLElement, hooks: { game(): string | null; 
     const [n, f] = exe
       ? await Promise.all([
           nvidiaState(exe).catch(() => null),
-          gamefilesList(exe).then((l) => (l.current ? gamefilesState(l.current) : null)).catch(() => null),
+          gamefilesList(exe, hooks.id()).then((l) => (l.current ? gamefilesState(l.current) : null)).catch(() => null),
         ])
       : [null, null];
     if (mine !== turn) return false;

@@ -62,6 +62,8 @@ export const NV: NvDef[] = [
 ];
 
 export const NONE = "none";
+/** Los más pedidos de Inspector, a la vista desde el principio. */
+const COMMON = new Set(["x_rebar2", "x_lod_dx"]);
 /** Los de `nvidia.tsv`, la misma lista que usa Rust. */
 export const EXTRA: NvDef[] = tsv.split(/\r?\n/).filter((l) => l && !l.startsWith("#")).map((l) => {
   const [key, , group, fps, only, flags, values, known] = l.split("\t");
@@ -76,6 +78,7 @@ export const EXTRA: NvDef[] = tsv.split(/\r?\n/).filter((l) => l && !l.startsWit
     extra: true,
     hidden: flags.includes("h"),
     admin: flags.includes("a"),
+    easy: COMMON.has(key),
     range: number ? (number[1] ? [Number(number[1]), Number(number[2])] : [0, 0xffffffff]) : undefined,
     code: values === "#hex",
     known,

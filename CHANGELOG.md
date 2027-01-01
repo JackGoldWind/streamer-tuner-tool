@@ -1,5 +1,23 @@
 # Novedades · Changelog
 
+## 0.21.1 — 2027-01-01
+
+**Español**
+
+- **Los ajustes del juego se buscan solos.** Al elegir un juego, la app encuentra su archivo por la carpeta donde está instalado, aunque esté cerrado y nunca lo hayas abierto con ella. Ya no hay que elegirlo otra vez en «Avanzado», y «Optimizar» también los usa.
+- **Si no se puede, te dice por qué:** si el juego guarda sus ajustes de una forma que la app no conoce, o si falta abrirlo una vez para que cree su archivo.
+- **Resizable BAR y el detalle de texturas a distancia (LOD), a la vista** entre los ajustes básicos de NVIDIA. Antes había que buscarlos en «Todos, con los ocultos».
+- La barra de «Poner estos ajustes» ya no deja ver texto por debajo.
+- Conviene saber: la distancia a la que aparecen los objetos la decide cada juego, y NVIDIA no puede cambiarla. En los juegos de Unreal compatibles sale como «Distancia de detalle».
+
+**English**
+
+- **Game settings are found on their own.** When you pick a game, the app finds its file from the folder it's installed in, even if it's closed and you never opened it with the app. No more picking it again under “Advanced”, and “Optimize” uses them too.
+- **If it can't, it tells you why:** the game stores its settings in a way the app doesn't know, or you need to open it once so it creates its file.
+- **Resizable BAR and texture detail at a distance (LOD), in plain sight** among the basic NVIDIA settings. Before, you had to look under “All, hidden ones too”.
+- The “Apply these settings” bar no longer lets text show underneath.
+- Good to know: how far away objects appear is up to each game, and NVIDIA can't change it. In supported Unreal games it shows up as “View distance”.
+
 ## 0.21.0 — 2026-12-31
 
 **Español**

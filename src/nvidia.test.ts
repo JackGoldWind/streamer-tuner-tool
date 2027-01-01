@@ -66,6 +66,10 @@ describe("ajustes de NVIDIA", () => {
     expect(keys("resizable bar")).toContain("x_rebar");
     expect(keys("frame rate limiter v3")).toEqual(["limit"]);
     expect(keys("zzzz")).toEqual([]);
+    expect(keys("distancia")).toContain("x_lod_dx");
+  });
+  it("Resizable BAR y la distancia de texturas están entre los básicos", () => {
+    expect(ALL.filter((d) => d.easy && d.extra).map((d) => d.key)).toEqual(["x_lod_dx", "x_rebar2"]);
   });
   it("escribe los valores que se leen solos", () => {
     expect(["p40", "f144", "m512", "m16384", "b-12", "c1", "n2", "x4", "gl21", "k", "off"].map(plainValue).map((v) => v?.replace(",", "."))).toEqual(["40 %", "144 FPS", "512 MB", "16 GB", "-1.5", "+0.063", "2", "4×", "OpenGL 2.1", "K", undefined]);

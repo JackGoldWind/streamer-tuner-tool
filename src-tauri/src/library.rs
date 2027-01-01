@@ -3,7 +3,7 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{LazyLock, Mutex};
 
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -351,16 +351,21 @@ fn id_of(g: &Game) -> String {
 #[tauri::command]
 pub async fn games_installed() -> Result<Vec<Installed>, String> {
     let list = tauri::async_runtime::spawn_blocking(all).await.map_err(|_| "games_failed")?;
-    if let Ok(mut apps) = APPS.lock() {
-        *apps = Some(list.iter().filter_map(|g| Some((id_of(g), g.app.clone()?))).collect());
+    if let Ok(mut last) = LAST.lock() {
+        *last = list.iter().map(|g| (id_of(g), (g.app.clone(), g.dir.clone()))).collect();
     }
     Ok(list.into_iter().map(|g| Installed { id: id_of(&g), name: g.name, store: g.store, played: g.played }).collect())
 }
 
 // ---------- Carátulas ----------
 
-/// Número en Steam de cada juego de la última lista, para no recorrer todo por cada carátula.
-static APPS: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
+/// Número en Steam y carpeta de cada juego de la última lista, para no recorrer todo cada vez.
+static LAST: LazyLock<Mutex<HashMap<String, (Option<String>, PathBuf)>>> = LazyLock::new(Default::default);
+
+/// Carpeta de un juego de la última lista.
+pub fn folder_of(id: &str) -> Option<PathBuf> {
+    LAST.lock().ok()?.get(id).map(|(_, dir)| dir.clone())
+}
 const MAX_COVER: u64 = 8_000_000;
 
 /// Imagen que Steam ya guardó en el PC: la carátula o, con `wide`, el fondo ancho. No descarga nada.
@@ -383,7 +388,7 @@ fn cover(cache: &Path, app: &str, wide: bool) -> Option<Vec<u8>> {
 #[tauri::command]
 pub async fn game_cover(id: String, wide: bool) -> Result<tauri::ipc::Response, String> {
     let find = move || {
-        let app = APPS.lock().ok()?.as_ref()?.get(&id)?.clone();
+        let app = LAST.lock().ok()?.get(&id)?.0.clone()?;
         cover(&steam::steam_root()?.join(r"appcache\librarycache"), &app, wide)
     };
     let bytes = tauri::async_runtime::spawn_blocking(find).await.map_err(|_| "games_failed")?;

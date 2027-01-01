@@ -942,8 +942,11 @@ export interface FileList {
   games: { id: string; name: string; steam: boolean; exe: string | null }[];
   /** El del programa pedido. */
   current: string | null;
+  /** Juego de Unreal que aún no ha creado su archivo. */
+  unopened: boolean;
 }
-export const gamefilesList = (exe: string | null) => invoke<FileList>("gamefiles_list", { exe });
+/** `game`: el elegido en la biblioteca, para encontrarlo por su carpeta. */
+export const gamefilesList = (exe: string | null, game: string | null) => invoke<FileList>("gamefiles_list", { exe, game });
 export const gamefilesState = (id: string) => invoke<FileState>("gamefiles_state", { id });
 /** Cuántos ajustes cambió. */
 export const gamefilesSet = (id: string, setup: FileSetup) => invoke<number>("gamefiles_set", { id, setup });

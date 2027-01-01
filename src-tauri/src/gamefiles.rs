@@ -481,6 +481,11 @@ struct Book {
 
 static LOCK: Mutex<()> = Mutex::new(());
 
+/// ¿Está hecho con Unreal? Lo dicen sus carpetas, aunque aún no haya guardado ajustes.
+fn is_unreal(dir: &Path) -> bool {
+    dir.join("Engine").join("Binaries").is_dir() || dirs(dir).iter().any(|d| d.join("Content").join("Paks").is_dir())
+}
+
 struct Files {
     root: PathBuf,
     games: Vec<Found>,
@@ -526,16 +531,28 @@ impl Files {
         self.running.iter().any(|(exe, path)| linked.contains(exe.as_str()) || f.owns(exe, path.as_deref()))
     }
 
-    /// Juego de ese programa; lo recuerda para cuando esté cerrado.
-    fn find(&self, exe: &str) -> Option<String> {
+    /// Juego instalado en esa carpeta: no hace falta haberlo visto abierto.
+    fn in_folder(&self, dir: &Path, exe: &str) -> Option<&Found> {
+        let low = |p: &Path| p.to_string_lossy().to_lowercase().replace('/', "\\");
+        let here = |f: &&Found| match &f.install {
+            Some(i) => low(i) == low(dir),
+            None => f.engine == Engine::Unreal && dir.join(&f.project).is_dir(),
+        };
+        let found: Vec<&Found> = self.games.iter().filter(here).collect();
+        found.iter().find(|f| f.owns(exe, None)).or(found.first()).copied()
+    }
+
+    /// Juego de ese programa; lo recuerda para cuando esté cerrado. `dir`: su carpeta, si se eligió de la biblioteca.
+    fn find(&self, exe: &str, dir: Option<&Path>) -> Option<String> {
         let exe = game_name(exe)?;
         let _one = LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let mut book = self.book().ok()?;
-        if let Some(id) = book.links.get(&exe).filter(|id| self.get(id).is_ok()) {
+        let chosen = dir.and_then(|d| self.in_folder(d, &exe)).map(|f| f.id.clone());
+        if let Some(id) = book.links.get(&exe).filter(|id| self.get(id).is_ok() && chosen.as_ref().is_none_or(|c| c == *id)) {
             return Some(id.clone());
         }
         let path = self.running.iter().find(|(n, _)| *n == exe).and_then(|(_, p)| p.as_deref());
-        let id = self.games.iter().find(|g| g.owns(&exe, path))?.id.clone();
+        let id = chosen.or_else(|| self.games.iter().find(|g| g.owns(&exe, path)).map(|g| g.id.clone()))?;
         book.links.insert(exe, id.clone());
         let _ = self.keep(&book);
         Some(id)
@@ -672,6 +689,8 @@ pub struct List {
     games: Vec<Item>,
     /// El del programa elegido arriba.
     current: Option<String>,
+    /// Sin archivo todavía, pero es de Unreal: lo creará al abrirse.
+    unopened: bool,
 }
 
 async fn job<T: Send + 'static>(app: &AppHandle, f: impl FnOnce(Files) -> Result<T, &'static str> + Send + 'static) -> Result<T, String> {
@@ -680,12 +699,14 @@ async fn job<T: Send + 'static>(app: &AppHandle, f: impl FnOnce(Files) -> Result
 }
 
 #[tauri::command]
-pub async fn gamefiles_list(exe: Option<String>, app: AppHandle) -> Result<List, String> {
+pub async fn gamefiles_list(exe: Option<String>, game: Option<String>, app: AppHandle) -> Result<List, String> {
     job(&app, move |x| {
-        let current = exe.and_then(|e| x.find(&e));
+        let dir = game.and_then(|g| crate::library::folder_of(&g));
+        let current = exe.and_then(|e| x.find(&e, dir.as_deref()));
+        let unopened = current.is_none() && dir.as_deref().is_some_and(is_unreal);
         let links = x.book()?.links;
         let exe = |id: &str| links.iter().find(|(_, i)| *i == id).map(|(e, _)| e.clone());
-        Ok(List { current, games: x.games.iter().map(|g| Item { exe: exe(&g.id).or_else(|| (g.engine == Engine::Cyberpunk).then(|| CYBERPUNK_EXE.into())), id: g.id.clone(), name: g.name.clone(), steam: g.install.is_some() }).collect() })
+        Ok(List { current, unopened, games: x.games.iter().map(|g| Item { exe: exe(&g.id).or_else(|| (g.engine == Engine::Cyberpunk).then(|| CYBERPUNK_EXE.into())), id: g.id.clone(), name: g.name.clone(), steam: g.install.is_some() }).collect() })
     })
     .await
 }
@@ -863,12 +884,44 @@ mod tests {
         let x = pc.files(&[("shproto-win64-shipping.exe", "steam/SH2/SHProto/Binaries/Win64/shproto-win64-shipping.exe")]);
         let names: Vec<_> = x.games.iter().map(|g| (g.name.as_str(), g.install.is_some())).collect();
         assert_eq!(names, [("Juego Dos", true), ("Palworld", true), ("SILENT HILL 2", true), ("Suelto", false)]);
-        let id = x.find("SHProto-Win64-Shipping.exe").unwrap();
+        assert_eq!(pc.files(&[]).find("SHProto-Win64-Shipping.exe", None), None);
+        let id = x.find("SHProto-Win64-Shipping.exe", None).unwrap();
         assert_eq!(x.get(&id).unwrap().name, "SILENT HILL 2");
         let closed = pc.files(&[]);
-        assert_eq!(closed.find("SHProto-Win64-Shipping.exe"), Some(id));
-        assert_eq!(closed.find("Suelto-Win64-Shipping.exe"), Some(closed.games[3].id.clone()));
-        assert_eq!(closed.find("otro.exe"), None);
+        assert_eq!(closed.find("SHProto-Win64-Shipping.exe", None), Some(id));
+        assert_eq!(closed.find("Suelto-Win64-Shipping.exe", None), Some(closed.games[3].id.clone()));
+        assert_eq!(closed.find("otro.exe", None), None);
+    }
+
+    #[test]
+    fn a_closed_game_is_found_by_its_folder() {
+        let pc = Pc::new();
+        let x = pc.files(&[]);
+        let id = |n: &str| x.games.iter().find(|g| g.name == n).map(|g| g.id.clone());
+        assert_eq!(x.find("raro.exe", Some(&pc.at("steam/SH2"))), id("SILENT HILL 2"));
+        assert_eq!(x.find("raro.exe", None), id("SILENT HILL 2"));
+        // Un enlace equivocado se corrige al elegir el juego de la biblioteca.
+        assert_eq!(x.find("raro.exe", Some(&pc.at("steam/dos"))), id("Juego Dos"));
+        // De otra tienda: la carpeta del proyecto está dentro.
+        std::fs::create_dir_all(pc.at("epic/Suelto/Suelto/Content/Paks")).unwrap();
+        assert_eq!(x.find("launcher.exe", Some(&pc.at("epic/Suelto"))), id("Suelto"));
+        assert!(is_unreal(&pc.at("epic/Suelto")) && !is_unreal(&pc.at("steam/SH2")));
+        assert_eq!(x.find("nada.exe", Some(&pc.at("otra"))), None);
+    }
+
+    /// Cuántos juegos de este PC encuentran sus ajustes sin haberse abierto con la app. Solo lee.
+    #[test]
+    #[ignore]
+    fn live_found_by_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let x = Files::real(dir.path().to_path_buf()).unwrap();
+        for g in steam::installed_games(&steam::steam_root().unwrap()) {
+            match x.in_folder(&g.install_dir, "x.exe") {
+                Some(f) => println!("SI {} [{}] ajustes={}", g.name, f.project, x.state(&f.id).map_or(0, |s| s.fields.len())),
+                None if is_unreal(&g.install_dir) => println!("SIN ABRIR {}", g.name),
+                None => {}
+            }
+        }
     }
 
     #[test]

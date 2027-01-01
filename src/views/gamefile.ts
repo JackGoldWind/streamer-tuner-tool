@@ -6,6 +6,7 @@ import { currentProfile, parseStore } from "../goals";
 import { t } from "../i18n";
 import { community, errorText, gamefilesList, gamefilesRestore, gamefilesSet, gamefilesState, type Community, type FileField, type FileList, type FileSetup, type FileState } from "../ipc";
 import { pickPlays } from "../profiles";
+import { toolName } from "../tools";
 import { setupLine } from "./profiles";
 
 const OWN = "gf-presets";
@@ -23,18 +24,19 @@ export function valueText(key: string, v: string): string {
 const lines = (now: FileSetup, want: FileSetup) => fileChanges(now, want).map((k) => `${t("gf." + k)}: ${valueText(k, now[k])} → ${valueText(k, want[k])}`);
 
 /** Ajustes del archivo de cada juego: presets, cada ajuste explicado, lo que usan otros y vuelta atrás. */
-export function mountGameFile(box: HTMLElement, hooks: { game(): string | null }): { refresh(): Promise<void> } {
+export function mountGameFile(box: HTMLElement, hooks: { game(): string | null; id(): string | null }): { refresh(): Promise<void> } {
   let list: FileList | null = null;
   let picked: string | null = null;
   let lastExe: string | null = null;
+  const heading = h("h2", null, t("gf.title"));
   let state: FileState | null = null;
   let draft: FileSetup | null = null;
   let others: Community | null = null;
   let turn = 0;
   const status = h("div", { class: "msg", role: "status" });
   const body = h("div");
-  const chooser = h("div", { class: "form" });
-  replace(box, h("h2", null, t("gf.title")), h("p", { class: "sub" }, t("gf.intro")), chooser, status, body);
+  const chooser = h("div");
+  replace(box, heading, h("p", { class: "sub" }, t("gf.intro")), chooser, status, body);
   const say = (text: string, error = false) => replace(status, text ? h("div", { class: error ? "alert-text" : "found" }, text) : null);
 
   const render = () => {
@@ -226,9 +228,14 @@ export function mountGameFile(box: HTMLElement, hooks: { game(): string | null }
     await load();
   };
 
+  /** El archivo se busca solo. Si no aparece, se dice por qué y queda la lista a mano. */
   const paintChooser = () => {
     const l = list;
-    if (!l || l.games.length === 0) return replace(chooser, h("p", null, t("gf.none")));
+    replace(heading, lastExe ? `${t("gf.title")} · ${toolName(lastExe)}` : t("gf.title"));
+    if (!l || !lastExe) return replace(chooser, h("p", null, t("opt.pick")));
+    if (l.current) return replace(chooser);
+    const why = h("p", null, t(l.unopened ? "gf.unopened" : "gf.not_found"));
+    if (l.games.length === 0) return replace(chooser, why);
     const option = (g: FileList["games"][number]) => h("option", { value: g.id }, g.name);
     const [steam, rest] = [l.games.filter((g) => g.steam), l.games.filter((g) => !g.steam)];
     const el = h("select", { id: "gf-game" }, h("option", { value: "" }, t("gf.pick")), h("optgroup", { label: "Steam" }, ...steam.map(option)), rest.length ? h("optgroup", { label: t("gf.other_games") }, ...rest.map(option)) : null);
@@ -239,22 +246,30 @@ export function mountGameFile(box: HTMLElement, hooks: { game(): string | null }
       say("");
       void load();
     });
-    replace(chooser, h("label", { for: "gf-game" }, t("com.game"), el));
+    replace(chooser, why, h("details", { open: picked !== null }, h("summary", null, t("gf.by_hand")), h("label", { for: "gf-game" }, t("com.game"), el)));
   };
 
   const refresh = async () => {
     const program = hooks.game();
     const mine = ++turn;
+    if (program !== lastExe) {
+      [picked, state, draft] = [null, null, null];
+      say("");
+      replace(body);
+      replace(chooser, h("p", { class: "sub" }, t("gf.searching")));
+    }
     try {
-      const l = await gamefilesList(program);
+      const l = await gamefilesList(program, hooks.id());
       if (mine !== turn) return;
       list = l;
     } catch (e) {
-      if (mine === turn) say(errorText(e), true);
+      if (mine !== turn) return;
+      replace(chooser);
+      say(errorText(e), true);
       return;
     }
-    // Solo sigue al juego de arriba cuando este cambia: abajo se puede elegir otro que esté cerrado.
-    const next = program !== lastExe && list.current ? list.current : picked;
+    // Sin archivo propio se conserva el que se haya elegido a mano para este juego.
+    const next = list.current ?? picked;
     lastExe = program;
     const still = next === picked;
     picked = next;

@@ -4,13 +4,13 @@ import { currentProfile, parseStore } from "../goals";
 import { t } from "../i18n";
 import { errorText, nvidiaRestore, nvidiaSet, nvidiaState, type NvSetup, type NvState } from "../ipc";
 import { plain } from "../library";
-import { ALL, changes, meets, NONE, NV, NV_GROUPS, parseOwn, parseValue, preset, PRESETS, together, valueOf, withOwn, type NvDef, type OwnPreset } from "../nvidia";
+import { ALL, changes, meets, NONE, NV_GROUPS, parseOwn, parseValue, preset, PRESETS, together, valueOf, withOwn, type NvDef, type OwnPreset } from "../nvidia";
 import { changeLines, nvLine, valueText, searchSettings } from "../nvidia-text";
 import { toolName } from "../tools";
 
 const OWN = "nv-presets";
 const MODE = "nv-mode";
-const SHOWN = { easy: NV.filter((d) => d.easy), more: NV, all: ALL };
+const SHOWN = { easy: ALL.filter((d) => d.easy), more: ALL.filter((d) => !d.extra || d.easy), all: ALL };
 type Mode = keyof typeof SHOWN;
 
 /** Pregunta enseñando cada cambio. `false` si no hay nada que cambiar o si dice que no. */
