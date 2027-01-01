@@ -276,7 +276,7 @@ impl Sonic {
             };
             let codes = if hedge { t.get("Main", "CodeFile") } else { t.get("", "Codes") }.is_some_and(|c| !c.is_empty());
             let at = is_on(&f);
-            (at, Row { name: Some(say(&["Title", "Name"])).filter(|n| !n.is_empty()).unwrap_or_else(|| f.clone()), author: say(&["Author", "Author0"]), version: say(&["Version"]), on: at.is_some(), missing: vec![], picture: false, codes, settings: false, id: f })
+            (at, Row { name: Some(say(&["Title", "Name"])).filter(|n| !n.is_empty()).unwrap_or_else(|| f.clone()), author: say(&["Author", "Author0"]), version: say(&["Version"]), on: at.is_some(), missing: vec![], picture: false, codes, used_by: vec![], settings: false, id: f })
         }).collect();
         out.sort_by_key(|(at, r)| (at.is_none(), at.unwrap_or(0), r.name.to_lowercase()));
         Ok(out.into_iter().map(|x| x.1).collect())

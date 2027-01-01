@@ -32,6 +32,21 @@ fn on(b: &Bench) -> Vec<String> {
     config_of(&b.h, &b.exe).map(|(_, v)| strings(&v["EnabledMods"])).unwrap_or_default()
 }
 
+/// Lo que piden los encendidos se carga con ellos: no está apagado.
+#[test]
+fn tells_which_ones_load_because_others_ask() {
+    let b = bench();
+    let sheet = |id: &str, deps: &str| put_file(&b.h.mods.join(id).join("ModConfig.json"), &format!(r#"{{"ModId":"{id}","ModName":"El {id}","SupportedAppId":["p5r.exe"],"ModDependencies":[{deps}]}}"#));
+    sheet("uno", r#""MEDIO""#);
+    sheet("medio", r#""fondo","uno""#);
+    sheet("fondo", "");
+    sheet("suelto", "");
+    let used = || rows(&b.h, &b.exe).into_iter().filter(|r| !r.used_by.is_empty()).map(|r| (r.id, r.used_by)).collect::<Vec<_>>();
+    assert!(used().is_empty());
+    switch(&b.h, &b.shelf, &b.exe, "P5R", Some("uno"), true).unwrap();
+    assert_eq!(used(), [("fondo".to_string(), vec!["El uno".to_string()]), ("medio".to_string(), vec!["El uno".to_string()])]);
+}
+
 #[test]
 fn shows_only_this_game_and_what_is_missing() {
     let b = bench();

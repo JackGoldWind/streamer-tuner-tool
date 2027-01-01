@@ -47,6 +47,8 @@ pub struct Row {
     pub(crate) picture: bool,
     /// Trae códigos que solo prepara su gestor.
     pub(crate) codes: bool,
+    /// Mods encendidos que lo piden: Reloaded lo carga con ellos aunque esté sin marcar.
+    pub(crate) used_by: Vec<String>,
     /// Tiene ajustes propios.
     pub(crate) settings: bool,
 }
@@ -129,6 +131,7 @@ fn rows(h: &Home, exe: &Path) -> Vec<Row> {
     let all = sheets(h);
     let have: BTreeSet<String> = all.iter().map(|s| s.id.to_lowercase()).collect();
     let text = |s: &Sheet, k: &str| s.v[k].as_str().unwrap_or_default().chars().take(120).collect::<String>();
+    let users: Vec<(String, BTreeSet<String>)> = all.iter().filter(|s| on.contains(&s.id)).map(|s| (Some(text(s, "ModName")).filter(|n| !n.is_empty()).unwrap_or_else(|| s.id.clone()), brings(&all, &s.id))).collect();
     let mut out: Vec<Row> = all.iter()
         // Las bibliotecas las enciende Reloaded cuando otro mod las pide.
         .filter(|s| on.contains(&s.id) || (s.v["IsLibrary"] != true && strings(&s.v["SupportedAppId"]).iter().any(|a| a.to_lowercase() == name)))
@@ -141,6 +144,7 @@ fn rows(h: &Home, exe: &Path) -> Vec<Row> {
             picture: picture_of(s).is_some(),
             codes: false,
             settings: has_settings(h, s),
+            used_by: users.iter().filter(|(_, l)| l.contains(&s.id.to_lowercase())).map(|(n, _)| n.clone()).collect(),
             id: s.id.clone(),
         })
         .collect();
@@ -157,24 +161,26 @@ fn has_settings(h: &Home, s: &Sheet) -> bool {
     good_id(&s.id) && !offers(h, s).0.is_empty()
 }
 
-/// Las bibliotecas que piden los encendidos, también las que piden otras.
-fn helpers(h: &Home, on: &[Row]) -> Vec<Helper> {
-    let all = sheets(h);
-    let mut seen: BTreeSet<String> = on.iter().map(|r| r.id.to_lowercase()).collect();
-    let mut wait: Vec<String> = on.iter().filter(|r| r.on).map(|r| r.id.to_lowercase()).collect();
-    let mut out = vec![];
+/// Todo lo que Reloaded carga con ese mod, sin contarlo a él: lo que pide y lo que piden esos.
+fn brings(all: &[Sheet], id: &str) -> BTreeSet<String> {
+    let mut seen = BTreeSet::new();
+    let mut wait = vec![id.to_lowercase()];
     while let Some(id) = wait.pop() {
         let Some(s) = all.iter().find(|s| s.id.to_lowercase() == id) else { continue };
-        for d in strings(&s.v["ModDependencies"]).into_iter().map(|d| d.to_lowercase()) {
-            if !seen.insert(d.clone()) {
-                continue;
-            }
-            if let Some(x) = all.iter().find(|s| s.id.to_lowercase() == d).filter(|x| has_settings(h, x)) {
-                out.push(Helper { id: x.id.clone(), name: x.v["ModName"].as_str().filter(|n| !n.is_empty()).unwrap_or(&x.id).chars().take(120).collect() });
-            }
-            wait.push(d);
-        }
+        wait.extend(strings(&s.v["ModDependencies"]).into_iter().map(|d| d.to_lowercase()).filter(|d| seen.insert(d.clone())));
     }
+    seen.remove(&id.to_lowercase());
+    seen
+}
+
+/// Las bibliotecas con ajustes que usan los encendidos y no salen en la lista.
+fn helpers(h: &Home, listed: &[Row]) -> Vec<Helper> {
+    let all = sheets(h);
+    let used: BTreeSet<String> = listed.iter().filter(|r| r.on).flat_map(|r| brings(&all, &r.id)).collect();
+    let mut out: Vec<Helper> = all.iter()
+        .filter(|s| used.contains(&s.id.to_lowercase()) && !listed.iter().any(|r| r.id == s.id) && has_settings(h, s))
+        .map(|s| Helper { id: s.id.clone(), name: s.v["ModName"].as_str().filter(|n| !n.is_empty()).unwrap_or(&s.id).chars().take(120).collect() })
+        .collect();
     out.sort_by_key(|x| x.name.to_lowercase());
     out
 }

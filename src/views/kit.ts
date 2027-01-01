@@ -72,17 +72,20 @@ export function kitBox(hooks: Hooks) {
       pictures.set(m.id, ask);
       return h(
         "li",
-        { class: m.on ? "mod-row" : "mod-row off" },
+        { class: m.on || m.used_by.length ? "mod-row" : "mod-row off" },
         m.picture ? hooks.picture(() => ask, m.name) : null,
-        h("label", { class: "inline" }, sw, h("strong", null, m.name)),
+        !m.on && m.used_by.length ? h("strong", null, m.name) : h("label", { class: "inline" }, sw, h("strong", null, m.name)),
         h("div", { class: "sub" }, [m.version, m.author].filter(Boolean).join(" · ")),
+        !m.on && m.used_by.length ? h("div", { class: "sub" }, tf("kit.rl_used", { names: m.used_by.join(", ") })) : null,
         m.on && m.codes ? h("div", { class: "alert-text" }, tf("kit.lm_codes", { name: called })) : null,
         m.on && m.missing.length ? h("div", { class: "alert-text" }, tf("kit.rl_missing", { names: m.missing.join(", ") })) : null,
-        m.settings ? settings.of(m.id, m.name) : null,
+        m.settings ? settings.of(m.id, m.name, !m.on && !m.used_by.length) : null,
       );
     };
     const on = r.mods.filter((m) => m.on);
-    const off = r.mods.filter((m) => !m.on);
+    // Lo que piden otros mods se carga con ellos, aunque esté sin marcar.
+    const along = r.mods.filter((m) => !m.on && m.used_by.length);
+    const off = r.mods.filter((m) => !m.on && !m.used_by.length);
     return h(
       "div",
       null,
@@ -92,6 +95,9 @@ export function kitBox(hooks: Hooks) {
       r.unreadable ? h("p", { class: "alert-text" }, t("err.lm_unreadable")) : null,
       r.unreadable ? null : on.length ? h("ul", { class: "mod-list" }, ...on.map(item)) : h("p", null, t(r.mods.length ? "kit.rl_none_on" : "kit.rl_empty")),
       h("div", { class: "row" }, on.length ? h("button", { class: "btn secondary", disabled: hooks.still(), onclick: () => flip(null, false) }, t("kit.rl_off")) : null, openIt),
+      along.length ? h("h4", null, tf("kit.rl_along", { n: along.length })) : null,
+      along.length ? h("p", { class: "sub" }, t("kit.rl_along_help")) : null,
+      along.length ? h("ul", { class: "mod-list" }, ...along.map(item)) : null,
       off.length ? keep("off", h("details", null, h("summary", null, tf("kit.rl_more", { n: off.length })), h("ul", { class: "mod-list" }, ...off.map(item)))) : null,
       r.helpers.length
         ? keep("help", h("details", null, h("summary", null, tf("ms.helpers", { n: r.helpers.length })), h("p", { class: "sub" }, t("ms.helpers_help")), h("ul", { class: "mod-list" }, ...r.helpers.map((x) => h("li", { class: "mod-row" }, h("strong", null, x.name), settings.of(x.id, x.name))))))

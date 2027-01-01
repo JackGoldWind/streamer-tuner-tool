@@ -1,5 +1,17 @@
 # Novedades · Changelog
 
+## 0.28.7 — 2027-01-01
+
+**Español**
+
+- **Arreglado: «Saltar la intro» y otros ajustes parecían no estar.** Mods como Persona Essentials se cargan porque otros los piden, pero la app los escondía entre los apagados. Ahora salen en «En uso porque los piden tus mods», con sus ajustes y quién los pide.
+- Al abrir los ajustes de un mod apagado, la app avisa de que no harán nada hasta que lo enciendas.
+
+**English**
+
+- **Fixed: "Skip intro" and other settings seemed to be missing.** Mods such as Persona Essentials load because others need them, but the app hid them among the ones that are off. They now appear under "In use because your mods need them", with their settings and who needs them.
+- When you open the settings of a mod that is off, the app tells you they won't do anything until you turn it on.
+
 ## 0.28.6 — 2027-01-01
 
 **Español**

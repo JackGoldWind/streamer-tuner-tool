@@ -1015,7 +1015,7 @@ export type Craft = { kind: "java" | "bedrock" | "unopened"; version: string | n
 export type PackPlace = { folder: string; sure: boolean; count: number; replaces: string[]; replaced: number; clashes: string[]; blocked: boolean };
 export type PackPreview = { name: string; picture: boolean; parts: string[]; labels: string[]; part: string | null; places: PackPlace[]; programs: number; guided: boolean; needs: string | null; source: string; reloaded: boolean };
 export type KitTool = { id: string; name: string; how: "inside" | "app" | "setup" | "page"; state: "none" | "put" | "off" | "there"; version: string | null; main: boolean; opens: boolean };
-export type ReloadedMod = { id: string; name: string; author: string; version: string; on: boolean; missing: string[]; picture: boolean; codes: boolean; settings: boolean };
+export type ReloadedMod = { id: string; name: string; author: string; version: string; on: boolean; missing: string[]; picture: boolean; codes: boolean; used_by: string[]; settings: boolean };
 /** El gestor que ya lleva los mods de un juego. `loads`: cuándo los carga el juego. */
 export type ModManager = { kind: "reloaded" | "samanager" | "hedge"; installed: boolean; loads: "always" | "with" | "no"; unreadable: boolean; mods: ReloadedMod[]; helpers: { id: string; name: string }[] };
 export type ModItem = { key: string; name: string; help: string; group: string; kind: "bool" | "int" | "float" | "text" | "choice"; value: string; normal: string | null; options: { value: string; name: string }[]; min: number | null; max: number | null };

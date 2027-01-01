@@ -125,7 +125,7 @@ export function modSettings(hooks: Hooks) {
 
   return {
     /** El botón, y el panel si está abierto. */
-    of(id: string, name: string): HTMLElement {
+    of(id: string, name: string, idle = false): HTMLElement {
       const g = hooks.game();
       if (game !== g.game) {
         open.clear();
@@ -137,7 +137,7 @@ export function modSettings(hooks: Hooks) {
         if (!open.delete(id)) open.set(id, panel(id));
         hooks.render();
       };
-      return h("div", null, h("button", { class: "btn secondary", "aria-expanded": String(!!now), "aria-label": tf(now ? "ms.close_of" : "ms.open_of", { name }), onclick: flip }, t(now ? "ms.close" : "ms.open")), now?.box);
+      return h("div", null, h("button", { class: "btn secondary", "aria-expanded": String(!!now), "aria-label": tf(now ? "ms.close_of" : "ms.open_of", { name }), onclick: flip }, t(now ? "ms.close" : "ms.open")), now && idle ? h("p", { class: "sub" }, t("ms.idle")) : null, now?.box);
     },
   };
 }
