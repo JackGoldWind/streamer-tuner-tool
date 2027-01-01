@@ -390,3 +390,32 @@ fn remembers_where_each_mod_came_from() {
     let r = Box::new(&shelf, &root).rows().unwrap();
     assert_eq!((r[0].source.as_str(), r[0].picture), ("gamebanana/7", true));
 }
+
+#[test]
+fn a_dropped_folder_keeps_its_name_and_the_screen_only_gets_names() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (from, to) = (tmp.path().join("natives"), tmp.path().join("out"));
+    std::fs::create_dir_all(from.join("stm")).unwrap();
+    std::fs::create_dir_all(&to).unwrap();
+    std::fs::write(from.join("stm/a.tex"), "x").unwrap();
+    unpack(&from, &to).unwrap();
+    assert!(to.join("natives/stm/a.tex").is_file() && from.join("stm/a.tex").is_file());
+    assert_eq!(unpack(Path::new("C:\\"), &to), Err("mod_damaged"));
+    assert_eq!(nice_name(&from), "natives");
+    let d = dragged(&tauri::DragDropEvent::Drop { paths: vec![from], position: Default::default() }).unwrap();
+    assert_eq!(d, Dragged { phase: "drop", names: vec!["natives".into()] });
+}
+
+/// Abre de verdad un mod bajado (`MOD_FILE`) para un juego de mentira en una carpeta temporal.
+#[test]
+#[ignore]
+fn live_bring() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("juego");
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(root.join("re_chunk_000.pak"), "x").unwrap();
+    std::fs::write(root.join("juego.exe"), "x").unwrap();
+    let (shelf, spot) = (Shelf::at(tmp.path().join("app")), Spot::at(&root, "", "juego.exe"));
+    let file = PathBuf::from(std::env::var("MOD_FILE").unwrap());
+    println!("{:#?}", bring(&shelf, &spot, &file, Known { picture: Some(vec![]), ..Default::default() }));
+}

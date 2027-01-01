@@ -95,11 +95,7 @@ pub async fn downloads_look() -> Option<Arrived> {
     tauri::async_runtime::spawn_blocking(|| WATCH.lock().unwrap_or_else(|e| e.into_inner()).as_mut()?.look()).await.ok().flatten()
 }
 
-#[tauri::command]
-pub fn downloads_stop() {
-    *WATCH.lock().unwrap_or_else(|e| e.into_inner()) = None;
-}
-
+/// Nadie olvida la espera: solo mira la carpeta cuando la pantalla pregunta, y el archivo se pide después.
 /// Ruta de uno de los que se ofrecieron, y el número del mod si lo lleva.
 pub(crate) fn path_of(name: &str) -> Option<(PathBuf, Option<u64>)> {
     let w = WATCH.lock().unwrap_or_else(|e| e.into_inner());

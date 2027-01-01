@@ -9,6 +9,7 @@
 **Reglas:** cada consejo sale de algo medido; ningún cambio se hace sin permiso ni sin copia; solo se comparten resultados con tu permiso.
 
 ### Hecho
+- Arrastrar y soltar mods, y cargarlos al entrar (0.26).
 - Descargar mods desde la app: GameBanana directo y Nexus con espera en Descargas (0.25).
 - Mods: imágenes, perfiles, copias o enlaces, paquetes y más páginas (0.24).
 - Mods por juego: OptiScaler, DLSS Enabler, RenoDX, buscador, tus mods y vuelta a vainilla (0.23).
@@ -64,6 +65,7 @@
 **Rules:** every suggestion comes from something measured; nothing changes without permission and a backup; results are only shared with your permission.
 
 ### Done
+- Drag and drop mods, and load them on entry (0.26).
 - Download mods from the app: GameBanana directly and Nexus by waiting in Downloads (0.25).
 - Mods: images, profiles, copies or links, packs and more sites (0.24).
 - Mods per game: OptiScaler, DLSS Enabler, RenoDX, search, your own mods and back to vanilla (0.23).

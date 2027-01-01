@@ -646,7 +646,43 @@ fn tool_page(id: &str) -> Option<&'static str> {
 
 // ---------- Traer un mod ----------
 
+/// Una carpeta ya descomprimida. Conserva su nombre: puede ser la del juego donde va el mod.
+fn copy_folder(from: &Path, to: &Path) -> Res<()> {
+    let to = to.join(from.file_name().ok_or("mod_damaged")?);
+    let (mut all, mut queue, mut total) = (Vec::new(), vec![from.to_path_buf()], 0u64);
+    while let Some(dir) = queue.pop() {
+        go_on()?;
+        for e in std::fs::read_dir(dir).map_err(why)?.flatten() {
+            let m = std::fs::symlink_metadata(e.path()).map_err(why)?;
+            if m.is_symlink() {
+                return Err("mod_damaged");
+            }
+            if m.is_dir() {
+                queue.push(e.path());
+            } else {
+                total += m.len();
+                all.push((e.path(), m.len()));
+            }
+            if total > MAX_UNPACKED || all.len() > MAX_FILES || queue.len() > MAX_FILES {
+                return Err("mod_too_big");
+            }
+        }
+    }
+    let mut done = 0;
+    for (f, size) in all {
+        go_on()?;
+        let path = to.join(f.strip_prefix(from).map_err(|_| "mod_damaged")?);
+        path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::copy(&f, &path)).map_err(why)?;
+        done += size;
+        tell("unpack", done, total);
+    }
+    Ok(())
+}
+
 fn unpack(file: &Path, to: &Path) -> Res<()> {
+    if file.is_dir() {
+        return copy_folder(file, to);
+    }
     let name = file.file_name().unwrap_or_default().to_string_lossy().into_owned();
     let end = name.rsplit('.').next().unwrap_or_default().to_lowercase();
     match end.as_str() {
@@ -877,7 +913,7 @@ fn nexus_id(file: &Path) -> Option<u64> {
 
 /// «Mejor luz-1234-1-0-1712345678.zip» → «Mejor luz».
 fn nice_name(file: &Path) -> String {
-    let stem = file.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+    let stem = if file.is_dir() { file.file_name() } else { file.file_stem() }.unwrap_or_default().to_string_lossy().into_owned();
     let words: Vec<&str> = stem.split('-').collect();
     let keep = words.iter().skip(1).position(|w| w.len() >= 1 && w.bytes().all(|b| b.is_ascii_digit())).map_or(words.len(), |i| i + 1);
     let name = words[..keep].join("-").replace('_', " ").trim().chars().take(80).collect::<String>();
@@ -964,6 +1000,37 @@ pub async fn packs_pick(game: String, exe: String, window: tauri::WebviewWindow,
 pub async fn packs_take(game: String, exe: String, name: String, site: String, app: AppHandle) -> Result<Preview, String> {
     let (file, id) = crate::downloads::path_of(&name).ok_or("mod_missing")?;
     crate::mods::change(app, game, exe, move |shelf, spot| bring(shelf, spot, &file, Known { source: id.map(|i| format!("nexus/{i}")), picture: id.and_then(|i| crate::modsearch::picture_now(&format!("{site}/{i}"))), name: None })).await
+}
+
+/// Lo último que el usuario soltó en la ventana. La pantalla solo recibe los nombres.
+static DROPPED: std::sync::Mutex<Vec<PathBuf>> = std::sync::Mutex::new(Vec::new());
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct Dragged {
+    /// `over`, `drop` o `leave`.
+    phase: &'static str,
+    names: Vec<String>,
+}
+
+pub(crate) fn dragged(e: &tauri::DragDropEvent) -> Option<Dragged> {
+    use tauri::DragDropEvent::{Drop, Enter, Leave};
+    let of = |phase, l: &[PathBuf]| Some(Dragged { phase, names: l.iter().map(|p| p.file_name().unwrap_or_default().to_string_lossy().into_owned()).collect() });
+    match e {
+        Enter { paths, .. } if !paths.is_empty() => of("over", paths),
+        Drop { paths, .. } => {
+            *DROPPED.lock().unwrap_or_else(|e| e.into_inner()) = paths.clone();
+            of("drop", paths)
+        }
+        Leave => of("leave", &[]),
+        _ => None,
+    }
+}
+
+/// Trae uno de los que se soltaron, por su puesto en la lista.
+#[tauri::command]
+pub async fn packs_dropped(game: String, exe: String, at: usize, app: AppHandle) -> Result<Preview, String> {
+    let file = DROPPED.lock().unwrap_or_else(|e| e.into_inner()).get(at).cloned().filter(|p| p.exists()).ok_or("mod_missing")?;
+    crate::mods::change(app, game, exe, move |shelf, spot| bring(shelf, spot, &file, Known::default())).await
 }
 
 /// Baja un mod de GameBanana y lo deja listo para revisar.

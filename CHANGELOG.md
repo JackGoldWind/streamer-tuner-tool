@@ -1,5 +1,25 @@
 # Novedades · Changelog
 
+## 0.26.0 — 2027-01-01
+
+**Español**
+
+- **Arreglado: «Ese mod ya no está donde la app lo dejó».** Salía siempre al terminar una descarga de Nexus, aunque el archivo estaba bien. Ahora se abre solo.
+- **Arrastra y suelta.** Suelta un mod sobre la pestaña Mods de un juego: .zip, .7z, .rar, archivo suelto o carpeta ya descomprimida. Si sueltas varios, la app te los enseña de uno en uno.
+- **Los mods salen al entrar.** Ya no hay que pulsar «Buscar». Si aún no tienes mods en ese juego, la pestaña se abre directamente en el buscador.
+- **Tú decides si se recuerda lo de +18.** Una casilla nueva guarda si quieres ver mods +18 y sin difuminar. Sin ella, se apagan al cerrar la app. También recuerda la última página de mods que usaste.
+
+**Falta probar** los mods en partidas reales. Si algo falla, cuéntalo en Issues.
+
+**English**
+
+- **Fixed: “That mod is no longer where the app left it”.** It always appeared when a Nexus download finished, even though the file was fine. Now it opens by itself.
+- **Drag and drop.** Drop a mod on a game's Mods tab: .zip, .7z, .rar, a loose file or an already extracted folder. If you drop several, the app shows them one at a time.
+- **Mods appear when you enter.** No need to click “Search” anymore. If you have no mods in that game yet, the tab opens straight on the search.
+- **You decide whether 18+ choices are remembered.** A new box saves whether you want to see 18+ mods and without blur. Without it, they turn off when the app closes. It also remembers the last mod site you used.
+
+**Not yet tested:** mods in real matches. If something fails, tell us in Issues.
+
 ## 0.25.0 — 2027-01-01
 
 **Español**

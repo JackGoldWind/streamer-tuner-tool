@@ -81,6 +81,13 @@ pub fn run() {
                 let _ = webview.window().show();
             }
         })
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::DragDrop(d) = event {
+                if let Some(d) = packs::dragged(d) {
+                    let _ = window.emit("mod_drag", d);
+                }
+            }
+        })
         .setup(|app| {
             watch_close(app.handle());
             let shown = app.handle().clone();
@@ -205,12 +212,12 @@ pub fn run() {
             packs::packs_config,
             packs::packs_tool,
             packs::packs_take,
+            packs::packs_dropped,
             packs::packs_banana,
             banana::banana_files,
             modsearch::modsearch_clear,
             downloads::downloads_watch,
             downloads::downloads_look,
-            downloads::downloads_stop,
             packs::packs_image,
             packs::packs_image_pick,
             modsearch::modsearch_image,

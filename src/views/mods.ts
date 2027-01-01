@@ -1,12 +1,14 @@
 import { h, replace } from "../dom";
 import { formatDate, tf } from "../format";
 import { t } from "../i18n";
-import { errorText, modsCancel, modsearch, modsearchClear, modsearchImage, modsearchOpen, bananaFiles, downloadsLook, downloadsStop, downloadsWatch, packsBanana, packsTake, modsFolder, modsInstall, modsitesAdd, modsites, modsitesRemove, modsPage, modsProgress, modsRemove, modsSet, modsState, packsAdd, packsConfig, packsDo, packsDrop, packsImage, packsImagePick, packsList, packsPick, packsPreview, packsProfileDrop, packsProfileNew, packsTool, packsVanilla, packsWear, type ModCard, type ModField, type Arrived, type BananaFile, type ModFound, type ModShop, type OwnSite, type ModPage, type GameMods, type PackPreview, type Packs } from "../ipc";
+import { errorText, modsCancel, modsearch, modsearchClear, modsearchImage, modsearchOpen, bananaFiles, downloadsLook, downloadsWatch, onModDrag, packsDropped, packsBanana, packsTake, modsFolder, modsInstall, modsitesAdd, modsites, modsitesRemove, modsPage, modsProgress, modsRemove, modsSet, modsState, packsAdd, packsConfig, packsDo, packsDrop, packsImage, packsImagePick, packsList, packsPick, packsPreview, packsProfileDrop, packsProfileNew, packsTool, packsVanilla, packsWear, type ModCard, type ModField, type Arrived, type BananaFile, type ModFound, type ModShop, type OwnSite, type ModPage, type GameMods, type PackPreview, type Packs } from "../ipc";
 import { placeChooser } from "./modplace";
 import { changed, fits, readNumber, recommended } from "../mods";
 
 const CLEAR = "modsClear";
 const ADULT = "mods-adult";
+const REMEMBER = "modsRemember";
+const SHOP = "modsShop";
 type Hooks = { game(): string | null; id(): string | null; name(): string | null };
 type Tab = "mine" | "search" | "image";
 
@@ -51,8 +53,11 @@ export function mountMods(box: HTMLElement, hooks: Hooks): { refresh(): Promise<
   const go_to = (to: Tab) => {
     tab = to;
     renderTabs();
-    // Al abrir el buscador ya salen los más valorados.
-    if (to === "search" && !found && !go.disabled) find(0);
+    if (to === "search") preload();
+  };
+  /** Los más valorados salen sin pulsar «Buscar». */
+  const preload = () => {
+    if (!found && !go.disabled) find(0);
   };
   const renderTabs = () => {
     const ready = !!state;
@@ -244,9 +249,9 @@ export function mountMods(box: HTMLElement, hooks: Hooks): { refresh(): Promise<
   const previewBox = (p: PackPreview) => {
     const close = () => {
       preview = null;
-      void packsDrop();
       say("");
       render();
+      void packsDrop().then(nextDropped);
     };
     const again = (part: string) => void packsPreview(who(), part).then((n) => ((preview = { ...n, name: `${p.name} (${part.split("\\").pop()})` }), render()), fail);
     const title = h("h3", null, tf("mod.pv_title", { name: p.name }));
@@ -270,10 +275,10 @@ export function mountMods(box: HTMLElement, hooks: Hooks): { refresh(): Promise<
           // Un paquete con varias carpetas: quedan las demás por si también se quieren.
           const rest = await packsPreview(who(), null).catch(() => null);
           if (rest && (rest.parts.length || rest.places.length)) preview = rest;
-          else void packsDrop();
+          else await packsDrop();
         },
         () => t(preview ? "mod.pv_more" : "mod.pv_added"),
-      );
+      ).then(() => (preview ? undefined : nextDropped()));
     const paint = () => {
       const c = pick();
       add.disabled = !c || c.blocked || !allowed() || !name.value.trim();
@@ -410,27 +415,41 @@ export function mountMods(box: HTMLElement, hooks: Hooks): { refresh(): Promise<
   words.maxLength = 60;
   const order = h("select", { id: "mod-order", "aria-label": t("mod.s_order") }, ...["likes", "downloads", "updated"].map((o) => h("option", { value: o }, t("mod.s_" + o))));
   const adult = h("input", { type: "checkbox", id: "mod-adult" });
-  adult.checked = localStorage.getItem(ADULT) === "1";
+  /** Las casillas +18 solo duran hasta cerrar la app, salvo que el usuario pida recordarlas. */
+  const remember = h("input", { type: "checkbox", id: "mod-remember" });
+  remember.checked = (localStorage.getItem(REMEMBER) ?? localStorage.getItem(ADULT)) === "1";
+  const keepAdult = () => {
+    localStorage.setItem(REMEMBER, remember.checked ? "1" : "0");
+    for (const [key, el] of [[ADULT, adult], [CLEAR, clear]] as const) {
+      if (remember.checked) localStorage.setItem(key, el.checked ? "1" : "0");
+      else localStorage.removeItem(key);
+    }
+  };
+  remember.addEventListener("change", () => keepAdult());
+  adult.checked = remember.checked && localStorage.getItem(ADULT) === "1";
   adult.addEventListener("change", () => {
     if (adult.checked && !window.confirm(t("mod.s_adult_ask"))) adult.checked = false;
-    localStorage.setItem(ADULT, adult.checked ? "1" : "0");
-    syncClear();
+    keepAdult();
+    void syncClear();
     if (found) find(0);
   });
   const clear = h("input", { type: "checkbox", id: "mod-clear" });
-  clear.checked = localStorage.getItem(CLEAR) === "1";
+  clear.checked = remember.checked && localStorage.getItem(CLEAR) === "1";
   const clearRow = h("label", { class: "inline" }, clear, t("mod.s_clear"));
+  const rememberRow = h("label", { class: "inline" }, remember, t("mod.s_remember"));
   const syncClear = () => {
-    clearRow.hidden = !adult.checked;
+    clearRow.hidden = rememberRow.hidden = !adult.checked;
     return modsearchClear(adult.checked && clear.checked);
   };
   void syncClear();
   clear.addEventListener("change", () => {
-    localStorage.setItem(CLEAR, clear.checked ? "1" : "0");
+    keepAdult();
     void syncClear().then(() => found && find(0));
   });
   const shop = h("select", { id: "mod-shop", "aria-label": t("mod.s_shop") }, h("option", { value: "nexus" }, "Nexus Mods"), h("option", { value: "gamebanana" }, "GameBanana"));
+  if (localStorage.getItem(SHOP) === "gamebanana") shop.value = "gamebanana";
   shop.addEventListener("change", () => {
+    localStorage.setItem(SHOP, shop.value);
     found = null;
     what.hidden = banana();
     if (banana()) what.value = "mods";
@@ -439,6 +458,7 @@ export function mountMods(box: HTMLElement, hooks: Hooks): { refresh(): Promise<
   const banana = () => shop.value === "gamebanana";
   const results = h("div");
   const what = h("select", { id: "mod-what", "aria-label": t("mod.s_what") }, h("option", { value: "mods" }, t("mod.s_mods")), h("option", { value: "packs" }, t("mod.s_packs")));
+  what.hidden = banana();
   what.addEventListener("change", () => found && find(0));
   const site = h("select", { id: "mod-site", "aria-label": t("mod.s_site") });
   /** El juego que eligió el usuario en cada página, para no preguntarlo otra vez. */
@@ -508,24 +528,63 @@ export function mountMods(box: HTMLElement, hooks: Hooks): { refresh(): Promise<
   };
   // ---------- Descargar ----------
 
+  const showPreview = (p: PackPreview) => {
+    preview = p;
+    pictures.delete(`${hooks.id()}|`);
+    tab = "mine";
+    box.scrollIntoView({ block: "start" });
+  };
   /** Trae un mod y enseña qué va a cambiar antes de ponerlo. */
-  const receive = (work: () => Promise<PackPreview>) =>
-    run(
+  const receive = (work: () => Promise<PackPreview>) => run(async () => showPreview(await work()), t("mod.pv_ready"));
+
+  // ---------- Arrastrar y soltar ----------
+
+  const dropText = h("strong");
+  const veil = h("div", { class: "mod-drop" }, dropText);
+  veil.hidden = true;
+  /** Los que aún esperan: se revisan de uno en uno. */
+  let dropped: { at: number; name: string }[] = [];
+  const nextDropped = async () => {
+    if (busy || !dropped.length) return;
+    const bad: string[] = [];
+    await run(
       async () => {
-        const p = await work();
-        preview = p;
-        pictures.delete(`${hooks.id()}|`);
-        tab = "mine";
-        box.scrollIntoView({ block: "start" });
+        while (dropped.length) {
+          const d = dropped.shift()!;
+          try {
+            return showPreview(await packsDropped(who(), d.at));
+          } catch (e) {
+            if (String(e) === "cancelled") {
+              dropped = [];
+              throw e;
+            }
+            bad.push(`${d.name}: ${errorText(e)}`);
+          }
+        }
       },
-      t("mod.pv_ready"),
+      () => (preview ? t("mod.pv_ready") + (dropped.length ? " " + tf("mod.drop_left", { n: dropped.length }) : "") : ""),
     );
+    if (bad.length) say(bad.join(" · "), true);
+  };
+  void onModDrag((d) => {
+    veil.hidden = true;
+    if (!box.isConnected || !box.offsetParent || !state) return;
+    const stop = busy ? t("mod.drop_busy") : state.running ? t("mod.running") : "";
+    if (d.phase === "over") {
+      dropText.textContent = stop || tf("mod.drop_here", { name: hooks.name() ?? "" });
+      veil.hidden = false;
+    } else if (d.phase === "drop" && d.names.length && !stop) {
+      if (timer) stopWaiting();
+      dropped = d.names.map((name, at) => ({ at, name }));
+      void nextDropped();
+    }
+  });
+
   let timer = 0;
   const stopWaiting = () => {
     clearInterval(timer);
     timer = 0;
     replace(waitBox);
-    void downloadsStop();
   };
   /** Nexus pide bajar desde su web: se abre, y la app espera el archivo en Descargas. */
   const nexusDownload = async (m: ModFound, domain: string) => {
@@ -538,7 +597,7 @@ export function mountMods(box: HTMLElement, hooks: Hooks): { refresh(): Promise<
     }
     say("");
     const offer = h("div");
-    replace(waitBox, h("div", { class: "card" }, h("strong", null, tf("mod.w_wait", { name: m.name })), h("ol", null, h("li", null, t("mod.w_step1")), h("li", null, t("mod.w_step2")), h("li", null, t("mod.w_step3"))), offer, h("button", { class: "link", onclick: stopWaiting }, t("mod.w_stop"))));
+    replace(waitBox, h("div", { class: "card" }, h("strong", null, tf("mod.w_wait", { name: m.name })), h("ol", null, h("li", null, t("mod.w_step1")), h("li", null, t("mod.w_step2")), h("li", null, t("mod.w_step3"))), h("p", { class: "sub" }, t("mod.w_else")), offer, h("button", { class: "link", onclick: stopWaiting }, t("mod.w_stop"))));
     box.scrollIntoView({ block: "start" });
     const key = shown;
     let last = "";
@@ -661,6 +720,7 @@ export function mountMods(box: HTMLElement, hooks: Hooks): { refresh(): Promise<
       form,
       h("label", { class: "inline" }, adult, t("mod.s_adult")),
       clearRow,
+      rememberRow,
       h("p", { class: "sub" }, t("mod.s_how")),
       results,
       h("h3", null, t("mod.s_also")),
@@ -700,7 +760,7 @@ export function mountMods(box: HTMLElement, hooks: Hooks): { refresh(): Promise<
     }
     render();
   };
-  replace(box, tabs, warning, waitBox, status, mine, search, image);
+  replace(box, tabs, warning, waitBox, status, mine, search, image, veil);
 
   return {
     async refresh() {
@@ -709,7 +769,9 @@ export function mountMods(box: HTMLElement, hooks: Hooks): { refresh(): Promise<
         // Otro juego: nada de lo anterior vale.
         if (preview) void packsDrop();
         if (timer) stopWaiting();
-        if (shown.split("|")[0] !== String(hooks.id())) {
+        const fresh = shown.split("|")[0] !== String(hooks.id());
+        dropped = [];
+        if (fresh) {
           found = null;
           turn++;
           go.disabled = false;
@@ -726,7 +788,14 @@ export function mountMods(box: HTMLElement, hooks: Hooks): { refresh(): Promise<
         if (!busy) say(t("mod.loading"));
         render();
         await load();
+        if (key !== shown) return;
         if (!busy && state) say("");
+        if (fresh && state) {
+          // Sin mods puestos, lo útil es el buscador; con ellos, se carga por detrás.
+          if (tab === "mine" && !preview && !(packs as Packs | null)?.mods.length) tab = "search";
+          renderTabs();
+          preload();
+        }
         return;
       }
       if (!busy) await load();

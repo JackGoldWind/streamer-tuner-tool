@@ -1027,7 +1027,10 @@ export const packsBanana = (g: ModGame, id: number, file: number, name: string) 
 export type Arrived = { name: string; bytes: number; sure: boolean; old: boolean };
 export const downloadsWatch = (id: number) => invoke<void>("downloads_watch", { id });
 export const downloadsLook = () => invoke<Arrived | null>("downloads_look");
-export const downloadsStop = () => invoke<void>("downloads_stop");
+/** Archivos arrastrados a la ventana: aquí solo llegan sus nombres. */
+export type Dragged = { phase: "over" | "drop" | "leave"; names: string[] };
+export const onModDrag = (fn: (d: Dragged) => void) => listen<Dragged>("mod_drag", (e) => fn(e.payload));
+export const packsDropped = (g: ModGame, at: number) => invoke<PackPreview>("packs_dropped", { ...g, at });
 export const packsTake = (g: ModGame, name: string, site: string) => invoke<PackPreview>("packs_take", { ...g, name, site });
 export const modsearchImage = (key: string) => invoke<ArrayBuffer>("modsearch_image", { key });
 export type OwnSite = { id: string; name: string };
