@@ -3835,7 +3835,7 @@ checksum = "ff7589a1859b09232522bb9edf076ca7fcf14ded96685d3fa629db73023ffbb7"
 
 [[package]]
 name = "streamer-tuner-tool"
-version = "0.28.4"
+version = "0.28.5"
 dependencies = [
  "chrono",
  "keyring",

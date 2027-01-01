@@ -149,6 +149,7 @@ fn found(spot: &Spot, id: &str) -> bool {
         "melon" => has(&spot.dir, &["MelonLoader", "version.dll"]),
         "asi" => ["dinput8.dll", "version.dll", "winmm.dll", "dsound.dll"].iter().any(|f| has(&spot.dir, &[f])),
         "ryu" => ryu(&spot.dir).is_some(),
+        "hedge" | "samanager" => crate::loaders::there(spot) == Some(id) || crate::loaders::program(spot, id).is_some(),
         "reloaded" => crate::reloaded::home().is_some(),
         "scskiller" => crate::shaders::home().is_some(),
         _ => false,
@@ -174,8 +175,8 @@ fn own_dir(shelf: &Shelf, id: &str) -> PathBuf {
 fn program(shelf: &Shelf, spot: &Spot, id: &str) -> Option<PathBuf> {
     match id {
         "ryu" => ryu(&spot.dir),
-        "hedge" => program_in(&own_dir(shelf, id), "hedgemodmanager"),
-        "samanager" => program_in(&own_dir(shelf, id), "samodmanager"),
+        "hedge" => program_in(&own_dir(shelf, id), "hedgemodmanager").or_else(|| crate::loaders::program(spot, id)),
+        "samanager" => program_in(&own_dir(shelf, id), "samodmanager").or_else(|| crate::loaders::program(spot, id)),
         "reloaded" => crate::reloaded::home().map(|h| h.launcher),
         "scskiller" => crate::shaders::home().map(|h| h.join("SCSKiller.exe")),
         _ => None,
@@ -206,7 +207,7 @@ pub(crate) fn shown(shelf: &Shelf, spot: &Spot, l: &List) -> Vec<Shown> {
         let state = match (&ours, t.how) {
             (Some((_, true)), _) => "put",
             (Some(_), _) => "off",
-            (None, How::App) if opens => "put",
+            (None, How::App) if own_dir(shelf, t.id).join("version.txt").is_file() => "put",
             _ if found(spot, t.id) => "there",
             _ => "none",
         };

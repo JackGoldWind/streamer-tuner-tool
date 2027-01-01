@@ -302,3 +302,21 @@ fn live_sources() {
     println!("{:?}", find_source(Mod::Enabler, None).unwrap());
     println!("{:?}", find_source(Mod::Renodx, Some("renodx-silenthill2remake.addon64")).unwrap());
 }
+
+#[test]
+#[ignore = "lee los juegos de este PC"]
+fn live_managers() {
+    tauri::async_runtime::block_on(crate::library::games_installed()).unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let shelf = Shelf::at(tmp.path().into());
+    for (id, name, exe) in crate::library::listed() {
+        if !["persona", "sonic"].iter().any(|w| name.to_lowercase().contains(w)) {
+            continue;
+        }
+        let t = std::time::Instant::now();
+        match spot(&id, &exe) {
+            Ok(s) => println!("{name} | {exe} | {:?} | {:?} | {:?} | {:?}", s.dir, crate::kit::shown(&shelf, &s, &Default::default()), crate::loaders::state(&s), t.elapsed()),
+            Err(e) => println!("{name} | {exe} | ERROR {e}"),
+        }
+    }
+}

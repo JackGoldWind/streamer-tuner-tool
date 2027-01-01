@@ -7,6 +7,7 @@ pub mod crash;
 pub mod elevated;
 pub mod gamedvr;
 pub mod library;
+mod loaders;
 pub mod nvidia;
 pub mod gamefiles;
 mod gamematch;

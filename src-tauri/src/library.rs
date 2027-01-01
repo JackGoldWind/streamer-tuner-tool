@@ -464,6 +464,12 @@ fn cover(cache: &Path, app: &str, wide: bool) -> Option<Vec<u8>> {
 }
 
 #[cfg(test)]
+/// Los juegos de la última lista con su programa principal.
+#[cfg(test)]
+pub(crate) fn listed() -> Vec<(String, String, String)> {
+    LAST.lock().unwrap().iter().map(|(id, g)| (id.clone(), g.name.clone(), programs(g).into_iter().next().unwrap_or_default())).collect()
+}
+
 pub(crate) fn all_names() -> Vec<String> {
     all().into_iter().map(|g| g.name).collect()
 }

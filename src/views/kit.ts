@@ -17,7 +17,7 @@ type Hooks = {
 
 const names: Record<string, string> = { reframework: "REFramework", ue4ss: "UE4SS", bepinex: "BepInEx", melon: "MelonLoader", asi: "Ultimate ASI Loader", ryu: "Shin Ryu Mod Manager", reloaded: "Reloaded-II", hedge: "HedgeModManager", samanager: "SA Mod Manager", scskiller: "SCSKiller" };
 
-/** Herramientas que piden los mods de un juego, y los que lleva Reloaded-II. */
+/** Herramientas que piden los mods de un juego, y los que ya lleva otro gestor. */
 export function kitBox(hooks: Hooks) {
   const pictures = new Map<string, Promise<ArrayBuffer>>();
   const put = (id: string, setup: boolean) => hooks.run(() => kitPut(hooks.game(), id, hooks.accepted()), setup ? t("kit.setup_open") : tf("kit.ready", { name: names[id] ?? id }));
@@ -49,7 +49,10 @@ export function kitBox(hooks: Hooks) {
   const reloaded = (p: Packs) => {
     const r = p.reloaded;
     if (!r?.installed) return null;
-    const flip = (id: string | null, on: boolean) => void hooks.run(() => reloadedSwitch(hooks.game(), id, on, hooks.accepted()), t(on ? "mod.turned_on" : id ? "mod.turned_off" : "kit.rl_all_off"));
+    const called = names[r.kind];
+    const opens = p.tools.find((x) => x.id === r.kind)?.opens ?? r.kind === "reloaded";
+    const openIt = opens ? h("button", { class: "btn secondary", onclick: () => void kitOpen(hooks.game(), r.kind).catch(hooks.fail) }, tf("kit.open", { name: called })) : null;
+    const flip = (id: string | null, on: boolean) => void hooks.run(() => reloadedSwitch(hooks.game(), id, on, hooks.accepted()), on ? t("mod.turned_on") : id ? t("mod.turned_off") : tf("kit.rl_all_off", { name: called }));
     const item = (m: (typeof r.mods)[number]) => {
       const sw = h("input", { type: "checkbox", id: "rl-" + m.id, disabled: hooks.still() || (!m.on && !hooks.allowed()) });
       sw.checked = m.on;
@@ -62,6 +65,7 @@ export function kitBox(hooks: Hooks) {
         m.picture ? hooks.picture(() => ask, m.name) : null,
         h("label", { class: "inline" }, sw, h("strong", null, m.name)),
         h("div", { class: "sub" }, [m.version, m.author].filter(Boolean).join(" · ")),
+        m.on && m.codes ? h("div", { class: "alert-text" }, tf("kit.lm_codes", { name: called })) : null,
         m.on && m.missing.length ? h("div", { class: "alert-text" }, tf("kit.rl_missing", { names: m.missing.join(", ") })) : null,
       );
     };
@@ -70,10 +74,12 @@ export function kitBox(hooks: Hooks) {
     return h(
       "div",
       null,
-      h("h3", null, t("kit.rl_title")),
-      h("p", { class: "sub" }, t("kit.rl_help")),
-      on.length ? h("ul", { class: "mod-list" }, ...on.map(item)) : h("p", null, t(r.mods.length ? "kit.rl_none_on" : "kit.rl_empty")),
-      on.length ? h("button", { class: "btn secondary", disabled: hooks.still(), onclick: () => flip(null, false) }, t("kit.rl_off")) : null,
+      h("h3", null, tf("kit.rl_title", { name: called })),
+      r.mods.length ? h("p", { class: "found" }, tf("kit.lm_found", { name: called, on: on.length, n: r.mods.length })) : null,
+      h("p", { class: r.loads === "no" ? "alert-text" : "sub" }, tf("kit.lm_" + r.loads, { name: called })),
+      r.unreadable ? h("p", { class: "alert-text" }, t("err.lm_unreadable")) : null,
+      r.unreadable ? null : on.length ? h("ul", { class: "mod-list" }, ...on.map(item)) : h("p", null, t(r.mods.length ? "kit.rl_none_on" : "kit.rl_empty")),
+      h("div", { class: "row" }, on.length ? h("button", { class: "btn secondary", disabled: hooks.still(), onclick: () => flip(null, false) }, t("kit.rl_off")) : null, openIt),
       off.length ? h("details", null, h("summary", null, tf("kit.rl_more", { n: off.length })), h("ul", { class: "mod-list" }, ...off.map(item))) : null,
     );
   };

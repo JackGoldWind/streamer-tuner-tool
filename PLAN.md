@@ -9,6 +9,7 @@
 **Reglas:** cada consejo sale de algo medido; ningún cambio se hace sin permiso ni sin copia; solo se comparten resultados con tu permiso.
 
 ### Hecho
+- Detecta los mods de Reloaded-II, SA Mod Manager y HedgeModManager que ya tenías (0.28.5).
 - Grabación de SCSKiller apagada por defecto y compartir la prueba a la vista (0.28.4).
 - Publicar una prueba con los ajustes del juego y SCSKiller solo a petición (0.28.3).
 - Qué necesita cada mod, qué cambia según su autor y si el juego lo usó (0.28.2).
@@ -72,6 +73,7 @@
 **Rules:** every suggestion comes from something measured; nothing changes without permission and a backup; results are only shared with your permission.
 
 ### Done
+- Detects the Reloaded-II, SA Mod Manager and HedgeModManager mods you already had (0.28.5).
 - SCSKiller recording off by default, and sharing the test in plain sight (0.28.4).
 - Publishing a test with the game settings, and SCSKiller only on request (0.28.3).
 - What each mod needs, what it changes according to its author and whether the game used it (0.28.2).

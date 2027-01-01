@@ -15,7 +15,7 @@ pub(crate) struct Home {
     mods: PathBuf,
 }
 
-fn read(path: &Path) -> Option<Value> {
+pub(crate) fn read(path: &Path) -> Option<Value> {
     let b = std::fs::read(path).ok().filter(|b| b.len() < 2_000_000)?;
     serde_json::from_slice(b.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&b)).ok()
 }
@@ -33,23 +33,46 @@ pub(crate) fn home() -> Option<Home> {
 
 #[derive(Serialize, Debug, PartialEq)]
 pub struct Row {
-    id: String,
-    name: String,
-    author: String,
-    version: String,
-    on: bool,
+    pub(crate) id: String,
+    pub(crate) name: String,
+    pub(crate) author: String,
+    pub(crate) version: String,
+    pub(crate) on: bool,
     /// Otros mods que necesita y no están.
-    missing: Vec<String>,
-    picture: bool,
+    pub(crate) missing: Vec<String>,
+    pub(crate) picture: bool,
+    /// Trae códigos que solo prepara su gestor.
+    pub(crate) codes: bool,
+}
+
+/// Cuándo carga el juego estos mods.
+#[derive(Serialize, Debug, PartialEq, Clone, Copy)]
+#[serde(rename_all = "snake_case")]
+pub enum Loads {
+    Always,
+    /// Solo al abrirlo con «Con mods».
+    With,
+    /// Su cargador no está puesto en el juego.
+    No,
 }
 
 #[derive(Serialize, Debug, PartialEq)]
 pub struct State {
-    installed: bool,
-    mods: Vec<Row>,
+    /// `reloaded`, `samanager` o `hedge`.
+    pub(crate) kind: &'static str,
+    pub(crate) installed: bool,
+    pub(crate) loads: Loads,
+    /// Su lista no se puede leer: no se toca.
+    pub(crate) unreadable: bool,
+    pub(crate) mods: Vec<Row>,
 }
 
-fn strings(v: &Value) -> Vec<String> {
+/// Reloaded puede dejar su cargador en el juego: entonces los mods van siempre, se abra como se abra.
+fn always(dir: &Path) -> bool {
+    ["", "scripts", "plugins", "update"].iter().any(|d| dir.join(d).join("Reloaded.Mod.Loader.Bootstrapper.asi").is_file())
+}
+
+pub(crate) fn strings(v: &Value) -> Vec<String> {
     v.as_array().into_iter().flatten().filter_map(|x| x.as_str().map(String::from)).collect()
 }
 
@@ -102,6 +125,7 @@ fn rows(h: &Home, exe: &Path) -> Vec<Row> {
             on: on.contains(&s.id),
             missing: strings(&s.v["ModDependencies"]).into_iter().filter(|d| !have.contains(&d.to_lowercase())).collect(),
             picture: picture_of(s).is_some(),
+            codes: false,
             id: s.id.clone(),
         })
         .collect();
@@ -112,9 +136,10 @@ fn rows(h: &Home, exe: &Path) -> Vec<Row> {
 pub(crate) fn state(spot: &Spot) -> Option<State> {
     let fits = crate::kit::family(&spot.name) == Some("reloaded");
     let exe = spot.dir.join(&spot.exe);
+    let loads = if always(&spot.dir) { Loads::Always } else { Loads::With };
     match home() {
-        Some(h) if fits || config_of(&h, &exe).is_some() => Some(State { installed: true, mods: rows(&h, &exe) }),
-        None if fits => Some(State { installed: false, mods: vec![] }),
+        Some(h) if fits || config_of(&h, &exe).is_some() => Some(State { kind: "reloaded", installed: true, loads, unreadable: false, mods: rows(&h, &exe) }),
+        None if fits => Some(State { kind: "reloaded", installed: false, loads, unreadable: false, mods: vec![] }),
         _ => None,
     }
 }
@@ -269,6 +294,9 @@ pub async fn reloaded_switch(game: String, exe: String, id: Option<String>, on: 
     crate::mods::change(app, game, exe, move |shelf, spot| {
         if on {
             spot.accepted(shelf, accept)?;
+        }
+        if let Some(done) = crate::loaders::switch(shelf, spot, id.as_deref(), on) {
+            return done;
         }
         let h = home().ok_or("rl_missing")?;
         closed(&h)?;

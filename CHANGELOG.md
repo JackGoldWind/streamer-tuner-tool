@@ -1,5 +1,21 @@
 # Novedades · Changelog
 
+## 0.28.5 — 2027-01-01
+
+**Español**
+
+- **La app reconoce los mods que ya tenías en otro gestor.** Si usabas Reloaded-II (Persona y otros), SA Mod Manager (Sonic Adventure, también el antiguo) o HedgeModManager (Sonic Generations, Frontiers, Unleashed…), la pestaña «Mods» se abre con tu lista: cuáles están encendidos y cuáles no. No hay que volver a instalar nada.
+- **Mods de Sonic desde la app.** Los enciendes, apagas y guardas en perfiles sin abrir su gestor. Lo que cambias aquí cambia también allí, y antes del primer cambio se guarda una copia de la lista. Un mod nuevo queda encendido al añadirlo.
+- **Te dice si el juego carga los mods.** Por ejemplo, si Steam actualizó Sonic Adventure 2 y quitó su cargador, o si Reloaded-II va siempre puesto en el juego.
+- **Arreglado:** con mods de Reloaded-II, la pestaña se abría en «Buscar» y decía «Mis mods (0)».
+
+**English**
+
+- **The app recognises the mods you already had in another manager.** If you used Reloaded-II (Persona and others), SA Mod Manager (Sonic Adventure, the old one too) or HedgeModManager (Sonic Generations, Frontiers, Unleashed…), the "Mods" tab opens with your list: which are on and which are off. Nothing to install again.
+- **Sonic mods from the app.** Turn them on or off and save them in profiles without opening their manager. What you change here also changes there, and a copy of the list is kept before the first change. A new mod is on as soon as you add it.
+- **It tells you whether the game loads the mods.** For example, if Steam updated Sonic Adventure 2 and removed its loader, or if Reloaded-II is always in the game.
+- **Fixed:** with Reloaded-II mods, the tab opened on "Search" and said "My mods (0)".
+
 ## 0.28.4 — 2027-01-01
 
 **Español**

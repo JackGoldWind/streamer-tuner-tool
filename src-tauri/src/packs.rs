@@ -1256,8 +1256,8 @@ pub async fn packs_list(game: String, exe: String, app: AppHandle) -> Result<Pac
         let b = Box::new(shelf, &spot.root);
         let mods = b.rows()?;
         let l = b.list()?;
-        let profiles = l.profiles.iter().map(|p| Named { id: p.id.clone(), name: p.name.clone(), count: l.mods.iter().filter(|m| p.on.contains(&m.id) && !m.source.starts_with(TOOL)).count() + if Some(&p.id) == l.active.as_ref() { crate::reloaded::enabled(spot).map_or(0, |r| r.len()) } else { p.reloaded.as_ref().map_or(0, Vec::len) } }).collect();
-        Ok(Packs { craft: crate::minecraft::about(&spot.root), profiles, active: l.active.clone(), place: b.whereabouts(&l, disks::symlinks_allowed(shelf.root())), changed: mods.iter().any(|m| m.on) || !shelf.placed_in(&spot.root).is_empty(), tools: crate::kit::shown(shelf, spot, &l), reloaded: crate::reloaded::state(spot), anticheat: spot.anticheat_now(shelf), mods })
+        let profiles = l.profiles.iter().map(|p| Named { id: p.id.clone(), name: p.name.clone(), count: l.mods.iter().filter(|m| p.on.contains(&m.id) && !m.source.starts_with(TOOL)).count() + if Some(&p.id) == l.active.as_ref() { crate::loaders::enabled(spot).map_or(0, |r| r.len()) } else { p.reloaded.as_ref().map_or(0, Vec::len) } }).collect();
+        Ok(Packs { craft: crate::minecraft::about(&spot.root), profiles, active: l.active.clone(), place: b.whereabouts(&l, disks::symlinks_allowed(shelf.root())), changed: mods.iter().any(|m| m.on) || !shelf.placed_in(&spot.root).is_empty(), tools: crate::kit::shown(shelf, spot, &l), reloaded: crate::loaders::state(spot), anticheat: spot.anticheat_now(shelf), mods })
     })
     .await
 }
@@ -1404,7 +1404,7 @@ fn add(shelf: &Shelf, spot: &Spot, name: &str, part: Option<String>, folder: &st
     let inside: Vec<String> = part.as_ref().map_or(files.clone(), |p| files.iter().filter_map(|f| f.strip_prefix(&format!("{p}\\"))).map(String::from).collect());
     let strip = plan_for(spot, &inside, &game_folders(&spot.root), &waited(shelf)?.name).strip;
     let all = pairs_for(&spot.root, &files, part.as_deref(), &strip, folder);
-    Box::new(shelf, &spot.root).add(&name, &content, &all, waiting(shelf).join("imagen"), &waited(shelf)?.source, today())?;
+    crate::loaders::follow(shelf, spot, || Box::new(shelf, &spot.root).add(&name, &content, &all, waiting(shelf).join("imagen"), &waited(shelf)?.source, today()))?;
     crate::kit::after(shelf, spot)?;
     // Si traía varias carpetas, las demás esperan por si también las quiere.
     if part.is_none() {
@@ -1430,10 +1430,10 @@ fn no_clash(shelf: &Shelf, spot: &Spot, l: &List, pick: impl Fn(&Pack) -> bool) 
 
 /// Cambia de perfil también en Reloaded-II. `want`: los que quedan encendidos allí; sin dato, los de ahora.
 fn with_reloaded(shelf: &Shelf, spot: &Spot, want: Option<Vec<String>>, work: impl FnOnce() -> Res<()>) -> Res<()> {
-    let Some(now) = crate::reloaded::enabled(spot) else { return work() };
+    let Some(now) = crate::loaders::enabled(spot) else { return work() };
     let want = want.unwrap_or_else(|| now.clone());
     if want != now {
-        crate::reloaded::ready()?;
+        crate::loaders::ready(spot)?;
     }
     let b = Box::new(shelf, &spot.root);
     let note = |on: &[String]| {
@@ -1447,7 +1447,7 @@ fn with_reloaded(shelf: &Shelf, spot: &Spot, want: Option<Vec<String>>, work: im
     note(&now)?;
     work()?;
     if want != now {
-        crate::reloaded::wear(shelf, spot, &want)?;
+        crate::loaders::wear(shelf, spot, &want)?;
     }
     note(&want)
 }
@@ -1464,7 +1464,7 @@ pub async fn packs_wear(game: String, exe: String, id: String, accept: bool, app
             spot.accepted(shelf, accept)?;
         }
         no_clash(shelf, spot, &l, |m| on.contains(&m.id))?;
-        with_reloaded(shelf, spot, other, || b.change(|l| l.wear(&id)))?;
+        with_reloaded(shelf, spot, other, || crate::loaders::follow(shelf, spot, || b.change(|l| l.wear(&id))))?;
         crate::kit::after(shelf, spot)
     })
     .await
@@ -1472,7 +1472,7 @@ pub async fn packs_wear(game: String, exe: String, id: String, accept: bool, app
 
 #[tauri::command]
 pub async fn packs_profile_new(game: String, exe: String, name: String, blank: bool, app: AppHandle) -> Result<(), String> {
-    crate::mods::change(app, game, exe, move |shelf, spot| with_reloaded(shelf, spot, blank.then(Vec::new), || Box::new(shelf, &spot.root).new_profile(&name, blank))).await
+    crate::mods::change(app, game, exe, move |shelf, spot| with_reloaded(shelf, spot, blank.then(Vec::new), || crate::loaders::follow(shelf, spot, || Box::new(shelf, &spot.root).new_profile(&name, blank)))).await
 }
 
 #[tauri::command]
@@ -1500,13 +1500,13 @@ pub async fn packs_do(game: String, exe: String, id: String, act: Act, accept: b
             Act::On => {
                 spot.accepted(shelf, accept)?;
                 no_clash(shelf, spot, &b.list()?, |m| m.id == id)?;
-                b.switch(&id, true)?;
+                crate::loaders::follow(shelf, spot, || b.switch(&id, true))?;
                 crate::kit::after(shelf, spot)
             }
-            Act::Off => b.switch(&id, false),
+            Act::Off => crate::loaders::follow(shelf, spot, || b.switch(&id, false)),
             Act::Earlier => b.up(&id, false),
             Act::Later => b.up(&id, true),
-            Act::Remove => b.remove(&id),
+            Act::Remove => crate::loaders::follow(shelf, spot, || b.remove(&id)),
             Act::Watch => crate::kit::after(shelf, spot),
         }
     })
@@ -1518,7 +1518,7 @@ pub async fn packs_do(game: String, exe: String, id: String, act: Act, accept: b
 pub async fn packs_vanilla(game: String, exe: String, app: AppHandle) -> Result<usize, String> {
     crate::mods::change(app, game, exe, |shelf, spot| {
         let left = clean_up(shelf, &spot.root)?;
-        Box::new(shelf, &spot.root).vanilla()?;
+        crate::loaders::follow(shelf, spot, || Box::new(shelf, &spot.root).vanilla())?;
         crate::kit::loose_off(&spot.root);
         Ok(left)
     })

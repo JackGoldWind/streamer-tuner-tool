@@ -29,6 +29,8 @@ function picture(load: () => Promise<ArrayBuffer>, name: string): HTMLElement {
   return box;
 }
 const names = (l: string[]) => l.join(", ");
+/** Los puestos por la app y los que ya lleva otro gestor. */
+const hasMods = (p: Packs | null) => !!p && (p.mods.length > 0 || p.reloaded?.unreadable === true || !!p.reloaded?.mods.length);
 
 /** Mods de un juego: los de imagen, los que el usuario trae y el buscador. */
 export function mountMods(box: HTMLElement, hooks: Hooks): { refresh(): Promise<void> } {
@@ -67,7 +69,7 @@ export function mountMods(box: HTMLElement, hooks: Hooks): { refresh(): Promise<
     replace(
       tabs,
       ...(["mine", "search", "image"] as const).filter((x) => !craft() || (x !== "image" && (x !== "search" || craft()?.kind !== "unopened"))).map((x) => {
-        const label = x === "mine" ? tf("mod.tab_mine", { n: packs?.mods.length ?? 0 }) : t("mod.tab_" + x);
+        const label = x === "mine" ? tf("mod.tab_mine", { n: (packs?.mods.length ?? 0) + (packs?.reloaded?.mods.length ?? 0) }) : t("mod.tab_" + x);
         return h("button", { class: x === tab ? "btn" : "btn secondary", "aria-pressed": String(x === tab), disabled: !ready, onclick: () => go_to(x) }, label);
       }),
     );
@@ -457,9 +459,9 @@ export function mountMods(box: HTMLElement, hooks: Hooks): { refresh(): Promise<
         ),
         preview ? previewBox(preview) : null,
         kit.tools(p),
+        kit.reloaded(p),
         profiles(p, still),
         rows.length ? h("ul", { class: "mod-list" }, ...rows) : p.reloaded?.mods.length ? null : h("div", null, h("p", null, t("mod.mine_empty")), h("button", { class: "btn", onclick: () => go_to("search") }, t("mod.tab_search"))),
-        kit.reloaded(p),
         place.view(p.place),
       ),
     );
@@ -928,7 +930,7 @@ export function mountMods(box: HTMLElement, hooks: Hooks): { refresh(): Promise<
         if (!busy && state) say("");
         if (fresh && state) {
           // Sin mods puestos, lo útil es el buscador; con ellos, se carga por detrás.
-          if (tab === "mine" && craft()?.kind !== "unopened" && !preview && !(packs as Packs | null)?.mods.length) tab = "search";
+          if (tab === "mine" && craft()?.kind !== "unopened" && !preview && !hasMods(packs)) tab = "search";
           renderTabs();
           preload();
         }
