@@ -988,10 +988,12 @@ export const modsCancel = () => invoke<void>("mods_cancel");
 export const modsPage = (what: ModId) => invoke<void>("mods_page", { what });
 export const modsFolder = (g: ModGame) => invoke<void>("mods_folder", g);
 
-export type PackRow = { id: string; name: string; on: boolean; added: string; count: number; replaced: number; beaten_by: string[]; configs: string[]; broken: boolean };
-export type Packs = { mods: PackRow[]; changed: boolean; tool: string | null; anticheat: Anticheat | null };
+export type PackRow = { id: string; name: string; on: boolean; added: string; count: number; replaced: number; beaten_by: string[]; configs: string[]; picture: boolean; broken: boolean };
+export type DiskKind = "network" | "usb" | "hdd" | "ssd" | "nvme";
+export type ModPlace = { links: boolean; app: boolean; folder: string; game_disk: DiskKind | null; mods_disk: DiskKind | null; same: boolean; symlinks: boolean };
+export type Packs = { place: ModPlace; profiles: { id: string; name: string; count: number }[]; active: string | null; mods: PackRow[]; changed: boolean; tool: string | null; anticheat: Anticheat | null };
 export type PackPlace = { folder: string; sure: boolean; count: number; replaces: string[]; replaced: number; clashes: string[]; blocked: boolean };
-export type PackPreview = { name: string; parts: string[]; part: string | null; places: PackPlace[]; programs: number; guided: boolean; tool: string | null };
+export type PackPreview = { name: string; picture: boolean; parts: string[]; part: string | null; places: PackPlace[]; programs: number; guided: boolean; tool: string | null };
 export const packsList = (g: ModGame) => invoke<Packs>("packs_list", g);
 export const packsPick = (g: ModGame) => invoke<PackPreview | null>("packs_pick", g);
 export const packsPreview = (g: ModGame, part: string | null) => invoke<PackPreview>("packs_preview", { ...g, part });
@@ -1001,12 +1003,26 @@ export const packsDo = (g: ModGame, id: string, act: "on" | "off" | "earlier" | 
 /** Cuántos archivos se dejaron porque ya no son los que puso la app. */
 export const packsVanilla = (g: ModGame) => invoke<number>("packs_vanilla", g);
 export const packsConfig = (g: ModGame, id: string, file: string) => invoke<void>("packs_config", { ...g, id, file });
+export const packsPlacePick = (g: ModGame) => invoke<ModPlace | null>("packs_place_pick", g);
+export const packsPlaceSet = (g: ModGame, links: boolean, to: "keep" | "app" | "picked") => invoke<void>("packs_place_set", { ...g, links, to });
+export const packsDevelopers = () => invoke<void>("packs_developers");
+export const packsWear = (g: ModGame, id: string, accept: boolean) => invoke<void>("packs_wear", { ...g, id, accept });
+export const packsProfileNew = (g: ModGame, name: string) => invoke<void>("packs_profile_new", { ...g, name });
+export const packsProfileDrop = (g: ModGame, id: string) => invoke<void>("packs_profile_drop", { ...g, id });
+/** Vacía si no hay. Sin número, la del que se está añadiendo. */
+export const packsImage = (g: ModGame, id: string) => invoke<ArrayBuffer>("packs_image", { ...g, id });
+export const packsImagePick = (g: ModGame, id: string) => invoke<boolean>("packs_image_pick", { ...g, id });
 export const packsTool = (id: string) => invoke<void>("packs_tool", { id });
 
-export type ModFound = { id: number; name: string; summary: string; author: string; version: string; downloads: number; likes: number; updated: string; adult: boolean };
+export type ModFound = { id: number; name: string; summary: string; author: string; version: string; downloads: number; likes: number; updated: string; adult: boolean; slug: string | null; count: number; bytes: number; pic: boolean };
 export type ModPage = { games: { domain: string; name: string; mods: number }[]; total: number; mods: ModFound[] };
-export const modsearch = (game: string, site: string | null, words: string, order: string, page: number, adult: boolean) => invoke<ModPage>("modsearch", { game, site, words, order, page, adult });
-export const modsearchOpen = (game: string, place: "workshop" | "gamebanana" | "nexus" | { mod: { site: string; id: number } }) => invoke<void>("modsearch_open", { game, place });
+export const modsearch = (game: string, site: string | null, words: string, order: string, page: number, adult: boolean, bundles: boolean) => invoke<ModPage>("modsearch", { game, site, words, order, page, adult, bundles });
+export const modsearchImage = (key: string) => invoke<ArrayBuffer>("modsearch_image", { key });
+export type OwnSite = { id: string; name: string };
+export const modsites = () => invoke<OwnSite[]>("modsites");
+export const modsitesAdd = (address: string) => invoke<void>("modsites_add", { address });
+export const modsitesRemove = (id: string) => invoke<void>("modsites_remove", { id });
+export const modsearchOpen = (game: string, place: "workshop" | "gamebanana" | "nexus" | "moddb" | "curseforge" | "thunderstore" | "github" | { mod: { site: string; id: number } } | { pack: { site: string; slug: string } } | { own: { id: string } }) => invoke<void>("modsearch_open", { game, place });
 
 export const profileRemove = (id: string) => invoke<void>("profile_remove", { id });
 export const shareRun = () => invoke<number>("share_run");
@@ -1044,7 +1060,7 @@ export const isGameSession = (r: Baseline | GameSession): r is GameSession => "i
 /** Qué vista arrancó la sesión en curso, para llevarle los errores que llegan por evento. */
 export const sessionOwner: { kind: "baseline" | "test" | null } = { kind: null };
 
-const KNOWN_ERRORS = ["mod_book", "mod_in_use", "mod_space", "mod_denied", "mod_failed", "mod_missing", "mod_name_taken", "mod_no_addon", "mod_changed", "mod_damaged", "mod_no_program", "mod_not_finished", "mod_blocked", "mod_latest", "mod_busy", "mod_anticheat", "mod_clash", "mod_rar", "mod_is_program", "mod_too_big", "games_failed", "game_gone", "nv_unknown", "gf_missing", "gf_failed", "gf_backup", "gf_running", "gf_locked", "gf_readonly", "gf_no_fields", "gf_off_limits", "nv_missing", "nv_failed", "nv_ambiguous", "nv_backup", "profiles_unreadable", "share_off", "not_tested", "network", "rejected", 
+const KNOWN_ERRORS = ["mod_book", "mod_in_use", "mod_space", "mod_denied", "mod_failed", "mod_missing", "mod_name_taken", "mod_no_addon", "mod_changed", "mod_damaged", "mod_no_program", "mod_not_finished", "mod_blocked", "mod_latest", "mod_busy", "mod_anticheat", "mod_clash", "mod_rar", "mod_is_program", "mod_too_big", "mod_link_permission", "mod_link_disk", "mod_bad_folder", "mod_same_name", "mod_bad_site", "mod_bad_picture", "games_failed", "game_gone", "nv_unknown", "gf_missing", "gf_failed", "gf_backup", "gf_running", "gf_locked", "gf_readonly", "gf_no_fields", "gf_off_limits", "nv_missing", "nv_failed", "nv_ambiguous", "nv_backup", "profiles_unreadable", "share_off", "not_tested", "network", "rejected", 
   "obs_not_connected",
   "session_running",
   "game_not_running",

@@ -1,5 +1,35 @@
 # Novedades · Changelog
 
+## 0.24.0 — 2027-01-01
+
+**Español**
+
+- **Imágenes de los mods.** Salen en el buscador, al añadir un mod y en tu lista al encenderlos o apagarlos. Haz clic para agrandarlas. Si un mod no trae imagen, puedes ponerle la tuya. Las de mods para adultos salen borrosas.
+- **Perfiles de mods.** Guarda grupos de mods por juego y cambia de uno a otro. Sirve para tener mods que no son compatibles entre sí.
+- **Copias o enlaces.** Elige si los mods se copian al juego o se quedan en su carpeta y el juego solo tiene un enlace. También eliges esa carpeta. La app mira tus discos y avisa si el de los mods es más lento que el del juego.
+- **Paquetes de mods.** El buscador también encuentra paquetes de Nexus Mods, con cuántos mods traen y cuánto ocupan. Se instalan con Vortex, el programa de Nexus. La casilla +18 vale para mods y paquetes.
+- **Más páginas.** Accesos a ModDB, CurseForge, Thunderstore y GitHub, y puedes añadir las tuyas. El mod que bajes de cualquiera se añade igual.
+- Si un archivo trae varios mods, puedes añadirlos uno tras otro sin volver a abrirlo.
+- Arreglado: al poner un mod salía un código en vez del mensaje.
+
+**Lo que medimos sobre los enlaces:** en cuatro discos, leer por un enlace fijo fue igual de rápido que leer el archivo directo. Lo que se nota es el disco: con enlaces a un disco duro, el juego lee los mods a la velocidad de ese disco. Con copias, no importa dónde los guardes.
+
+**Falta probar** los mods y los enlaces entre dos discos en partidas reales. Si algo falla, cuéntalo en Issues.
+
+**English**
+
+- **Mod images.** They appear in the search, when you add a mod and in your list when you turn them on or off. Click to enlarge them. If a mod has no image, you can add your own. Images of adult mods are blurred.
+- **Mod profiles.** Save groups of mods per game and switch between them. Useful for mods that do not work together.
+- **Copies or links.** Choose whether mods are copied to the game or stay in their folder while the game only has a link. You also choose that folder. The app checks your disks and warns you if the mods disk is slower than the game's.
+- **Mod packs.** The search also finds Nexus Mods packs, with how many mods they have and their size. They are installed with Vortex, the Nexus program. The 18+ box covers mods and packs.
+- **More sites.** Shortcuts to ModDB, CurseForge, Thunderstore and GitHub, and you can add your own. A mod downloaded from any of them is added the same way.
+- If a file has several mods, you can add them one after another without opening it again.
+- Fixed: a code appeared instead of the message after adding a mod.
+
+**What we measured about links:** on four disks, reading through a hard link was as fast as reading the file directly. What you notice is the disk: with links to a hard drive, the game reads the mods at that drive's speed. With copies, it does not matter where you keep them.
+
+**Not yet tested:** mods and links between two disks in real matches. If something fails, tell us in Issues.
+
 ## 0.23.0 — 2027-01-01
 
 **Español**

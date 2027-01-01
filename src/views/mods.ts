@@ -1,12 +1,28 @@
 import { h, replace } from "../dom";
 import { formatDate, tf } from "../format";
 import { t } from "../i18n";
-import { errorText, modsCancel, modsearch, modsearchOpen, modsFolder, modsInstall, modsPage, modsProgress, modsRemove, modsSet, modsState, packsAdd, packsConfig, packsDo, packsDrop, packsList, packsPick, packsPreview, packsTool, packsVanilla, type ModCard, type ModField, type ModPage, type GameMods, type PackPreview, type Packs } from "../ipc";
+import { errorText, modsCancel, modsearch, modsearchImage, modsearchOpen, modsFolder, modsInstall, modsitesAdd, modsites, modsitesRemove, modsPage, modsProgress, modsRemove, modsSet, modsState, packsAdd, packsConfig, packsDo, packsDrop, packsImage, packsImagePick, packsList, packsPick, packsPreview, packsProfileDrop, packsProfileNew, packsTool, packsVanilla, packsWear, type ModCard, type ModField, type OwnSite, type ModPage, type GameMods, type PackPreview, type Packs } from "../ipc";
+import { placeChooser } from "./modplace";
 import { changed, fits, readNumber, recommended } from "../mods";
 
 const ADULT = "mods-adult";
 const PAGE = 20;
 type Hooks = { game(): string | null; id(): string | null; name(): string | null };
+/** Imagen de un mod; un clic la agranda. */
+function picture(load: () => Promise<ArrayBuffer>, name: string): HTMLElement {
+  const box = h("button", { class: "mod-pic", type: "button", "aria-label": tf("mod.pic_big", { name }), "aria-expanded": "false" });
+  box.addEventListener("click", () => box.setAttribute("aria-expanded", String(box.classList.toggle("big"))));
+  const gone = () => (box.hidden = true);
+  void load().then((b) => {
+    if (!b.byteLength) return gone();
+    const url = URL.createObjectURL(new Blob([b]));
+    const img = h("img", { src: url, alt: "" });
+    img.addEventListener("load", () => URL.revokeObjectURL(url));
+    img.addEventListener("error", gone);
+    box.append(img);
+  }, gone);
+  return box;
+}
 const names = (l: string[]) => l.join(", ");
 
 /** Mods de un juego: los de imagen, los que el usuario trae y el buscador. */
@@ -33,6 +49,13 @@ export function mountMods(box: HTMLElement, hooks: Hooks): { refresh(): Promise<
   const fail = (e: unknown) => {
     const code = String(e);
     say(code === "cancelled" ? t("mod.cancelled") : code === "mod_latest" ? t("err.mod_latest") : errorText(e), code !== "cancelled" && code !== "mod_latest");
+  };
+  const pictures = new Map<string, Promise<ArrayBuffer>>();
+  const packPicture = (id: string, name: string) => {
+    const key = `${hooks.id()}|${id}`;
+    const ask = pictures.get(key) ?? packsImage(who(), id);
+    pictures.set(key, ask);
+    return picture(() => ask, name);
   };
   const who = () => ({ game: hooks.id() ?? "", exe: hooks.game() ?? "" });
   const anticheat = () => state?.anticheat ?? packs?.anticheat ?? null;
@@ -190,6 +213,8 @@ export function mountMods(box: HTMLElement, hooks: Hooks): { refresh(): Promise<
     replace(image, s ? h("div", { class: "card" }, h("h2", null, t("mod.image_title")), h("p", { class: "sub" }, t("mod.image_intro"), " ", s.tech.length ? tf("mod.tech", { list: names(s.tech.map((x) => t("mod.t_" + x))) }) : t("mod.tech_none")), ...s.mods.map((c) => modCard(c, s))) : null);
   };
 
+  const place = placeChooser({ game: () => who(), still: () => busy || !!state?.running, run: (w, d) => void run(w, d), fail, render: () => renderMine() });
+
   // ---------- Los que trae el usuario ----------
 
   const previewBox = (p: PackPreview) => {
@@ -213,8 +238,17 @@ export function mountMods(box: HTMLElement, hooks: Hooks): { refresh(): Promise<
     const pick = () => p.places[Number(where.value)];
     const put = () =>
       run(
-        () => packsAdd(who(), name.value, p.part, pick().folder, accepted),
-        () => ((preview = null), t("mod.pv_added")),
+        async () => {
+          await packsAdd(who(), name.value, p.part, pick().folder, accepted);
+          pictures.clear();
+          preview = null;
+          if (!p.part) return;
+          // Un paquete con varias carpetas: quedan las demás por si también se quieren.
+          const rest = await packsPreview(who(), null).catch(() => null);
+          if (rest && (rest.parts.length || rest.places.length)) preview = rest;
+          else void packsDrop();
+        },
+        () => t(preview ? "mod.pv_more" : "mod.pv_added"),
       );
     const paint = () => {
       const c = pick();
@@ -235,6 +269,7 @@ export function mountMods(box: HTMLElement, hooks: Hooks): { refresh(): Promise<
       "div",
       { class: "nv-pending" },
       title,
+      p.picture ? packPicture("", p.name) : null,
       h("div", { class: "nv-row" }, h("div", null, h("label", { for: "mod-pv-name" }, t("mod.pv_name")), name), null),
       h("div", { class: "nv-row" }, h("div", null, h("label", { for: "mod-pv-place" }, t("mod.pv_place")), where), h("div", { class: "sub" }, t("mod.pv_place_help"))),
       detail,
@@ -258,7 +293,8 @@ export function mountMods(box: HTMLElement, hooks: Hooks): { refresh(): Promise<
       sw.addEventListener("change", () => act(m.id, m.on ? "off" : "on", t(m.on ? "mod.turned_off" : "mod.turned_on")));
       return h(
         "li",
-        { class: "mod-row" },
+        { class: m.on ? "mod-row" : "mod-row off" },
+        m.picture ? packPicture(m.id, m.name) : null,
         h("label", { class: "inline" }, sw, h("strong", null, m.name)),
         h("div", { class: "sub" }, tf("mod.row", { n: m.count, date: formatDate(m.added.replace(" ", "T")) }), m.replaced ? " · " + tf("mod.row_kept", { n: m.replaced }) : ""),
         m.beaten_by.length ? h("div", { class: "sub" }, tf("mod.row_beaten", { names: names(m.beaten_by) })) : null,
@@ -269,6 +305,7 @@ export function mountMods(box: HTMLElement, hooks: Hooks): { refresh(): Promise<
           i > 0 ? h("button", { class: "link", disabled: still, onclick: () => act(m.id, "earlier", t("mod.moved")) }, t("mod.earlier")) : null,
           i < p.mods.length - 1 ? h("button", { class: "link", disabled: still, onclick: () => act(m.id, "later", t("mod.moved")) }, t("mod.later")) : null,
           h("button", { class: "link", disabled: still, onclick: () => window.confirm(tf("mod.remove_ask", { name: m.name })) && act(m.id, "remove", t("mod.removed")) }, t("mod.remove")),
+          h("button", { class: "link", onclick: () => void packsImagePick(who(), m.id).then((ok) => (ok ? (pictures.clear(), load()) : undefined), fail) }, t(m.picture ? "mod.pic_change" : "mod.pic_add")),
         ),
         m.configs.length ? h("details", null, h("summary", null, t("mod.configs")), h("p", { class: "sub" }, t("mod.configs_help")), ...m.configs.map((f) => h("div", null, h("button", { class: "link", onclick: () => void packsConfig(who(), m.id, f).catch(fail) }, f)))) : null,
       );
@@ -279,7 +316,10 @@ export function mountMods(box: HTMLElement, hooks: Hooks): { refresh(): Promise<
       void run(
         async () => {
           const n = await packsPick(who());
-          if (n) preview = n;
+          if (n) {
+            preview = n;
+            pictures.delete(`${hooks.id()}|`);
+          }
           return n;
         },
         (n) => (n ? t("mod.pv_ready") : ""),
@@ -301,8 +341,42 @@ export function mountMods(box: HTMLElement, hooks: Hooks): { refresh(): Promise<
         ),
         preview ? previewBox(preview) : null,
         p.tool && !preview ? toolTip(p.tool) : null,
+        profiles(p, still),
         rows.length ? h("ul", { class: "mod-list" }, ...rows) : h("p", { class: "sub" }, t("mod.mine_empty")),
+        place.view(p.place),
       ),
+    );
+  };
+
+  /** Grupos de mods que se usan juntos. */
+  const profiles = (p: Packs, still: boolean) => {
+    if (!p.mods.length && !p.profiles.length) return null;
+    const pick = h("select", { id: "mod-profile", disabled: still }, h("option", { value: "" }, t("mod.p_none")), ...p.profiles.map((x) => h("option", { value: x.id }, tf("mod.p_row", { name: x.name, n: x.count }))));
+    pick.value = p.active ?? "";
+    const now = p.profiles.find((x) => x.id === p.active);
+    pick.addEventListener("change", () => {
+      const to = p.profiles.find((x) => x.id === pick.value);
+      if (!to) return void (pick.value = p.active ?? "");
+      if (to.count && !allowed()) {
+        pick.value = p.active ?? "";
+        return say(t("err.mod_anticheat"), true);
+      }
+      void run(() => packsWear(who(), to.id, accepted), tf("mod.p_worn", { name: to.name }));
+    });
+    const name = h("input", { type: "text", id: "mod-profile-name", placeholder: t("mod.p_name"), "aria-label": t("mod.p_name") });
+    name.maxLength = 40;
+    const form = h("form", { class: "row" }, name, h("button", { class: "btn secondary", type: "submit", disabled: still }, t("mod.p_save")));
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      if (name.value.trim()) void run(() => packsProfileNew(who(), name.value), tf("mod.p_saved", { name: name.value.trim() }));
+    });
+    return h(
+      "div",
+      { class: "mod-profiles" },
+      h("label", { for: "mod-profile" }, t("mod.p_title")),
+      h("div", { class: "row" }, pick, now ? h("button", { class: "link", disabled: still, onclick: () => window.confirm(tf("mod.p_drop_ask", { name: now.name })) && void run(() => packsProfileDrop(who(), now.id), t("mod.p_dropped")) }, t("mod.p_drop")) : null),
+      h("div", { class: "sub" }, t(now ? "mod.p_help_on" : "mod.p_help")),
+      form,
     );
   };
 
@@ -319,10 +393,12 @@ export function mountMods(box: HTMLElement, hooks: Hooks): { refresh(): Promise<
     if (found) find(0);
   });
   const results = h("div");
+  const what = h("select", { id: "mod-what", "aria-label": t("mod.s_what") }, h("option", { value: "mods" }, t("mod.s_mods")), h("option", { value: "packs" }, t("mod.s_packs")));
+  what.addEventListener("change", () => found && find(0));
   const site = h("select", { id: "mod-site", "aria-label": t("mod.s_site") });
   site.addEventListener("change", () => find(0));
   const go = h("button", { class: "btn", type: "submit" }, t("mod.s_go"));
-  const form = h("form", { class: "row" }, words, order, go);
+  const form = h("form", { class: "row" }, words, what, order, go);
   form.addEventListener("submit", (e) => {
     e.preventDefault();
     find(0);
@@ -335,7 +411,7 @@ export function mountMods(box: HTMLElement, hooks: Hooks): { refresh(): Promise<
     page = p;
     go.disabled = true;
     replace(results, h("p", { class: "sub" }, t("mod.s_wait")));
-    void modsearch(id, found ? site.value || null : null, words.value, order.value, p, adult.checked).then(
+    void modsearch(id, found ? site.value || null : null, words.value, order.value, p, adult.checked, what.value === "packs").then(
       (r) => {
         if (mark !== turn) return;
         found = r;
@@ -360,7 +436,8 @@ export function mountMods(box: HTMLElement, hooks: Hooks): { refresh(): Promise<
     replace(
       results,
       h("div", { class: "row" }, h("label", { for: "mod-site" }, t("mod.s_site")), site),
-      r.mods.length ? h("p", { class: "sub" }, tf("mod.s_total", { n: r.total })) : h("p", null, t("mod.s_none")),
+      r.mods.length ? h("p", { class: "sub" }, tf(what.value === "packs" ? "mod.s_total_packs" : "mod.s_total", { n: r.total })) : h("p", null, t("mod.s_none")),
+      what.value === "packs" ? h("p", { class: "sub" }, t("mod.s_packs_help"), " ", h("button", { class: "link", onclick: () => void packsTool("vortex").catch(fail) }, t("mod.s_vortex"))) : null,
       h(
         "ul",
         { class: "mod-list" },
@@ -368,17 +445,35 @@ export function mountMods(box: HTMLElement, hooks: Hooks): { refresh(): Promise<
           h(
             "li",
             { class: "mod-row" },
+            m.pic ? picture(() => modsearchImage(m.slug ?? `${r.games[0].domain}/${m.id}`), m.name) : null,
             h("strong", null, m.name),
             m.adult ? h("span", { class: "chip warn" }, "+18") : null,
             h("div", null, m.summary),
             h("div", { class: "sub" }, tf("mod.s_row", { author: m.author || "—", likes: m.likes.toLocaleString(), downloads: m.downloads.toLocaleString(), date: formatDate(m.updated) })),
-            h("button", { class: "link", onclick: () => visit({ mod: { site: r.games[0].domain, id: m.id } }) }, t("mod.s_open")),
+            m.slug ? h("div", { class: "sub" }, tf("mod.s_pack_row", { n: m.count, gb: (m.bytes / 1e9).toFixed(1) })) : null,
+            m.slug
+              ? h("button", { class: "link", onclick: () => visit({ pack: { site: r.games[0].domain, slug: m.slug ?? "" } }) }, t("mod.s_open_pack"))
+              : h("button", { class: "link", onclick: () => visit({ mod: { site: r.games[0].domain, id: m.id } }) }, t("mod.s_open")),
           ),
         ),
       ),
       h("div", { class: "row" }, page > 0 ? h("button", { class: "btn secondary", onclick: () => find(page - 1) }, t("mod.s_prev")) : null, last ? null : h("button", { class: "btn secondary", onclick: () => find(page + 1) }, t("mod.s_next"))),
     );
   };
+  const SITES = [["nexus", "Nexus Mods"], ["workshop", "Steam Workshop"], ["gamebanana", "GameBanana"], ["moddb", "ModDB"], ["curseforge", "CurseForge"], ["thunderstore", "Thunderstore"], ["github", "GitHub"]] as const;
+  const mySites = h("div");
+  const paintSites = (all: OwnSite[]) => {
+    const text = h("input", { type: "text", id: "mod-site-new", placeholder: t("mod.s_own_address"), "aria-label": t("mod.s_own_address") });
+    text.maxLength = 300;
+    const again = () => void modsites().then(paintSites, () => undefined);
+    const form = h("form", { class: "row" }, text, h("button", { class: "btn secondary", type: "submit" }, t("mod.s_own_add")));
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      void modsitesAdd(text.value).then(() => (say(t("mod.s_own_added")), again()), fail);
+    });
+    replace(mySites, ...all.map((s) => h("div", { class: "row" }, h("button", { class: "link", onclick: () => visit({ own: { id: s.id } }) }, s.name), h("button", { class: "link", "aria-label": tf("mod.s_own_remove", { name: s.name }), onclick: () => void modsitesRemove(s.id).then(again, fail) }, t("mod.remove")))), h("details", null, h("summary", null, t("mod.s_own")), h("p", { class: "sub" }, t("mod.s_own_help")), form));
+  };
+  void modsites().then(paintSites, () => undefined);
   replace(
     search,
     h(
@@ -389,7 +484,10 @@ export function mountMods(box: HTMLElement, hooks: Hooks): { refresh(): Promise<
       form,
       h("label", { class: "inline" }, adult, t("mod.s_adult")),
       results,
-      h("p", { class: "sub" }, t("mod.s_also"), " ", h("button", { class: "link", onclick: () => visit("workshop") }, "Steam Workshop"), " · ", h("button", { class: "link", onclick: () => visit("gamebanana") }, "GameBanana"), " · ", h("button", { class: "link", onclick: () => visit("nexus") }, "Nexus Mods")),
+      h("h3", null, t("mod.s_also")),
+      h("div", { class: "row" }, ...SITES.map(([id, name]) => h("button", { class: "link", onclick: () => visit(id) }, name))),
+      mySites,
+      h("p", { class: "sub" }, t("mod.s_also_help")),
     ),
   );
 
@@ -440,6 +538,8 @@ export function mountMods(box: HTMLElement, hooks: Hooks): { refresh(): Promise<
         }
         shown = key;
         state = packs = preview = null;
+        place.reset();
+        pictures.clear();
         accepted = false;
         for (const o of [drafts, proxies]) for (const k of Object.keys(o)) delete o[k];
         if (!busy) say(t("mod.loading"));

@@ -878,13 +878,22 @@ pub async fn gamefiles_list(exe: Option<String>, game: Option<String>, app: AppH
     .await
 }
 
+/// Qué se señala en el explorador.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Ask {
+    Settings,
+    Mod,
+    Picture,
+    Folder,
+}
+
 /// Explorador de Windows para señalar el archivo. `None` si se cancela.
-pub(crate) fn ask_file(owner: isize, start: Option<PathBuf>, mods: bool) -> Option<PathBuf> {
+pub(crate) fn ask_file(owner: isize, start: Option<PathBuf>, what: Ask) -> Option<PathBuf> {
     use windows::core::{w, HSTRING};
     use windows::Win32::Foundation::HWND;
     use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED};
     use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
-    use windows::Win32::UI::Shell::{FileOpenDialog, IFileOpenDialog, IShellItem, SHCreateItemFromParsingName, FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, SIGDN_FILESYSPATH};
+    use windows::Win32::UI::Shell::{FileOpenDialog, IFileOpenDialog, IShellItem, SHCreateItemFromParsingName, FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FOS_PICKFOLDERS, SIGDN_FILESYSPATH};
     // La ventana necesita un hilo propio con COM en modo apartamento.
     std::thread::spawn(move || {
         // SAFETY: COM se inicia y se cierra en este hilo, y todo lo que usa vive dentro de `show`.
@@ -893,11 +902,15 @@ pub(crate) fn ask_file(owner: isize, start: Option<PathBuf>, mods: bool) -> Opti
             let show = || -> windows::core::Result<PathBuf> {
                 let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
                 let kinds = [
-                    if mods { COMDLG_FILTERSPEC { pszName: w!("ZIP, 7Z, RAR, PAK"), pszSpec: w!("*.zip;*.7z;*.rar;*.pak;*.dll;*.asi;*.archive;*.esp") } } else { COMDLG_FILTERSPEC { pszName: w!("INI, CFG, XML, JSON, TXT"), pszSpec: w!("*.ini;*.cfg;*.xml;*.json;*.txt;*.conf;*.config;*.mxml;*.ron;*.settings;*.toml") } },
+                    if what == Ask::Mod { COMDLG_FILTERSPEC { pszName: w!("ZIP, 7Z, RAR, PAK"), pszSpec: w!("*.zip;*.7z;*.rar;*.pak;*.dll;*.asi;*.archive;*.esp") } } else if what == Ask::Picture { COMDLG_FILTERSPEC { pszName: w!("JPG, PNG, WEBP"), pszSpec: w!("*.jpg;*.jpeg;*.png;*.webp;*.gif") } } else { COMDLG_FILTERSPEC { pszName: w!("INI, CFG, XML, JSON, TXT"), pszSpec: w!("*.ini;*.cfg;*.xml;*.json;*.txt;*.conf;*.config;*.mxml;*.ron;*.settings;*.toml") } },
                     COMDLG_FILTERSPEC { pszName: w!("*.*"), pszSpec: w!("*.*") },
                 ];
-                d.SetFileTypes(&kinds)?;
-                d.SetOptions(d.GetOptions()? | FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST)?;
+                if what == Ask::Folder {
+                    d.SetOptions(d.GetOptions()? | FOS_FORCEFILESYSTEM | FOS_PICKFOLDERS)?;
+                } else {
+                    d.SetFileTypes(&kinds)?;
+                    d.SetOptions(d.GetOptions()? | FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST)?;
+                }
                 if let Some(item) = start.and_then(|p| SHCreateItemFromParsingName::<_, _, IShellItem>(&HSTRING::from(p.as_os_str()), None).ok()) {
                     d.SetFolder(&item)?;
                 }
@@ -917,7 +930,7 @@ pub(crate) fn ask_file(owner: isize, start: Option<PathBuf>, mods: bool) -> Opti
 }
 
 /// Carpetas de Windows, de los programas de streaming y de esta app: ahí no hay ajustes de juegos.
-fn off_limits(path: &Path) -> bool {
+pub(crate) fn off_limits(path: &Path) -> bool {
     let p = path.to_string_lossy().to_lowercase().replace('/', "\\");
     let windows = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into()).to_lowercase();
     p.starts_with(&format!("{windows}\\")) || p.starts_with("\\\\") || ["\\obs-studio\\", "\\streamer tuner tool\\", "\\vr-stream-tuner\\"].iter().any(|x| p.contains(x))
@@ -940,7 +953,7 @@ pub async fn gamefiles_pick(exe: String, game: Option<String>, window: tauri::We
         let game = chosen(game);
         let now = x.current(&exe, game.as_ref());
         let start = start_folder(&x, now.as_deref(), game.as_ref()).or_else(|| game.as_ref().map(|g| g.dir.clone()));
-        let Some(path) = ask_file(owner, start, false) else { return Ok(false) };
+        let Some(path) = ask_file(owner, start, Ask::Settings) else { return Ok(false) };
         if off_limits(&path) {
             return Err("gf_off_limits");
         }
@@ -1238,7 +1251,7 @@ mod tests {
         use windows::core::{w, PCWSTR};
         use windows::Win32::Foundation::{LPARAM, WPARAM};
         use windows::Win32::UI::WindowsAndMessaging::{FindWindowExW, GetWindowThreadProcessId, PostMessageW, WM_CLOSE};
-        let asked = std::thread::spawn(|| ask_file(0, Some(std::env::temp_dir()), false));
+        let asked = std::thread::spawn(|| ask_file(0, Some(std::env::temp_dir()), Ask::Settings));
         let mut seen = false;
         for _ in 0..50 {
             std::thread::sleep(std::time::Duration::from_millis(200));

@@ -13,6 +13,8 @@ pub struct Site {
     domain: String,
     name: String,
     mods: u64,
+    #[serde(skip)]
+    number: u64,
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -28,6 +30,14 @@ pub struct Found {
     updated: String,
     /// Solo para adultos: sale si el usuario lo pidió.
     adult: bool,
+    /// Solo en los paquetes: su nombre en la dirección, cuántos mods trae y cuánto ocupan.
+    slug: Option<String>,
+    count: u64,
+    bytes: u64,
+    /// Hay imagen: se pide con `modsearch_image`.
+    pic: bool,
+    #[serde(skip)]
+    image: String,
 }
 
 #[derive(Serialize, Debug)]
@@ -79,7 +89,7 @@ fn ask(query: &str, variables: Value) -> Result<Value, &'static str> {
 
 fn sites(v: &Value) -> Vec<Site> {
     let all = v["games"]["nodes"].as_array().into_iter().flatten();
-    all.map(|g| Site { domain: text(&g["domainName"]), name: text(&g["name"]), mods: g["modCount"].as_u64().unwrap_or(0) }).filter(|g| good_domain(&g.domain)).collect()
+    all.map(|g| Site { domain: text(&g["domainName"]), name: text(&g["name"]), mods: g["modCount"].as_u64().unwrap_or(0), number: g["id"].as_u64().or_else(|| g["id"].as_str()?.parse().ok()).unwrap_or(0) }).filter(|g| good_domain(&g.domain)).collect()
 }
 
 fn good_domain(d: &str) -> bool {
@@ -91,6 +101,49 @@ fn best_first(mut all: Vec<Site>, name: &str) -> Vec<Site> {
     let want = plain(name);
     all.sort_by_key(|s| (plain(&s.name) != want, std::cmp::Reverse(s.mods)));
     all
+}
+
+/// Las de adultos, siempre la versión borrosa.
+fn picture(m: &Value) -> String {
+    if m["adultContent"] == false {
+        let large = text(&m["thumbnailLargeUrl"]);
+        if large.is_empty() { text(&m["thumbnailUrl"]) } else { large }
+    } else {
+        text(&m["thumbnailLargeBlurredUrl"])
+    }
+}
+
+/// Direcciones de las imágenes de lo último que se buscó.
+static PICTURES: std::sync::Mutex<std::collections::BTreeMap<String, String>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+/// Las apunta y deja dicho cuáles hay. La pantalla no ve las direcciones.
+fn remember(site: &str, all: &mut [Found]) {
+    let mut p = PICTURES.lock().unwrap_or_else(|e| e.into_inner());
+    if p.len() > 2000 {
+        p.clear();
+    }
+    for f in all {
+        f.pic = !f.image.is_empty();
+        if f.pic {
+            p.insert(f.slug.clone().unwrap_or_else(|| format!("{site}/{}", f.id)), std::mem::take(&mut f.image));
+        }
+    }
+}
+
+/// Vacía si no hay.
+#[tauri::command]
+pub async fn modsearch_image(key: String) -> tauri::ipc::Response {
+    let url = PICTURES.lock().unwrap_or_else(|e| e.into_inner()).get(&key).cloned();
+    let bytes = tauri::async_runtime::spawn_blocking(move || crate::net::image(&url?)).await;
+    tauri::ipc::Response::new(bytes.ok().flatten().unwrap_or_default())
+}
+
+/// Imagen de un mod bajado de Nexus, por el número que lleva su archivo.
+pub(crate) fn picture_of(game: &str, id: u64) -> Option<Vec<u8>> {
+    let site = find_games(game).ok()?.into_iter().next()?.number;
+    let filter = json!({ "gameId": [{ "value": site.to_string(), "op": "EQUALS" }], "modId": [{ "value": id.to_string(), "op": "EQUALS" }] });
+    let v = ask("query($f:ModsFilter){mods(filter:$f,count:1){nodes{adultContent thumbnailUrl thumbnailLargeUrl thumbnailLargeBlurredUrl}}}", json!({ "f": filter })).ok()?;
+    crate::net::image(&picture(&v["mods"]["nodes"][0]))
 }
 
 fn mods(v: &Value, adult: bool) -> (u64, Vec<Found>) {
@@ -107,26 +160,68 @@ fn mods(v: &Value, adult: bool) -> (u64, Vec<Found>) {
                 likes: m["endorsements"].as_u64().unwrap_or(0),
                 updated: text(&m["updatedAt"]).chars().take(10).collect(),
                 adult: m["adultContent"] == true,
+                slug: None,
+                count: 0,
+                bytes: 0,
+                pic: false,
+                image: picture(m),
             })
         })
         .collect();
     (v["mods"]["totalCount"].as_u64().unwrap_or(0), found)
 }
 
-fn search(name: &str, domain: Option<String>, words: &str, order: Order, page: u32, adult: bool) -> Result<Page, &'static str> {
+/// Paquetes: listas de mods que alguien preparó para usarse juntos.
+fn packs(v: &Value, adult: bool) -> (u64, Vec<Found>) {
+    let all = v["collectionsV2"]["nodes"].as_array().into_iter().flatten();
+    let found = all
+        .filter_map(|m| {
+            let last = &m["latestPublishedRevision"];
+            let number = |v: &Value| v.as_u64().or_else(|| v.as_str()?.parse().ok()).unwrap_or(0);
+            let slug = text(&m["slug"]);
+            let risky = last["adultContent"] != false;
+            (m["collectionStatus"] == "listed" && good_domain(&slug) && (adult || !risky)).then(|| Found {
+                id: 0,
+                name: text(&m["name"]),
+                summary: text(&m["summary"]).chars().take(300).collect(),
+                author: text(&m["user"]["name"]),
+                version: String::new(),
+                downloads: number(&m["totalDownloads"]),
+                likes: number(&m["endorsements"]),
+                updated: text(&m["updatedAt"]).chars().take(10).collect(),
+                adult: risky,
+                slug: Some(slug),
+                count: number(&last["modCount"]),
+                bytes: number(&last["totalSize"]),
+                pic: false,
+                // Nexus no da una versión borrosa de las de adultos: esas van sin imagen.
+                image: if risky { String::new() } else { text(&m["tileImage"]["thumbnailUrl"]) },
+            })
+        })
+        .collect();
+    (v["collectionsV2"]["totalCount"].as_u64().unwrap_or(0), found)
+}
+
+fn find_games(name: &str) -> Result<Vec<Site>, &'static str> {
     let mut games = Vec::new();
     for s in spellings(name) {
-        let v = ask("query($f:GamesSearchFilter){games(filter:$f,count:12){nodes{name domainName modCount}}}", json!({ "f": { "name": [{ "value": s, "op": "WILDCARD" }] } }))?;
+        let v = ask("query($f:GamesSearchFilter){games(filter:$f,count:12){nodes{id name domainName modCount}}}", json!({ "f": { "name": [{ "value": s, "op": "WILDCARD" }] } }))?;
         games = best_first(sites(&v), name);
         if !games.is_empty() {
             break;
         }
     }
+    Ok(games)
+}
+
+fn search(name: &str, domain: Option<String>, words: &str, order: Order, page: u32, adult: bool, bundles: bool) -> Result<Page, &'static str> {
+    let mut games = find_games(name)?;
     if let Some(at) = domain.and_then(|d| games.iter().position(|g| g.domain == d)) {
         games[..=at].rotate_right(1);
     }
     let Some(game) = games.first() else { return Ok(Page { games, total: 0, mods: vec![] }) };
-    let mut filter = json!({ "gameDomainName": [{ "value": game.domain, "op": "EQUALS" }] });
+    let mut filter = json!({});
+    filter[if bundles { "gameDomain" } else { "gameDomainName" }] = json!([{ "value": game.domain, "op": "EQUALS" }]);
     if !adult {
         filter["adultContent"] = json!([{ "value": false, "op": "EQUALS" }]);
     }
@@ -139,17 +234,28 @@ fn search(name: &str, domain: Option<String>, words: &str, order: Order, page: u
         Order::Downloads => "downloads",
         Order::Updated => "updatedAt",
     };
+    if bundles {
+        filter["collectionStatus"] = json!([{ "value": "listed", "op": "EQUALS" }]);
+        let v = ask(
+            "query($f:CollectionsSearchFilter,$s:[CollectionsSearchSort!],$n:Int,$o:Int){collectionsV2(filter:$f,sort:$s,count:$n,offset:$o){totalCount nodes{slug name summary endorsements totalDownloads updatedAt collectionStatus tileImage{thumbnailUrl(size:med)} user{name} latestPublishedRevision{modCount totalSize adultContent}}}}",
+            json!({ "f": filter, "s": [{ by: { "direction": "DESC" } }], "n": PAGE, "o": page.min(50) * PAGE }),
+        )?;
+        let (total, mut mods) = packs(&v, adult);
+        remember(&game.domain, &mut mods);
+        return Ok(Page { games, total, mods });
+    }
     let v = ask(
-        "query($f:ModsFilter,$s:[ModsSort!],$n:Int,$o:Int){mods(filter:$f,sort:$s,count:$n,offset:$o){totalCount nodes{modId name summary author version downloads endorsements updatedAt status adultContent}}}",
+        "query($f:ModsFilter,$s:[ModsSort!],$n:Int,$o:Int){mods(filter:$f,sort:$s,count:$n,offset:$o){totalCount nodes{modId name summary author version downloads endorsements updatedAt status adultContent thumbnailUrl thumbnailLargeUrl thumbnailLargeBlurredUrl}}}",
         json!({ "f": filter, "s": [{ by: { "direction": "DESC" } }], "n": PAGE, "o": page.min(50) * PAGE }),
     )?;
-    let (total, mods) = mods(&v, adult);
+    let (total, mut mods) = mods(&v, adult);
+    remember(&game.domain, &mut mods);
     Ok(Page { games, total, mods })
 }
 
 #[tauri::command]
-pub async fn modsearch(game: String, site: Option<String>, words: String, order: Order, page: u32, adult: bool) -> Result<Page, String> {
-    let find = move || search(&crate::library::chosen(&game).ok_or("game_gone")?.name, site, &words, order, page, adult);
+pub async fn modsearch(game: String, site: Option<String>, words: String, order: Order, page: u32, adult: bool, bundles: bool) -> Result<Page, String> {
+    let find = move || search(&crate::library::chosen(&game).ok_or("game_gone")?.name, site, &words, order, page, adult, bundles);
     tauri::async_runtime::spawn_blocking(find).await.map_err(|_| "network")?.map_err(String::from)
 }
 
@@ -158,28 +264,113 @@ pub async fn modsearch(game: String, site: Option<String>, words: String, order:
 pub enum Place {
     /// Un mod encontrado.
     Mod { site: String, id: u64 },
+    /// Un paquete encontrado.
+    Pack { site: String, slug: String },
+    /// Una página que añadió el usuario.
+    Own { id: String },
     Workshop,
     Gamebanana,
     Nexus,
+    Moddb,
+    Curseforge,
+    Thunderstore,
+    Github,
+}
+
+fn encoded(name: &str) -> String {
+    name.chars().filter(|c| c.is_alphanumeric() || *c == ' ').collect::<String>().split_whitespace().map(|w| w.bytes().map(|b| if b.is_ascii_alphanumeric() { (b as char).to_string() } else { format!("%{b:02X}") }).collect::<String>()).collect::<Vec<_>>().join("%20")
 }
 
 /// La pantalla manda números y nombres; la dirección se escribe aquí.
 fn address(p: &Place, app: Option<&str>, name: &str) -> Option<String> {
-    let query: String = name.chars().filter(|c| c.is_alphanumeric() || *c == ' ').collect::<String>().split_whitespace().map(|w| w.bytes().map(|b| if b.is_ascii_alphanumeric() { (b as char).to_string() } else { format!("%{b:02X}") }).collect::<String>()).collect::<Vec<_>>().join("%20");
+    let query = encoded(name);
     match p {
         Place::Mod { site, id } => good_domain(site).then(|| format!("https://www.nexusmods.com/{site}/mods/{id}")),
         Place::Workshop => app.filter(|a| !a.is_empty() && a.bytes().all(|b| b.is_ascii_digit())).map(|a| format!("https://steamcommunity.com/app/{a}/workshop/")),
         Place::Gamebanana => Some(format!("https://gamebanana.com/search?_sSearchString={query}")),
+        Place::Pack { site, slug } => (good_domain(site) && good_domain(slug)).then(|| format!("https://www.nexusmods.com/games/{site}/collections/{slug}")),
+        Place::Own { .. } => None,
+        Place::Moddb => Some(format!("https://www.moddb.com/search?q={query}")),
+        Place::Curseforge => Some(format!("https://www.curseforge.com/search?search={query}")),
+        Place::Thunderstore => Some("https://thunderstore.io/".into()),
+        Place::Github => Some(format!("https://github.com/search?type=repositories&q={query}%20mod")),
         Place::Nexus => Some(format!("https://www.nexusmods.com/search/?gsearch={query}")),
     }
 }
 
 #[tauri::command]
-pub async fn modsearch_open(game: String, place: Place) -> Result<(), String> {
+pub async fn modsearch_open(game: String, place: Place, app: tauri::AppHandle) -> Result<(), String> {
     let g = crate::library::chosen(&game).ok_or("game_gone")?;
-    let url = address(&place, g.app.as_deref(), &g.name).ok_or("not_allowed")?;
+    let url = match &place {
+        Place::Own { id } => own_sites(&app).into_iter().find(|u| site_id(u) == *id).map(|u| u.replace("[juego]", &encoded(&g.name)).replace("[game]", &encoded(&g.name))),
+        _ => address(&place, g.app.as_deref(), &g.name),
+    }
+    .ok_or("not_allowed")?;
     let open = tauri::async_runtime::spawn_blocking(move || crate::commands::shell_open(&url)).await;
     if open.unwrap_or(false) { Ok(()) } else { Err("failed".into()) }
+}
+
+// ---------- Páginas del usuario ----------
+
+const MAX_SITES: usize = 30;
+
+#[derive(Serialize, Debug, PartialEq)]
+pub struct OwnSite {
+    id: String,
+    name: String,
+}
+
+fn sites_file(app: &tauri::AppHandle) -> std::path::PathBuf {
+    crate::mods::shelf(app).root().join("paginas.json")
+}
+
+fn own_sites(app: &tauri::AppHandle) -> Vec<String> {
+    let all: Vec<String> = std::fs::read(sites_file(app)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    all.into_iter().filter(|u| good_site(u).as_ref() == Some(u)).collect()
+}
+
+fn site_id(url: &str) -> String {
+    use sha2::{Digest, Sha256};
+    crate::mods::hex(&Sha256::digest(url))[..12].to_string()
+}
+
+/// Solo páginas web seguras. Sin «https://» se le pone.
+fn good_site(text: &str) -> Option<String> {
+    let t = text.trim();
+    let t = if t.contains("://") { t.to_string() } else { format!("https://{t}") };
+    let rest = t.strip_prefix("https://")?;
+    let host = rest.split(['/', '?', '#']).next()?;
+    let fine = host.contains('.') && !host.starts_with('.') && !host.ends_with('.') && host.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-');
+    (fine && t.len() <= 300 && !rest.chars().any(|c| c.is_whitespace() || c.is_control() || "\"'<>\\^`|".contains(c))).then_some(t)
+}
+
+fn shown(url: &str) -> OwnSite {
+    let host = url.trim_start_matches("https://").split(['/', '?', '#']).next().unwrap_or_default();
+    OwnSite { id: site_id(url), name: host.trim_start_matches("www.").to_string() }
+}
+
+#[tauri::command]
+pub async fn modsites(app: tauri::AppHandle) -> Vec<OwnSite> {
+    own_sites(&app).iter().map(|u| shown(u)).collect()
+}
+
+#[tauri::command]
+pub async fn modsites_add(address: String, app: tauri::AppHandle) -> Result<(), String> {
+    let url = good_site(&address).ok_or("mod_bad_site")?;
+    let mut all = own_sites(&app);
+    if all.len() >= MAX_SITES {
+        return Err("mod_bad_site".into());
+    }
+    if !all.contains(&url) {
+        all.push(url);
+    }
+    crate::store::write_json_atomic(&sites_file(&app), &all).map_err(|_| "failed".into())
+}
+
+#[tauri::command]
+pub async fn modsites_remove(id: String, app: tauri::AppHandle) -> Result<(), String> {
+    let all: Vec<String> = own_sites(&app).into_iter().filter(|u| site_id(u) != id).collect();
+    crate::store::write_json_atomic(&sites_file(&app), &all).map_err(|_| "failed".into())
 }
 
 #[cfg(test)]
@@ -188,7 +379,7 @@ mod tests {
 
     #[test]
     fn the_same_name_goes_first_and_names_are_shortened() {
-        let s = |n: &str, mods| Site { domain: "a".into(), name: n.into(), mods };
+        let s = |n: &str, mods| Site { domain: "a".into(), name: n.into(), mods, number: 0 };
         let l = best_first(vec![s("Silent Hill 2: Director's Cut", 900), s("Silent Hill 2 (2001)", 3), s("Silent Hill 2 (2024)", 371)], "SILENT HILL 2");
         assert_eq!(l[0].mods, 371);
         assert_eq!(spellings("Marvel’s Spider-Man™ Remastered"), ["Marvel's Spider-Man Remastered", "Marvel's Spider-Man"]);
@@ -217,10 +408,46 @@ mod tests {
     #[ignore]
     fn live_search() {
         for n in ["Silent Hill 2", "Persona 5 Royal", "Cyberpunk 2077", "RESIDENT EVIL 2", "NieR:Automata™", "Marvel’s Spider-Man Remastered"] {
-            let p = search(n, None, "", Order::Likes, 0, false).unwrap();
+            let p = search(n, None, "", Order::Likes, 0, false, false).unwrap();
             println!("{n}: {:?} · {} · {:?}", p.games.first(), p.total, p.mods.first().map(|m| &m.name));
             assert!(!p.mods.is_empty());
         }
-        assert!(!search("Silent Hill 2", None, "optimizer", Order::Downloads, 0, false).unwrap().mods.is_empty());
+        assert!(!search("Silent Hill 2", None, "optimizer", Order::Downloads, 0, false, false).unwrap().mods.is_empty());
+    }
+
+    #[test]
+    fn only_safe_sites_are_kept() {
+        assert_eq!(good_site(" www.ejemplo.com/mods?q=[juego] ").as_deref(), Some("https://www.ejemplo.com/mods?q=[juego]"));
+        for bad in ["http://a.com", "file:///c:/x", "https://a@b.com", "localhost", "a b.com", "javascript:alert(1)", "https://a.com/\"x", ""] {
+            assert_eq!(good_site(bad), None, "{bad}");
+        }
+        assert_eq!(shown("https://www.ejemplo.com/a").name, "ejemplo.com");
+    }
+
+    #[test]
+    fn adult_bundles_need_the_box() {
+        let p = |s: &str, adult: Value| json!({ "slug": s, "name": s, "collectionStatus": "listed", "latestPublishedRevision": { "modCount": 3, "totalSize": "99", "adultContent": adult } });
+        let v = json!({ "collectionsV2": { "totalCount": 3, "nodes": [p("a", json!(false)), p("b", json!(true)), p("c", Value::Null)] } });
+        let list = |adult| packs(&v, adult).1.into_iter().map(|f| f.name).collect::<Vec<_>>();
+        assert_eq!((list(false), list(true).len()), (vec!["a".to_string()], 3));
+        assert_eq!((packs(&v, false).1[0].count, packs(&v, false).1[0].bytes), (3, 99));
+        assert_eq!(address(&Place::Pack { site: "x".into(), slug: "ab1".into() }, None, "").as_deref(), Some("https://www.nexusmods.com/games/x/collections/ab1"));
+    }
+
+    #[test]
+    #[ignore]
+    fn live_bundles() {
+        for adult in [false, true] {
+            let p = search("Cyberpunk 2077", None, "", Order::Likes, 0, adult, true).unwrap();
+            println!("{} · {:?}", p.total, p.mods.iter().take(3).map(|m| (&m.name, m.count, m.adult)).collect::<Vec<_>>());
+            assert!(!p.mods.is_empty());
+            let m = search("Cyberpunk 2077", None, "", Order::Downloads, 0, adult, false).unwrap();
+            println!("con imagen: {} de {}, {} de {}", p.mods.iter().filter(|f| f.pic).count(), p.mods.len(), m.mods.iter().filter(|f| f.pic).count(), m.mods.len());
+        }
+        let urls: Vec<String> = PICTURES.lock().unwrap().values().cloned().collect();
+        let hosts: std::collections::BTreeSet<&str> = urls.iter().filter_map(|u| u.split('/').nth(2)).collect();
+        println!("{hosts:?} · {:?}", urls.iter().step_by(9).map(|u| crate::net::image(u).map(|b| b.len())).collect::<Vec<_>>());
+        println!("por número: {:?}", picture_of("Cyberpunk 2077", 107).map(|b| b.len()));
+        assert!(!search("Cyberpunk 2077", None, "graphics", Order::Updated, 0, false, true).unwrap().mods.is_empty());
     }
 }

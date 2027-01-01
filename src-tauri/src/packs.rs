@@ -2,6 +2,8 @@
 //! Antes de cambiar un archivo del juego guarda el original. Lo que hay en el juego es siempre
 //! «los originales, más los mods encendidos por orden», así que volver a vainilla es apagarlos todos.
 
+use crate::disks::{self, Kind};
+use crate::gamefiles::{ask_file, Ask};
 use crate::mods::{clean_up, go_on, hex, inner, key_of, list_files, sha_of, tell, why, Anticheat, Res, Shelf, Spot};
 use crate::store::write_json_atomic;
 use serde::{Deserialize, Serialize};
@@ -23,14 +25,32 @@ struct Pack {
     /// Rutas desde la carpeta del juego.
     files: Vec<String>,
     added: String,
+    /// Su carpeta dentro de la de los mods; vacía, la de su número.
+    folder: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 #[serde(default)]
 struct Placed {
+    /// Vacía si es un enlace.
     sha: String,
     by: String,
+    /// De dónde salió. Vacía en las listas de la 0.23.
+    from: PathBuf,
 }
+
+/// Un grupo de mods que se usan juntos.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+struct Profile {
+    id: String,
+    name: String,
+    /// Todos, por orden.
+    order: Vec<String>,
+    on: BTreeSet<String>,
+}
+
+const MAX_PROFILES: usize = 30;
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 #[serde(default)]
@@ -42,12 +62,80 @@ struct List {
     placed: BTreeMap<String, Placed>,
     /// Carpetas que no estaban antes.
     folders: BTreeSet<String>,
+    /// Enlaces en vez de copias.
+    links: bool,
+    /// Carpeta de los mods de este juego; `None`, la de la app.
+    place: Option<PathBuf>,
+    profiles: Vec<Profile>,
+    /// El perfil en uso: lo que se encienda o se ordene se guarda en él.
+    active: Option<String>,
+}
+
+impl List {
+    fn save_active(&mut self) {
+        let Some(p) = self.profiles.iter_mut().find(|p| Some(&p.id) == self.active.as_ref()) else { return };
+        p.order = self.mods.iter().map(|m| m.id.clone()).collect();
+        p.on = self.mods.iter().filter(|m| m.on).map(|m| m.id.clone()).collect();
+    }
+
+    fn wear(&mut self, id: &str) -> Res<()> {
+        let p = self.profiles.iter().find(|p| p.id == id).ok_or("mod_missing")?.clone();
+        // Los que se trajeron después de guardarlo van al final, apagados.
+        self.mods.sort_by_key(|m| p.order.iter().position(|o| *o == m.id).unwrap_or(usize::MAX));
+        self.mods.iter_mut().for_each(|m| m.on = p.on.contains(&m.id));
+        self.active = Some(p.id);
+        Ok(())
+    }
+}
+
+/// Lo último que eligió el usuario: vale para los juegos que aún no tienen mods.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+struct Wish {
+    links: bool,
+    /// Carpeta elegida; dentro hay una por juego.
+    library: Option<PathBuf>,
 }
 
 /// Los mods de un juego.
 struct Box {
     home: PathBuf,
     root: PathBuf,
+    /// Archivo con lo último que eligió el usuario.
+    wish: PathBuf,
+}
+
+/// Carpeta con ese nombre, o con un número detrás si ya hay otra.
+fn free_folder(parent: &Path, name: &str) -> PathBuf {
+    let clean: String = name.chars().map(|c| if c.is_control() || "<>:\"/\\|?*".contains(c) { ' ' } else { c }).take(60).collect();
+    let clean = clean.trim().trim_end_matches(['.', ' ']);
+    // Windows no admite algunos nombres, como «con» o «aux».
+    let stem = clean.split('.').next().unwrap_or_default().to_lowercase();
+    let taken = ["con", "prn", "aux", "nul"].contains(&stem.as_str()) || (stem.len() == 4 && (stem.starts_with("com") || stem.starts_with("lpt")));
+    let clean = if clean.is_empty() { "Mod".to_string() } else if taken { format!("{clean} mod") } else { clean.to_string() };
+    std::iter::once(clean.clone()).chain((2..).map(|n| format!("{clean} ({n})"))).map(|n| parent.join(n)).find(|p| std::fs::symlink_metadata(p).is_err()).unwrap_or_else(|| parent.join(&clean))
+}
+
+/// La misma ruta con las mayúsculas que ya tiene el archivo del juego: así se le deja igual.
+fn as_written(path: PathBuf) -> PathBuf {
+    let Some((dir, name)) = path.parent().zip(path.file_name()) else { return path };
+    let found = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.file_name()).find(|n| n.to_string_lossy().to_lowercase() == name.to_string_lossy().to_lowercase());
+    found.map_or(path.clone(), |n| dir.join(n))
+}
+
+fn clear(path: &Path) -> Res<()> {
+    match std::fs::remove_file(path) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(why(e)),
+        _ => Ok(()),
+    }
+}
+
+fn why_link(e: std::io::Error) -> &'static str {
+    match e.raw_os_error() {
+        Some(disks::NO_PRIVILEGE) => "mod_link_permission",
+        Some(1 | 50 | 1142) => "mod_link_disk",
+        _ => why(e),
+    }
 }
 
 fn is_config(name: &str) -> bool {
@@ -65,13 +153,16 @@ fn is_program(name: &str) -> bool {
 
 impl Box {
     fn new(shelf: &Shelf, root: &Path) -> Self {
-        Self { home: shelf.root().join("juegos").join(&hex(&Sha256::digest(key_of(root)))[..16]), root: root.to_path_buf() }
+        Self { home: shelf.root().join("juegos").join(&hex(&Sha256::digest(key_of(root)))[..16]), root: root.to_path_buf(), wish: shelf.root().join("lugar.json") }
     }
 
     fn list(&self) -> Res<List> {
         match std::fs::read(self.home.join("lista.json")) {
             Ok(b) => serde_json::from_slice(&b).map_err(|_| "mod_book"),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(List::default()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                let w: Wish = std::fs::read(&self.wish).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+                Ok(List { links: w.links, place: w.library.map(|l| self.own_folder(&l)), ..Default::default() })
+            }
             Err(_) => Err("mod_book"),
         }
     }
@@ -80,8 +171,25 @@ impl Box {
         write_json_atomic(&self.home.join("lista.json"), l).map_err(|_| "mod_book")
     }
 
-    fn store(&self, id: &str) -> PathBuf {
-        self.home.join("mods").join(id)
+    fn base(&self, l: &List) -> PathBuf {
+        l.place.clone().unwrap_or_else(|| self.home.join("mods"))
+    }
+
+    fn store(&self, l: &List, m: &Pack) -> PathBuf {
+        self.base(l).join(if m.folder.is_empty() { &m.id } else { &m.folder })
+    }
+
+    fn came_from(&self, p: &Placed, rel: &str) -> PathBuf {
+        if p.from.as_os_str().is_empty() { self.home.join("mods").join(&p.by).join(rel) } else { p.from.clone() }
+    }
+
+    /// Carpeta de este juego dentro de la elegida, sin mezclarse con otra que ya exista.
+    fn own_folder(&self, library: &Path) -> PathBuf {
+        free_folder(library, &self.root.file_name().unwrap_or_default().to_string_lossy())
+    }
+
+    fn image(&self, id: &str) -> PathBuf {
+        self.home.join("imagenes").join(id)
     }
 
     fn original(&self, key: &str) -> PathBuf {
@@ -128,15 +236,17 @@ impl Box {
         for (n, key) in all.into_iter().enumerate() {
             tell("copy", n as u64, total);
             let rel = want.get(&key).map_or(&key, |(_, r)| r).clone();
-            let path = self.root.join(&rel);
-            let now = sha_of(&path);
-            if now.is_none() && path.exists() {
+            let path = as_written(self.root.join(&rel));
+            let before = l.placed.get(&key).cloned();
+            // Un enlace nuestro no es del juego, aunque su disco no esté conectado.
+            let linked = before.as_ref().is_some_and(|b| disks::links_to(&path, &self.came_from(b, &rel)));
+            let now = if linked { None } else { sha_of(&path) };
+            if !linked && now.is_none() && path.exists() {
                 return Err("mod_in_use");
             }
-            let before = l.placed.get(&key).cloned();
             if let (Some(b), Some(now)) = (&before, &now) {
-                if *now != b.sha {
-                    let kept = self.store(&b.by).join(&rel);
+                let kept = self.came_from(b, &rel);
+                if *now != b.sha && sha_of(&kept).as_ref() != Some(now) {
                     if is_config(&key) && kept.exists() {
                         // El usuario cambió los ajustes del mod: se guardan con él.
                         std::fs::copy(&path, &kept).map_err(why)?;
@@ -148,22 +258,30 @@ impl Box {
                 }
             }
             if let Some((by, _)) = want.get(&key) {
-                let from = self.store(by).join(&rel);
-                let sha = sha_of(&from).ok_or("mod_missing")?;
-                if now.as_ref() != Some(&sha) {
-                    self.make_folders(l, &rel)?;
-                    std::fs::copy(&from, &path).map_err(why)?;
+                let m = l.mods.iter().find(|m| m.id == *by).ok_or("mod_missing")?;
+                let from = self.store(l, m).join(&rel);
+                if !from.is_file() {
+                    return Err("mod_missing");
                 }
-                l.placed.insert(key, Placed { sha, by: by.clone() });
+                let sha = if l.links { String::new() } else { sha_of(&from).ok_or("mod_missing")? };
+                let right = if l.links { disks::links_to(&path, &from) } else { !linked && now.as_ref() == Some(&sha) };
+                if !right {
+                    self.make_folders(l, &rel)?;
+                    // Escribir encima de un enlace cambiaría el mod guardado.
+                    clear(&path)?;
+                    if l.links { disks::link(&from, &path).map_err(why_link)? } else { std::fs::copy(&from, &path).map(|_| ()).map_err(why)? }
+                }
+                l.placed.insert(key, Placed { sha, by: by.clone(), from });
             } else {
                 if l.originals.get(&key) == Some(&true) {
                     let from = self.original(&key);
-                    if now.as_ref() != sha_of(&from).as_ref() {
+                    if linked || now.as_ref() != sha_of(&from).as_ref() {
+                        clear(&path)?;
                         path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::copy(&from, &path)).map_err(why)?;
                     }
                     let _ = std::fs::remove_file(from);
-                } else if now.is_some() {
-                    std::fs::remove_file(&path).map_err(why)?;
+                } else {
+                    clear(&path)?;
                 }
                 l.placed.remove(&key);
                 l.originals.remove(&key);
@@ -193,27 +311,39 @@ impl Box {
     /// Aplica el cambio y, si falla, vuelve a la lista de antes.
     fn change(&self, edit: impl FnOnce(&mut List) -> Res<()>) -> Res<()> {
         let mut l = self.list()?;
-        let old = l.mods.clone();
+        let old = l.clone();
         edit(&mut l)?;
+        l.save_active();
         self.apply(&mut l).inspect_err(|_| {
-            l.mods = old;
+            l.mods = old.mods;
+            l.profiles = old.profiles;
+            l.active = old.active;
             let _ = self.apply(&mut l);
         })
     }
 
-    fn add(&self, name: &str, from: &Path, files: &[(String, String)], added: String) -> Res<()> {
+    fn add(&self, name: &str, from: &Path, files: &[(String, String)], picture: PathBuf, added: String) -> Res<()> {
         let id = hex(&Sha256::digest(format!("{name}{added}{}", files.len())))[..12].to_string();
-        let store = self.store(&id);
-        let _ = std::fs::remove_dir_all(&store);
+        let now = self.list()?;
+        let store = free_folder(&self.base(&now), name);
+        let folder = store.file_name().unwrap_or_default().to_string_lossy().into_owned();
         for (n, (src, rel)) in files.iter().enumerate() {
             go_on()?;
             tell("store", n as u64, files.len() as u64);
             let to = store.join(rel);
             let (src, moved) = (from.join(src), to.parent().map_or(Ok(()), std::fs::create_dir_all));
-            moved.and_then(|()| std::fs::rename(&src, &to).or_else(|_| std::fs::copy(&src, &to).map(|_| ()))).map_err(why)?;
+            moved.and_then(|()| std::fs::rename(&src, &to).or_else(|_| std::fs::copy(&src, &to).map(|_| ()))).map_err(why).inspect_err(|_| {
+                let _ = std::fs::remove_dir_all(&store);
+            })?;
         }
-        let pack = Pack { id, name: name.into(), on: true, files: files.iter().map(|f| f.1.clone()).collect(), added };
+        if picture.is_file() {
+            let to = self.image(&id);
+            let _ = to.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::copy(picture, to));
+        }
+        let pack = Pack { id, name: name.into(), on: true, files: files.iter().map(|f| f.1.clone()).collect(), added, folder };
         self.change(|l| {
+            // La carpeta de un juego nuevo se decide una sola vez.
+            l.place = now.place;
             l.mods.push(pack);
             Ok(())
         })
@@ -225,10 +355,72 @@ impl Box {
     fn remove(&self, id: &str) -> Res<()> {
         self.switch(id, false)?;
         let mut l = self.list()?;
+        let gone: Vec<PathBuf> = l.mods.iter().filter(|m| m.id == id).map(|m| self.store(&l, m)).collect();
         l.mods.retain(|m| m.id != id);
+        for p in &mut l.profiles {
+            p.order.retain(|o| o != id);
+            p.on.remove(id);
+        }
         self.keep(&l)?;
-        let _ = std::fs::remove_dir_all(self.store(id));
+        let _ = std::fs::remove_file(self.image(id));
+        for dir in gone {
+            let _ = std::fs::remove_dir_all(dir);
+        }
         Ok(())
+    }
+
+    /// Cambia de copias a enlaces, o de carpeta. Lo guardado en la de antes se borra al final.
+    fn relocate(&self, links: bool, place: Option<PathBuf>) -> Res<()> {
+        let mut l = self.list()?;
+        // Antes, lo que el usuario haya cambiado en los ajustes de sus mods.
+        self.apply(&mut l)?;
+        let old = l.clone();
+        let (from, to) = (self.base(&l), place.clone().unwrap_or_else(|| self.home.join("mods")));
+        let moving = from != to;
+        let undo = |made: &[PathBuf]| made.iter().for_each(|d| drop(std::fs::remove_dir_all(d)));
+        let mut made = Vec::new();
+        if moving {
+            let mut all = Vec::new();
+            for m in &mut l.mods {
+                let was = self.store(&old, m);
+                let dir = free_folder(&to, &m.name);
+                m.folder = dir.file_name().unwrap_or_default().to_string_lossy().into_owned();
+                // Se reserva ya: dos mods pueden llamarse igual.
+                made.push(dir.clone());
+                std::fs::create_dir_all(&dir).map_err(why).inspect_err(|_| undo(&made))?;
+                all.extend(m.files.iter().map(|f| (was.join(f), dir.join(f))));
+            }
+            for (n, (a, b)) in all.iter().enumerate() {
+                tell("store", n as u64, all.len() as u64);
+                let copied = go_on().and_then(|()| {
+                    b.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::hard_link(a, b).or_else(|_| std::fs::copy(a, b).map(|_| ()))).map_err(|e| if a.is_file() { why(e) } else { "mod_missing" })
+                });
+                copied.inspect_err(|_| undo(&made))?;
+            }
+        }
+        l.links = links;
+        l.place = place;
+        self.apply(&mut l).inspect_err(|_| {
+            l.mods = old.mods.clone();
+            l.links = old.links;
+            l.place = old.place.clone();
+            if self.apply(&mut l).is_ok() {
+                undo(&made);
+            }
+        })?;
+        if moving {
+            for m in &old.mods {
+                let _ = std::fs::remove_dir_all(self.store(&old, m));
+            }
+            let _ = std::fs::remove_dir(from);
+        }
+        Ok(())
+    }
+
+    fn whereabouts(&self, l: &List, symlinks: bool) -> Where {
+        let base = self.base(l);
+        let same = disks::volume(&self.root).is_some_and(|v| disks::volume(&base) == Some(v));
+        Where { links: l.links, app: l.place.is_none(), folder: base.to_string_lossy().into_owned(), game_disk: disks::kind(&self.root), mods_disk: disks::kind(&base), same, symlinks }
     }
 
     fn switch(&self, id: &str, on: bool) -> Res<()> {
@@ -249,9 +441,36 @@ impl Box {
 
     fn vanilla(&self) -> Res<()> {
         self.change(|l| {
+            // El perfil en uso se queda como estaba, para volver a él.
+            l.active = None;
             l.mods.iter_mut().for_each(|m| m.on = false);
             Ok(())
         })
+    }
+
+    /// Nuevo, con los mods tal como están ahora.
+    fn new_profile(&self, name: &str) -> Res<()> {
+        let mut l = self.list()?;
+        let name: String = name.trim().chars().take(40).collect();
+        if name.is_empty() || l.profiles.len() >= MAX_PROFILES {
+            return Err("invalid_value");
+        }
+        if l.profiles.iter().any(|p| p.name.to_lowercase() == name.to_lowercase()) {
+            return Err("mod_same_name");
+        }
+        let id = (1..).map(|n| format!("p{n}")).find(|i| l.profiles.iter().all(|p| p.id != *i)).unwrap_or_default();
+        l.profiles.push(Profile { id: id.clone(), name, ..Default::default() });
+        l.active = Some(id);
+        l.save_active();
+        self.keep(&l)
+    }
+
+    /// Los mods se quedan como están.
+    fn drop_profile(&self, id: &str) -> Res<()> {
+        let mut l = self.list()?;
+        l.profiles.retain(|p| p.id != id);
+        l.active = l.active.filter(|a| a != id);
+        self.keep(&l)
     }
 
     fn rows(&self) -> Res<Vec<Row>> {
@@ -267,6 +486,7 @@ impl Box {
                 replaced: mine.iter().filter(|k| l.originals.get(*k) == Some(&true)).count(),
                 beaten_by: l.mods[i + 1..].iter().filter(|o| m.on && o.on && o.files.iter().any(|f| mine.contains(&f.to_lowercase()))).map(|o| o.name.clone()).collect(),
                 configs: m.files.iter().filter(|f| is_config(f) && !is_doc(f)).take(SHOWN).cloned().collect(),
+                picture: self.image(&m.id).is_file(),
                 broken: m.on && m.files.iter().any(|f| !self.root.join(f).is_file()),
             }
         });
@@ -490,6 +710,7 @@ fn write_one(name: &str, r: &mut (impl std::io::Read + ?Sized), to: &Path, done:
 #[derive(Serialize, Debug)]
 pub struct Preview {
     name: String,
+    picture: bool,
     /// Si no está vacía, hay que elegir una antes de seguir.
     parts: Vec<String>,
     part: Option<String>,
@@ -569,6 +790,7 @@ fn preview(shelf: &Shelf, spot: &Spot, part: Option<String>) -> Res<Preview> {
     });
     Ok(Preview {
         name: w.name,
+        picture: dir.join("imagen").is_file(),
         programs: inside.iter().filter(|f| is_program(f)).count(),
         guided: files.iter().any(|f| f.to_lowercase().ends_with("fomod\\moduleconfig.xml")),
         tool: better(&spot.root, &spot.name, &files),
@@ -594,11 +816,46 @@ fn bring(shelf: &Shelf, spot: &Spot, file: &Path) -> Res<Preview> {
             return Err("mod_damaged");
         }
         write_json_atomic(&dir.join("archivo.json"), &Waiting { name: nice_name(file), game: key_of(&spot.root) }).map_err(why)?;
+        if let Some(b) = picture_inside(&inside, &all).or_else(|| {
+            tell("image", 0, 0);
+            crate::modsearch::picture_of(&spot.name, nexus_id(file)?)
+        }) {
+            let _ = std::fs::write(dir.join("imagen"), b);
+        }
         preview(shelf, spot, None)
     });
     done.inspect_err(|_| {
         let _ = std::fs::remove_dir_all(&dir);
     })
+}
+
+const MAX_PICTURE: u64 = 8_000_000;
+
+fn small_picture(p: &Path) -> Option<Vec<u8>> {
+    (p.metadata().ok()?.len() <= MAX_PICTURE).then(|| std::fs::read(p).ok())?.filter(|b| crate::net::is_picture(b))
+}
+
+/// La que el autor metió para enseñar el mod, no una textura del juego.
+fn picture_inside(dir: &Path, files: &[String]) -> Option<Vec<u8>> {
+    let score = |f: &str| {
+        let (f, name) = (f.to_lowercase(), f.rsplit('\\').next().unwrap_or(f).to_lowercase());
+        let image = [".jpg", ".jpeg", ".png", ".webp"].iter().any(|e| name.ends_with(e));
+        let shows = ["preview", "thumb", "screenshot", "cover", "banner"].iter().any(|w| name.contains(w)) || f.contains("fomod\\");
+        image.then_some(if shows { 0 } else { 1 + f.matches('\\').count() }).filter(|s| *s <= 2)
+    };
+    let mut all: Vec<(usize, &String)> = files.iter().filter_map(|f| Some((score(f)?, f))).collect();
+    all.sort();
+    all.into_iter().take(5).find_map(|(_, f)| small_picture(&dir.join(f)))
+}
+
+/// Número del mod en los archivos de Nexus: «nombre-NÚMERO-versión-fecha».
+fn nexus_id(file: &Path) -> Option<u64> {
+    let stem = file.file_stem()?.to_string_lossy().into_owned();
+    let words: Vec<&str> = stem.split('-').collect();
+    let number = |w: &&str| !w.is_empty() && w.bytes().all(|b| b.is_ascii_digit());
+    // Acaban con la fecha en segundos; sin ella, no son de Nexus.
+    words.last().filter(|w| number(w) && w.len() == 10)?;
+    words[..words.len() - 1].iter().skip(1).find(|w| number(w))?.parse().ok()
 }
 
 /// «Mejor luz-1234-1-0-1712345678.zip» → «Mejor luz».
@@ -624,11 +881,37 @@ pub struct Row {
     /// Mods posteriores que le ganan en algún archivo.
     beaten_by: Vec<String>,
     configs: Vec<String>,
+    picture: bool,
     broken: bool,
+}
+
+/// Dónde se guardan los mods de un juego y cómo llegan a él.
+#[derive(Serialize, Debug)]
+pub struct Where {
+    links: bool,
+    /// En la carpeta de la app.
+    app: bool,
+    folder: String,
+    game_disk: Option<Kind>,
+    mods_disk: Option<Kind>,
+    same: bool,
+    /// Windows deja crear enlaces simbólicos.
+    symlinks: bool,
+}
+
+#[derive(Serialize, Debug)]
+pub struct Named {
+    id: String,
+    name: String,
+    /// Mods encendidos.
+    count: usize,
 }
 
 #[derive(Serialize, Debug)]
 pub struct Packs {
+    place: Where,
+    profiles: Vec<Named>,
+    active: Option<String>,
     mods: Vec<Row>,
     /// Algo puesto por la app: se puede volver a vainilla.
     changed: bool,
@@ -639,8 +922,11 @@ pub struct Packs {
 #[tauri::command]
 pub async fn packs_list(game: String, exe: String, app: AppHandle) -> Result<Packs, String> {
     crate::mods::look_at(app, game, exe, |shelf, spot| {
-        let mods = Box::new(shelf, &spot.root).rows()?;
-        Ok(Packs { changed: mods.iter().any(|m| m.on) || !shelf.placed_in(&spot.root).is_empty(), tool: better(&spot.root, &spot.name, &[]), anticheat: spot.anticheat_now(shelf), mods })
+        let b = Box::new(shelf, &spot.root);
+        let mods = b.rows()?;
+        let l = b.list()?;
+        let profiles = l.profiles.iter().map(|p| Named { id: p.id.clone(), name: p.name.clone(), count: p.on.len() }).collect();
+        Ok(Packs { profiles, active: l.active.clone(), place: b.whereabouts(&l, disks::symlinks_allowed(shelf.root())), changed: mods.iter().any(|m| m.on) || !shelf.placed_in(&spot.root).is_empty(), tool: better(&spot.root, &spot.name, &[]), anticheat: spot.anticheat_now(shelf), mods })
     })
     .await
 }
@@ -650,7 +936,7 @@ pub async fn packs_list(game: String, exe: String, app: AppHandle) -> Result<Pac
 pub async fn packs_pick(game: String, exe: String, window: tauri::WebviewWindow, app: AppHandle) -> Result<Option<Preview>, String> {
     let owner = window.hwnd().map(|h| h.0 as isize).unwrap_or(0);
     let downloads = std::env::var_os("USERPROFILE").map(|p| PathBuf::from(p).join("Downloads")).filter(|p| p.is_dir());
-    let picked = tauri::async_runtime::spawn_blocking(move || crate::gamefiles::ask_file(owner, downloads, true)).await.map_err(|_| "mod_failed")?;
+    let picked = tauri::async_runtime::spawn_blocking(move || ask_file(owner, downloads, Ask::Mod)).await.map_err(|_| "mod_failed")?;
     let Some(file) = picked else { return Ok(None) };
     crate::mods::change(app, game, exe, move |shelf, spot| bring(shelf, spot, &file).map(Some)).await
 }
@@ -679,8 +965,11 @@ fn add(shelf: &Shelf, spot: &Spot, name: &str, part: Option<String>, folder: &st
     let inside: Vec<String> = part.as_ref().map_or(files.clone(), |p| files.iter().filter_map(|f| f.strip_prefix(&format!("{p}\\"))).map(String::from).collect());
     let exe_dir = spot.dir.strip_prefix(&spot.root).map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
     let strip = plan(&inside, &exe_dir, &game_folders(&spot.root), &spot.root.file_name().unwrap_or_default().to_string_lossy()).strip;
-    Box::new(shelf, &spot.root).add(&name, &content, &pairs(&files, part.as_deref(), &strip, folder), chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string())?;
-    let _ = std::fs::remove_dir_all(waiting(shelf));
+    Box::new(shelf, &spot.root).add(&name, &content, &pairs(&files, part.as_deref(), &strip, folder), waiting(shelf).join("imagen"), chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string())?;
+    // Si traía varias carpetas, las demás esperan por si también las quiere.
+    if part.is_none() {
+        let _ = std::fs::remove_dir_all(waiting(shelf));
+    }
     Ok(())
 }
 
@@ -691,6 +980,38 @@ pub async fn packs_add(game: String, exe: String, name: String, part: Option<Str
         add(shelf, spot, &name, part, &folder)
     })
     .await
+}
+
+/// Ninguno de esos mods pisa a OptiScaler, DLSS Enabler o RenoDX puestos desde la app.
+fn no_clash(shelf: &Shelf, spot: &Spot, l: &List, pick: impl Fn(&Pack) -> bool) -> Res<()> {
+    let ours: BTreeSet<String> = shelf.placed_in(&spot.root).iter().map(|p| p.to_lowercase()).collect();
+    if l.mods.iter().any(|m| pick(m) && m.files.iter().any(|f| ours.contains(&f.to_lowercase()))) { Err("mod_clash") } else { Ok(()) }
+}
+
+/// Cambia al perfil elegido: apaga unos mods y enciende otros.
+#[tauri::command]
+pub async fn packs_wear(game: String, exe: String, id: String, accept: bool, app: AppHandle) -> Result<(), String> {
+    crate::mods::change(app, game, exe, move |shelf, spot| {
+        let b = Box::new(shelf, &spot.root);
+        let l = b.list()?;
+        let on = l.profiles.iter().find(|p| p.id == id).ok_or("mod_missing")?.on.clone();
+        if !on.is_empty() {
+            spot.accepted(shelf, accept)?;
+        }
+        no_clash(shelf, spot, &l, |m| on.contains(&m.id))?;
+        b.change(|l| l.wear(&id))
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn packs_profile_new(game: String, exe: String, name: String, app: AppHandle) -> Result<(), String> {
+    crate::mods::change(app, game, exe, move |shelf, spot| Box::new(shelf, &spot.root).new_profile(&name)).await
+}
+
+#[tauri::command]
+pub async fn packs_profile_drop(game: String, exe: String, id: String, app: AppHandle) -> Result<(), String> {
+    crate::mods::change(app, game, exe, move |shelf, spot| Box::new(shelf, &spot.root).drop_profile(&id)).await
 }
 
 #[derive(Deserialize, Clone, Copy)]
@@ -710,10 +1031,7 @@ pub async fn packs_do(game: String, exe: String, id: String, act: Act, accept: b
         match act {
             Act::On => {
                 spot.accepted(shelf, accept)?;
-                let ours: BTreeSet<String> = shelf.placed_in(&spot.root).iter().map(|p| p.to_lowercase()).collect();
-                if b.list()?.mods.iter().any(|m| m.id == id && m.files.iter().any(|f| ours.contains(&f.to_lowercase()))) {
-                    return Err("mod_clash");
-                }
+                no_clash(shelf, spot, &b.list()?, |m| m.id == id)?;
                 b.switch(&id, true)
             }
             Act::Off => b.switch(&id, false),
@@ -735,20 +1053,132 @@ pub async fn packs_vanilla(game: String, exe: String, app: AppHandle) -> Result<
     .await
 }
 
+/// Imagen de un mod; sin número, la del que se está añadiendo. Vacía si no hay.
+#[tauri::command]
+pub async fn packs_image(game: String, exe: String, id: String, app: AppHandle) -> Result<tauri::ipc::Response, String> {
+    crate::mods::look_at(app, game, exe, move |shelf, spot| {
+        let b = Box::new(shelf, &spot.root);
+        let path = if id.is_empty() {
+            waiting(shelf).join("imagen")
+        } else {
+            b.image(&b.list()?.mods.iter().find(|m| m.id == id).ok_or("mod_missing")?.id)
+        };
+        Ok(tauri::ipc::Response::new(small_picture(&path).unwrap_or_default()))
+    })
+    .await
+}
+
+/// El usuario pone su propia imagen a un mod. `false` si cierra el explorador.
+#[tauri::command]
+pub async fn packs_image_pick(game: String, exe: String, id: String, window: tauri::WebviewWindow, app: AppHandle) -> Result<bool, String> {
+    let owner = window.hwnd().map(|h| h.0 as isize).unwrap_or(0);
+    let picked = tauri::async_runtime::spawn_blocking(move || ask_file(owner, None, Ask::Picture)).await.map_err(|_| "mod_failed")?;
+    let Some(file) = picked else { return Ok(false) };
+    crate::mods::look_at(app, game, exe, move |shelf, spot| {
+        let b = Box::new(shelf, &spot.root);
+        let l = b.list()?;
+        let m = l.mods.iter().find(|m| m.id == id).ok_or("mod_missing")?;
+        let (bytes, to) = (small_picture(&file).ok_or("mod_bad_picture")?, b.image(&m.id));
+        to.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(to, bytes)).map_err(why)?;
+        Ok(true)
+    })
+    .await
+}
+
 /// Abre en el Bloc de notas un archivo de ajustes de un mod puesto.
 #[tauri::command]
 pub async fn packs_config(game: String, exe: String, id: String, file: String, app: AppHandle) -> Result<(), String> {
     crate::mods::look_at(app, game, exe, move |shelf, spot| {
         let b = Box::new(shelf, &spot.root);
-        let m = b.list()?.mods.into_iter().find(|m| m.id == id).ok_or("mod_missing")?;
+        let l = b.list()?;
+        let m = l.mods.iter().find(|m| m.id == id).ok_or("mod_missing")?;
         let rel = m.files.iter().find(|f| **f == file && is_config(f)).ok_or("invalid_value")?;
-        let path = if m.on { b.root.join(rel) } else { b.store(&m.id).join(rel) };
+        let path = if m.on { b.root.join(rel) } else { b.store(&l, m).join(rel) };
         if !path.is_file() {
             return Err("mod_missing");
         }
         std::process::Command::new("notepad.exe").arg(path).spawn().map(|_| ()).map_err(why)
     })
     .await
+}
+
+/// Carpeta señalada que espera a que el usuario la confirme.
+static PICKED: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new(None);
+
+/// Vale como carpeta de mods: fuera del juego y de Windows, y se puede escribir.
+fn good_library(dir: &Path, spot: &Spot) -> Res<PathBuf> {
+    // La raíz de un disco no: se llenaría de carpetas sueltas.
+    let dir = if dir.parent().is_none() { dir.join("Mods") } else { dir.to_path_buf() };
+    let inside = format!("{}\\", key_of(&dir)).starts_with(&format!("{}\\", key_of(&spot.root)));
+    if inside || crate::gamefiles::off_limits(&dir.join("x")) {
+        return Err("mod_bad_folder");
+    }
+    std::fs::create_dir_all(&dir).map_err(why)?;
+    let probe = dir.join("prueba-de-escritura.tmp");
+    std::fs::write(&probe, b"").map_err(why)?;
+    let _ = std::fs::remove_file(probe);
+    Ok(dir)
+}
+
+/// El usuario elige dónde guardar sus mods. Aún no mueve nada.
+#[tauri::command]
+pub async fn packs_place_pick(game: String, exe: String, window: tauri::WebviewWindow, app: AppHandle) -> Result<Option<Where>, String> {
+    let owner = window.hwnd().map(|h| h.0 as isize).unwrap_or(0);
+    let picked = tauri::async_runtime::spawn_blocking(move || ask_file(owner, None, Ask::Folder)).await.map_err(|_| "mod_failed")?;
+    let Some(dir) = picked else { return Ok(None) };
+    crate::mods::look_at(app, game, exe, move |shelf, spot| {
+        let dir = good_library(&dir, spot)?;
+        let b = Box::new(shelf, &spot.root);
+        let l = List { place: Some(b.own_folder(&dir)), ..b.list()? };
+        *PICKED.lock().unwrap_or_else(|e| e.into_inner()) = Some(dir);
+        Ok(Some(b.whereabouts(&l, disks::symlinks_allowed(shelf.root()))))
+    })
+    .await
+}
+
+#[derive(Deserialize, Clone, Copy, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum To {
+    Keep,
+    App,
+    Picked,
+}
+
+fn settle(shelf: &Shelf, spot: &Spot, links: bool, to: To, picked: Option<PathBuf>) -> Res<()> {
+    let b = Box::new(shelf, &spot.root);
+    let now = b.list()?;
+    let library = match to {
+        To::Keep => now.place.as_ref().and_then(|p| p.parent()).map(Path::to_path_buf),
+        To::App => None,
+        To::Picked => Some(good_library(&picked.ok_or("invalid_value")?, spot)?),
+    };
+    let place = match (to, &library) {
+        (To::Keep, _) => now.place.clone(),
+        (_, Some(l)) => Some(b.own_folder(l)),
+        _ => None,
+    };
+    if links {
+        // Se comprueba antes de tocar el juego.
+        let w = b.whereabouts(&List { place: place.clone(), ..Default::default() }, disks::symlinks_allowed(shelf.root()));
+        if !w.symlinks && !w.same {
+            return Err("mod_link_permission");
+        }
+    }
+    b.relocate(links, place)?;
+    write_json_atomic(&b.wish, &Wish { links, library }).map_err(|_| "mod_book")
+}
+
+#[tauri::command]
+pub async fn packs_place_set(game: String, exe: String, links: bool, to: To, app: AppHandle) -> Result<(), String> {
+    let picked = PICKED.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    crate::mods::change(app, game, exe, move |shelf, spot| settle(shelf, spot, links, to, picked)).await
+}
+
+/// Página de Windows donde el usuario activa el modo de desarrollador.
+#[tauri::command]
+pub async fn packs_developers() -> Result<(), String> {
+    let open = tauri::async_runtime::spawn_blocking(|| crate::commands::shell_open("ms-settings:developers")).await;
+    if open.unwrap_or(false) { Ok(()) } else { Err("failed".into()) }
 }
 
 #[tauri::command]

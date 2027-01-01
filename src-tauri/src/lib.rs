@@ -16,7 +16,8 @@ pub mod modcfg;
 pub mod model;
 pub mod mods;
 pub mod modsearch;
-pub mod packs;
+pub mod disks;
+mod packs;
 pub mod modstate;
 pub mod net;
 pub mod obs_commands;
@@ -200,7 +201,19 @@ pub fn run() {
             packs::packs_vanilla,
             packs::packs_config,
             packs::packs_tool,
+            packs::packs_image,
+            packs::packs_image_pick,
+            modsearch::modsearch_image,
+            packs::packs_wear,
+            packs::packs_profile_new,
+            packs::packs_profile_drop,
+            packs::packs_place_pick,
+            packs::packs_place_set,
+            packs::packs_developers,
             modsearch::modsearch,
+            modsearch::modsites,
+            modsearch::modsites_add,
+            modsearch::modsites_remove,
             modsearch::modsearch_open,
             gamefiles::gamefiles_list,
             gamefiles::gamefiles_pick,

@@ -9,6 +9,7 @@
 **Reglas:** cada consejo sale de algo medido; ningún cambio se hace sin permiso ni sin copia; solo se comparten resultados con tu permiso.
 
 ### Hecho
+- Mods: imágenes, perfiles, copias o enlaces, paquetes y más páginas (0.24).
 - Mods por juego: OptiScaler, DLSS Enabler, RenoDX, buscador, tus mods y vuelta a vainilla (0.23).
 - Nuevo diseño: bienvenida, tres pantallas de Inicio, colores y botón para optimizar cada juego (0.21).
 - Ajustes de juegos con archivos sencillos, elegir el archivo a mano y FPS sin RivaTuner (0.22).
@@ -41,6 +42,7 @@
 - Pruebas automáticas en cada cambio publicado.
 
 ### Falta comprobar con uso real
+- Enlaces entre dos discos (piden el modo de desarrollador de Windows).
 - OptiScaler, RenoDX y los mods propios dentro de la partida, el instalador de DLSS Enabler y los .rar.
 - El botón «Optimizar este juego», visto dentro de la partida.
 - Los 32 ajustes de NVIDIA que piden permiso de administrador, y los ocultos dentro de la partida.
@@ -60,6 +62,7 @@
 **Rules:** every suggestion comes from something measured; nothing changes without permission and a backup; results are only shared with your permission.
 
 ### Done
+- Mods: images, profiles, copies or links, packs and more sites (0.24).
 - Mods per game: OptiScaler, DLSS Enabler, RenoDX, search, your own mods and back to vanilla (0.23).
 - New design: welcome, three Home screens, colors and a button to optimize each game (0.21).
 - Settings of games with simple files, picking the file by hand and FPS without RivaTuner (0.22).
@@ -92,6 +95,7 @@
 - Automatic tests on every published change.
 
 ### Still to be checked in real use
+- Links between two disks (they need Windows developer mode).
 - OptiScaler, RenoDX and your own mods inside a game, the DLSS Enabler installer and .rar files.
 - The “Optimize this game” button, seen inside the game.
 - The 32 NVIDIA settings that ask for administrator permission, and the hidden ones inside a game.

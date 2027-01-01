@@ -24,7 +24,7 @@
 - **Tus juegos instalados.** Búscalos por nombre, de Steam, Epic, GOG, Xbox y otras tiendas, y ajústalos sin abrirlos.
 - **Ajustes de NVIDIA por juego.** 110 ajustes explicados, también los que NVIDIA no enseña (Resizable BAR, Smooth Motion, RTX HDR…), con buscador, presets listos y los tuyos propios, con copia y vuelta atrás.
 - **Ajustes del juego.** Cambia texturas, sombras, límite de FPS y más en juegos de Unreal Engine y en Cyberpunk 2077, con presets, tus propias combinaciones o lo que usan otros con tu gráfica.
-- **Mods por juego.** Instala y quita OptiScaler, DLSS Enabler y RenoDX (HDR) con sus ajustes explicados, busca mods en Nexus Mods y trae los que bajes. Guarda los originales para volver a vainilla y avisa si el juego lleva antitrampas.
+- **Mods por juego.** Instala y quita OptiScaler, DLSS Enabler y RenoDX (HDR) con sus ajustes explicados, busca mods en Nexus Mods y trae los que bajes de cualquier página, con su imagen. Guárdalos en perfiles, por copia o por enlaces. Conserva los originales para volver a vainilla y avisa si el juego lleva antitrampas.
 - **Metas de FPS.** Elige una meta (60, 90, 120, 144, VR…) o crea el tuyo, también por juego. Te dice si lo cumples y qué lo impide: gráfica, VRAM, procesador, un límite puesto u OBS.
 - **Revisión antes de transmitir.** Un botón comprueba OBS, micrófono, disco, subida y programas, y te dice qué arreglar.
 - **Avisos durante el directo.** Si algo empeora, te avisa sin poner nada encima del juego.
@@ -54,7 +54,7 @@
 
 - No tiene cuentas ni publicidad.
 - **Compartir resultados es voluntario** y está apagado hasta que aceptas. Si aceptas, envía el juego, tu gráfica, procesador, memoria y gafas, los ajustes del directo o del juego (resolución, gráficos, escalado y si usas mods), cómo fue y tu opinión de los perfiles de la comunidad. Nunca tu nombre, canal, claves, archivos ni los nombres y apuntes de tus perfiles. Puedes ver antes qué se envía y borrarlo después. Los datos los recibe un servidor en Cloudflare, con el código en [`servidor/`](servidor/), que añade el día en que llegan; tu dirección de internet se usa solo para frenar abusos y no se guarda. Se publican en la rama [`datos`](../../tree/datos) solo los ajustes con al menos 3 equipos.
-- Solo se conecta a internet para buscar juegos y mods de VR (Steam y la base de datos de Rai Pal), para buscar mods en Nexus Mods cuando pulsas «Buscar» (envía el nombre del juego y lo que escribas), para bajar de GitHub y reshade.me los mods que instales, para abrir enlaces que pulses y, solo si lo activas, para preguntar a GitHub si hay versión nueva, compartir resultados y ver los de otros.
+- Solo se conecta a internet para buscar juegos y mods de VR (Steam y la base de datos de Rai Pal), para buscar mods en Nexus Mods cuando pulsas «Buscar» (envía el nombre del juego y lo que escribas) y sacar de ahí la imagen de un mod que traigas (envía su número), para bajar de GitHub y reshade.me los mods que instales, para abrir enlaces que pulses y, solo si lo activas, para preguntar a GitHub si hay versión nueva, compartir resultados y ver los de otros.
 - Los informes de tus directos se guardan solo en tu PC.
 - La prueba del micrófono solo lee el volumen que marca OBS. No graba tu voz.
 - Tus claves de directo nunca se muestran ni se envían.
@@ -102,7 +102,7 @@ No tiene relación con ellos ni con Nexus Mods, OBS, NVIDIA, Meta, Valve o Aitum
 - **Your installed games.** Find them by name, from Steam, Epic, GOG, Xbox and other stores, and tune them without opening them.
 - **NVIDIA settings per game.** 110 explained settings, including ones NVIDIA doesn't show (Resizable BAR, Smooth Motion, RTX HDR…), with search, ready-made presets and your own, with a backup and a way back.
 - **Game settings.** Change textures, shadows, FPS limit and more in Unreal Engine games and Cyberpunk 2077, with presets, your own combinations or what others with your graphics card use.
-- **Mods per game.** Install and remove OptiScaler, DLSS Enabler and RenoDX (HDR) with their settings explained, search Nexus Mods and bring in the ones you download. It saves the originals so you can go back to vanilla, and warns you if the game has anti-cheat.
+- **Mods per game.** Install and remove OptiScaler, DLSS Enabler and RenoDX (HDR) with their settings explained, search Nexus Mods and bring in the ones you download from any site, with their image. Keep them in profiles, as copies or links. It saves the originals so you can go back to vanilla, and warns you if the game has anti-cheat.
 - **FPS goals.** Pick a goal (60, 90, 120, 144, VR…) or create your own, even per game. It tells you whether you reach it and what stops you: GPU, VRAM, CPU, a frame cap or OBS.
 - **Check before going live.** One button checks OBS, microphone, disk, upload and programs, and tells you what to fix.
 - **Warnings while live.** If something gets worse it lets you know, with nothing drawn over the game.
@@ -132,7 +132,7 @@ No tiene relación con ellos ni con Nexus Mods, OBS, NVIDIA, Meta, Valve o Aitum
 
 - No accounts or ads.
 - **Sharing results is voluntary** and off until you agree. If you do, it sends the game, your graphics card, processor, memory and headset, the stream or game settings (resolution, graphics, upscaling and whether you use mods), how it went and your opinion of community profiles. Never your name, channel, keys, files or your profiles' names and notes. You can see what is sent beforehand and delete it later. The data goes to a server on Cloudflare, with its code in [`servidor/`](servidor/), which adds the day it arrives; your internet address is only used to stop abuse and isn't stored. Only settings with at least 3 PCs are published, in the [`datos`](../../tree/datos) branch.
-- It only goes online to look up VR games and mods (Steam and the Rai Pal database), to search Nexus Mods when you click “Search” (it sends the game name and what you type), to download the mods you install from GitHub and reshade.me, to open links you click and, only if you turn it on, to ask GitHub whether there is a new version, share results and see those of others.
+- It only goes online to look up VR games and mods (Steam and the Rai Pal database), to search Nexus Mods when you click “Search” (it sends the game name and what you type) and to get the image of a mod you bring in from there (it sends its number), to download the mods you install from GitHub and reshade.me, to open links you click and, only if you turn it on, to ask GitHub whether there is a new version, share results and see those of others.
 - Your stream reports are stored only on your PC.
 - The microphone test only reads the level shown by OBS. It does not record your voice.
 - Your stream keys are never shown or sent.

@@ -24,6 +24,7 @@ impl Bench {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path().join("juego");
         put(&root.join("data.pak"), "original");
+        put(&root.join("Nombre.PAK"), "con mayúsculas");
         put(&root.join("ajustes.ini"), "del juego");
         let b = Box::new(&Shelf::at(tmp.path().join("app")), &root);
         Self { tmp, b, n: std::cell::Cell::new(0) }
@@ -36,7 +37,7 @@ impl Bench {
         }
         self.n.set(self.n.get() + 1);
         let all: Vec<(String, String)> = files.iter().map(|f| (f.0.to_string(), f.0.to_string())).collect();
-        self.b.add(name, &from, &all, self.n.get().to_string()).unwrap();
+        self.b.add(name, &from, &all, PathBuf::new(), self.n.get().to_string()).unwrap();
         self.b.list().unwrap().mods.last().unwrap().id.clone()
     }
 
@@ -109,7 +110,7 @@ fn a_failure_goes_back_to_how_it_was() {
     put(&from.join("data.pak"), "A");
     put(&from.join("zzz"), "x");
     let all = ["data.pak", "zzz"].map(|f| (f.to_string(), f.to_string()));
-    assert!(x.b.add("A", &from, &all, "1".into()).is_err());
+    assert!(x.b.add("A", &from, &all, PathBuf::new(), "1".into()).is_err());
     assert_eq!(x.game(), before);
     assert!(x.b.list().unwrap().mods.is_empty());
 }
@@ -185,4 +186,191 @@ fn a_downloaded_zip_is_previewed_added_and_removed() {
     assert_eq!(bring(&shelf, &spot, &file).err(), Some("mod_damaged"));
     assert!(!tmp.path().join("app/fuera.dll").exists() && !waiting(&shelf).exists());
     assert_eq!(unpack(Path::new("instalar.exe"), tmp.path()), Err("mod_is_program"));
+}
+
+fn read(p: PathBuf) -> String {
+    fs::read_to_string(p).unwrap()
+}
+
+#[test]
+fn links_come_and_go_and_never_touch_the_stored_mod() {
+    let x = Bench::new();
+    let before = x.game();
+    let a = x.add("A", &[("data.pak", "A"), ("mod.ini", "k=1")]);
+    let b = x.add("B", &[("data.pak", "B")]);
+    let library = x.tmp.path().join("Mis mods");
+    let place = x.b.own_folder(&library);
+    x.b.relocate(true, Some(place.clone())).unwrap();
+    assert_eq!(place, library.join("juego"));
+    assert!(!x.b.home.join("mods").exists());
+    assert!(disks::links_to(&x.b.root.join("data.pak"), &place.join("B\\data.pak")));
+    // Cambiar quién gana y restaurar no escribe a través del enlace.
+    x.b.up(&a, true).unwrap();
+    assert_eq!((x.game()["data.pak"].as_str(), read(place.join("B\\data.pak")).as_str()), ("A", "B"));
+    fs::write(x.b.root.join("mod.ini"), "k=9").unwrap();
+    x.b.vanilla().unwrap();
+    assert_eq!(x.game(), before);
+    assert_eq!((read(place.join("A\\data.pak")), read(place.join("B\\data.pak")), read(place.join("A\\mod.ini"))), ("A".into(), "B".into(), "k=9".into()));
+    // De vuelta a copias en la carpeta de la app.
+    x.b.switch(&a, true).unwrap();
+    x.b.relocate(false, None).unwrap();
+    assert!(!place.exists() && x.b.root.join("data.pak").is_file());
+    let l = x.b.list().unwrap();
+    assert!(!disks::links_to(&x.b.root.join("data.pak"), &x.b.store(&l, &l.mods[1]).join("data.pak")));
+    assert_eq!((x.game()["data.pak"].as_str(), x.game()["mod.ini"].as_str()), ("A", "k=9"));
+    x.b.remove(&a).unwrap();
+    x.b.remove(&b).unwrap();
+    assert_eq!(x.game(), before);
+}
+
+#[test]
+fn a_disconnected_disk_still_lets_the_game_go_back() {
+    let x = Bench::new();
+    let before = x.game();
+    x.add("A", &[("data.pak", "A"), ("nuevo.pak", "n")]);
+    let place = x.tmp.path().join("otro");
+    x.b.relocate(true, Some(place.clone())).unwrap();
+    fs::rename(&place, x.tmp.path().join("desconectado")).unwrap();
+    let symbolic = fs::read_link(x.b.root.join("data.pak")).is_ok();
+    assert_eq!(x.b.rows().unwrap()[0].broken, symbolic);
+    x.b.vanilla().unwrap();
+    if symbolic {
+        assert_eq!(x.game(), before);
+    }
+    assert!(x.b.list().unwrap().placed.is_empty());
+}
+
+#[test]
+fn a_game_update_over_a_link_becomes_the_original() {
+    let x = Bench::new();
+    let a = x.add("A", &[("data.pak", "A")]);
+    x.b.relocate(true, None).unwrap();
+    fs::remove_file(x.b.root.join("data.pak")).unwrap();
+    fs::write(x.b.root.join("data.pak"), "parche 2").unwrap();
+    x.b.switch(&a, false).unwrap();
+    assert_eq!(x.game()["data.pak"], "parche 2");
+}
+
+#[test]
+fn a_failed_move_leaves_everything_as_it_was() {
+    let x = Bench::new();
+    x.add("A", &[("data.pak", "A"), ("b.pak", "b")]);
+    let (game, l) = (x.game(), x.b.list().unwrap());
+    fs::remove_file(x.b.store(&l, &l.mods[0]).join("b.pak")).unwrap();
+    let to = x.tmp.path().join("otro");
+    assert!(x.b.relocate(true, Some(to.clone())).is_err());
+    assert_eq!(x.game(), game);
+    assert!(!to.join("A").exists() && !x.b.list().unwrap().links);
+}
+
+#[test]
+fn the_last_choice_is_used_for_games_without_mods() {
+    let tmp = tempfile::tempdir().unwrap();
+    let shelf = Shelf::at(tmp.path().join("app"));
+    let spot = |n: &str| {
+        put(&tmp.path().join(n).join("juego.exe"), "x");
+        Spot::at(&tmp.path().join(n), "", "juego.exe")
+    };
+    let (one, two) = (spot("Uno"), spot("Dos"));
+    let library = tmp.path().join("Mods");
+    settle(&shelf, &one, true, To::Picked, Some(library.clone())).unwrap();
+    let l = Box::new(&shelf, &two.root).list().unwrap();
+    assert_eq!((l.links, l.place), (true, Some(library.join("Dos"))));
+    // Ni dentro del juego ni en Windows.
+    assert_eq!(settle(&shelf, &one, false, To::Picked, Some(one.root.join("mods"))), Err("mod_bad_folder"));
+    assert_eq!(good_library(Path::new("C:\\Windows\\Temp"), &one), Err("mod_bad_folder"));
+    settle(&shelf, &one, false, To::App, None).unwrap();
+    assert_eq!(Box::new(&shelf, &two.root).list().unwrap().place, None);
+}
+
+#[test]
+fn folder_names_are_safe() {
+    let t = tempfile::tempdir().unwrap();
+    let n = |s: &str| free_folder(t.path(), s).file_name().unwrap().to_string_lossy().into_owned();
+    assert_eq!([n("Luz: mejor?"), n("..\\.."), n("aux"), n("Fin. ")], ["Luz  mejor", "Mod", "aux mod", "Fin"].map(String::from));
+    fs::create_dir(t.path().join("A")).unwrap();
+    assert_eq!(n("A"), "A (2)");
+}
+
+#[test]
+fn game_files_keep_their_capital_letters() {
+    for links in [false, true] {
+        let x = Bench::new();
+        let before = x.game();
+        x.b.relocate(links, None).unwrap();
+        let a = x.add("A", &[("nombre.pak", "A")]);
+        assert_eq!(x.game()["Nombre.PAK"], "A");
+        x.b.remove(&a).unwrap();
+        assert_eq!(x.game(), before);
+    }
+}
+
+#[test]
+fn a_bundle_is_added_folder_by_folder() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (shelf, root) = (Shelf::at(tmp.path().join("app")), tmp.path().join("Juego"));
+    put(&root.join("juego.exe"), "x");
+    fs::create_dir_all(root.join("mods")).unwrap();
+    let spot = Spot::at(&root, "", "juego.exe");
+    let file = tmp.path().join("Paquete.zip");
+    zipped(&file, &[("Luz/a.bin", "a"), ("Niebla/b.bin", "b")]);
+    assert_eq!(bring(&shelf, &spot, &file).unwrap().parts, ["Luz", "Niebla"]);
+    add(&shelf, &spot, "Luz", Some("Luz".into()), "mods").unwrap();
+    let rest = preview(&shelf, &spot, None).unwrap();
+    assert!(rest.parts.is_empty() && rest.places[0].count == 1);
+    add(&shelf, &spot, "Niebla", None, "mods").unwrap();
+    assert!(root.join("mods/a.bin").is_file() && !waiting(&shelf).exists());
+    assert_eq!(Box::new(&shelf, &root).rows().unwrap().len(), 2);
+}
+
+#[test]
+fn profiles_swap_mods_that_do_not_get_along() {
+    for links in [false, true] {
+        let x = Bench::new();
+        let before = x.game();
+        x.b.relocate(links, None).unwrap();
+        let a = x.add("A", &[("data.pak", "A"), ("a.ini", "k=1")]);
+        x.b.new_profile("Terror").unwrap();
+        assert_eq!(x.b.new_profile("terror"), Err("mod_same_name"));
+        x.b.new_profile("Bonito").unwrap();
+        // En «Bonito» se apaga A y se trae B: «Terror» no cambia.
+        x.b.switch(&a, false).unwrap();
+        let b = x.add("B", &[("data.pak", "B")]);
+        let wear = |id: &str| x.b.change(|l| l.wear(id));
+        wear("p1").unwrap();
+        fs::write(x.b.root.join("a.ini"), "k=7").unwrap();
+        assert_eq!(x.game()["data.pak"], "A");
+        wear("p2").unwrap();
+        assert_eq!(x.game()["data.pak"], "B");
+        assert!(!x.b.root.join("a.ini").exists());
+        // Vainilla no estropea el perfil que se usaba.
+        x.b.vanilla().unwrap();
+        assert_eq!((x.game(), x.b.list().unwrap().active), (before.clone(), None));
+        wear("p1").unwrap();
+        assert_eq!((x.game()["data.pak"].as_str(), x.game()["a.ini"].as_str()), ("A", "k=7"));
+        x.b.remove(&b).unwrap();
+        wear("p2").unwrap();
+        x.b.drop_profile("p2").unwrap();
+        assert_eq!((x.game(), x.b.list().unwrap().profiles.len()), (before, 1));
+        assert!(wear("p2").is_err());
+    }
+}
+
+#[test]
+fn each_mod_keeps_its_picture() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (shelf, root) = (Shelf::at(tmp.path().join("app")), tmp.path().join("Juego"));
+    put(&root.join("juego.exe"), "x");
+    let spot = Spot::at(&root, "", "juego.exe");
+    let file = tmp.path().join("Luz.zip");
+    zipped(&file, &[("dinput8.dll", "x"), ("foto.png", "no es imagen"), ("Preview.png", "\u{89}"), ("otra.jpg", "GIF89a")]);
+    assert!(bring(&shelf, &spot, &file).unwrap().picture);
+    add(&shelf, &spot, "Luz", None, "").unwrap();
+    let b = Box::new(&shelf, &root);
+    let r = b.rows().unwrap();
+    assert!(r[0].picture && !root.join("otra.jpg").exists());
+    b.remove(&r[0].id).unwrap();
+    assert!(!b.image(&r[0].id).exists());
+    let id = |n: &str| nexus_id(Path::new(n));
+    assert_eq!((id("Mejor luz-1234-1-0-1712345678.zip"), id("Luz-2.zip"), id("Spider-Man-88-2-1712345678.7z")), (Some(1234), None, Some(88)));
 }

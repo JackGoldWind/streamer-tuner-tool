@@ -1,4 +1,4 @@
-import type { ModCard, GameMods } from "./ipc";
+import type { DiskKind, GameMods, ModCard, ModPlace } from "./ipc";
 
 export type GpuKind = "rtx" | "nvidia" | "amd" | "intel" | "";
 
@@ -39,4 +39,18 @@ export function readNumber(text: string, min: number, max: number): string | und
   if (!t) return "auto";
   const n = Number(t);
   return Number.isInteger(n) && n >= min && n <= max ? String(n) : undefined;
+}
+
+const SPEED: DiskKind[] = ["network", "usb", "hdd", "ssd", "nvme"];
+
+/** Qué avisar antes de guardar los mods ahí. */
+export function placeNotes(links: boolean, w: ModPlace): string[] {
+  if (!links) return ["copies"];
+  const out: string[] = [];
+  if (!w.symlinks) out.push(w.same ? "fixed" : "permission");
+  if (w.same) return out;
+  if (w.game_disk && w.mods_disk) {
+    if (SPEED.indexOf(w.mods_disk) < SPEED.indexOf(w.game_disk)) out.push("slower");
+  } else out.push("unknown");
+  return [...out, "unplug"];
 }

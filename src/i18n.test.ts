@@ -38,3 +38,9 @@ describe("langFromInstaller", () => {
     expect(langFromInstaller(null, null, "es")).toBeNull();
   });
 });
+
+it("todo texto que pide la pantalla existe", () => {
+  const files = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+  const missing = Object.entries(files).flatMap(([f, s]) => [...s.matchAll(/\bt[f]?\("([a-z]+\.[a-z0-9_]+)"/g)].map((m) => m[1]).filter((k) => !k.endsWith("_") && !(k in es)).map((k) => `${f}: ${k}`));
+  expect(missing).toEqual([]);
+});

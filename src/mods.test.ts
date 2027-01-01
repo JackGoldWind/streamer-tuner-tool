@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { ModCard, GameMods } from "./ipc";
-import { changed, fits, gpuKind, readNumber, recommended } from "./mods";
+import { changed, fits, gpuKind, placeNotes, readNumber, recommended } from "./mods";
 
 const field = (key: string, value = "auto") => ({ key, value, options: [], min: 48, max: 4000 });
 const card = (id: ModCard["id"], keys: string[]): ModCard => ({ id, state: "none", version: "", blocked: null, fields: keys.map((k) => field(k)), name: "", names: [], quality: "", general: false, extra: false });
@@ -26,4 +26,13 @@ test("dice si el mod encaja con el juego", () => {
 test("solo se envía lo cambiado y los números se comprueban", () => {
   expect(changed(card("optiscaler", ["a", "b"]), { a: "auto", b: "x", c: "y" })).toEqual({ b: "x" });
   expect([readNumber("", 48, 500), readNumber("203", 48, 500), readNumber("20", 48, 500), readNumber("2.5", 1, 500)]).toEqual(["auto", "203", undefined, undefined]);
+});
+
+test("avisa si los enlaces van a un disco más lento o que puede faltar", () => {
+  const w = { links: false, app: false, folder: "", game_disk: "nvme" as const, mods_disk: "hdd" as const, same: false, symlinks: true };
+  expect(placeNotes(true, w)).toEqual(["slower", "unplug"]);
+  expect(placeNotes(true, { ...w, game_disk: "hdd", mods_disk: "nvme" })).toEqual(["unplug"]);
+  expect(placeNotes(true, { ...w, mods_disk: null, symlinks: false })).toEqual(["permission", "unknown", "unplug"]);
+  expect(placeNotes(true, { ...w, mods_disk: "nvme", same: true, symlinks: false })).toEqual(["fixed"]);
+  expect(placeNotes(false, w)).toEqual(["copies"]);
 });

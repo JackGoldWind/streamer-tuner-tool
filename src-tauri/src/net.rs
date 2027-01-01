@@ -108,6 +108,26 @@ pub fn download(url: &str, mut each: impl FnMut(&[u8]) -> Result<(), &'static st
 }
 
 /// Consulta de solo lectura a Nexus Mods.
+const IMAGES: &[&str] = &["https://staticdelivery.nexusmods.com/mods/", "https://images.nexusmods.com/mod-images/", "https://media.nexusmods.com/"];
+const MAX_IMAGE: u64 = 8_000_000;
+
+fn is_image_url(url: &str) -> bool {
+    IMAGES.iter().any(|p| url.starts_with(p)) && !url.contains("..") && !url.contains(['?', '#', '\\', '%', '@'])
+}
+
+/// Imagen de un mod de Nexus.
+pub fn image(url: &str) -> Option<Vec<u8>> {
+    if !is_image_url(url) {
+        return None;
+    }
+    let mut r = agent().get(url).call().ok().filter(|r| r.status().as_u16() == 200)?;
+    r.body_mut().with_config().limit(MAX_IMAGE).read_to_vec().ok().filter(|b| is_picture(b))
+}
+
+pub fn is_picture(b: &[u8]) -> bool {
+    b.starts_with(&[0xFF, 0xD8]) || b.starts_with(b"\x89PNG") || b.starts_with(b"GIF8") || (b.starts_with(b"RIFF") && b.get(8..12) == Some(b"WEBP"))
+}
+
 pub fn nexus(body: &str) -> Result<Vec<u8>, String> {
     let mut resp = agent()
         .post(NEXUS)
@@ -216,6 +236,15 @@ mod tests {
         ] {
             assert!(!downloadable(u), "{u}");
         }
+    }
+
+    #[test]
+    fn images_come_only_from_nexus() {
+        assert!(is_image_url("https://staticdelivery.nexusmods.com/mods/3333/images/thumbnails/1/1-2-3.jpg") && is_image_url("https://media.nexusmods.com/e/e/t/small/a.webp"));
+        for u in ["http://media.nexusmods.com/a", "https://media.nexusmods.com.evil.com/a", "https://media.nexusmods.com/../a", "https://evil.com/a.jpg"] {
+            assert!(!is_image_url(u), "{u}");
+        }
+        assert!(is_picture(b"RIFF1234WEBPx") && is_picture(b"GIF89a") && !is_picture(b"<svg") && !is_picture(b"RIFF"));
     }
 
     #[test]
