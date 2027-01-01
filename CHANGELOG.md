@@ -1,5 +1,21 @@
 # Novedades · Changelog
 
+## 0.28.4 — 2027-01-01
+
+**Español**
+
+- **SCSKiller ya no graba en todos los juegos por defecto.** La primera vez que abres la página de un juego, la app apaga esa opción sola y te lo dice. Después enciendes la grabación solo donde quieras. Si tienes SCSKiller abierto, la app te pide que lo cierres.
+- **Ahora sí quita el grabador de tus juegos.** La 0.28.3 apagaba la opción, pero el grabador seguía puesto hasta abrir SCSKiller. Ahora se quita al momento, se conserva lo ya grabado y se respetan los juegos que encendiste tú.
+- **Compartir tu prueba, a la vista.** Si tienes una prueba de solo jugar sin compartir, sale un aviso arriba en la página del juego con el botón «Compartir mi resultado y mis ajustes». En el historial, cada prueba tiene «Compartir» o «Publicada».
+- **Al abrir una prueba del historial, la pantalla va hasta ella.** Antes se abría más arriba, fuera de la vista.
+
+**English**
+
+- **SCSKiller no longer records in every game by default.** The first time you open a game's page, the app turns that option off on its own and tells you. Then you turn recording on only where you want it. If SCSKiller is open, the app asks you to close it.
+- **The recorder is now really removed from your games.** 0.28.3 turned the option off, but the recorder stayed until SCSKiller was opened. Now it's removed right away, what was already recorded is kept and the games you turned on yourself are respected.
+- **Sharing your test, in plain sight.** If you have a just-playing test you haven't shared, a notice appears at the top of the game's page with the button "Share my result and settings". In the history, each test shows "Share" or "Published".
+- **Opening a test from the history now takes you to it.** Before, it opened further up, out of view.
+
 ## 0.28.3 — 2027-01-01
 
 **Español**

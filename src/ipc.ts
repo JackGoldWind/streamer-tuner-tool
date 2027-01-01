@@ -131,7 +131,7 @@ export interface GameSession {
   /** Ajustes de OBS en la prueba; falta en las anteriores a la 0.5.0. */
   obs_setup?: ObsSetup | null;
   /** Ajustes del juego en la prueba; falta en las anteriores a la 0.16. */
-  played?: { profile: string | null; setup: GameSetup; screen: [number, number] | null; nvidia?: NvSetup | null } | null;
+  played?: { profile: string | null; setup: GameSetup; screen: [number, number] | null; nvidia?: NvSetup | null; public?: boolean } | null;
 }
 /** `null`: el usuario no lo dijo. */
 export interface GameSetup {
@@ -1021,7 +1021,7 @@ export const kitOpen = (g: ModGame, id: string) => invoke<void>("kit_open", { ..
 /** Sin número, los apaga todos. */
 export const reloadedSwitch = (g: ModGame, id: string | null, on: boolean, accept: boolean) => invoke<void>("reloaded_switch", { ...g, id, on, accept });
 export const reloadedImage = (id: string) => invoke<ArrayBuffer>("reloaded_image", { id });
-export type Shaders = { installed: boolean; listed: boolean; status: "unsupported" | "needs_recording" | "ready" | "warmed" | "stale"; count: number | null; seconds: number | null; bytes: number | null; recorder: boolean; can_record: boolean; recording: number; auto: boolean; recorders: number };
+export type Shaders = { installed: boolean; listed: boolean; status: "unsupported" | "needs_recording" | "ready" | "warmed" | "stale"; count: number | null; seconds: number | null; bytes: number | null; recorder: boolean; can_record: boolean; recording: number; auto: boolean; recorders: number; first: boolean; stray: number };
 export const shadersState = (game: string) => invoke<Shaders>("shaders_state", { game });
 export const shadersWarm = (g: ModGame) => invoke<void>("shaders_warm", g);
 export const shadersByHand = (g: ModGame) => invoke<void>("shaders_by_hand", g);

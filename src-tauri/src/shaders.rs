@@ -46,6 +46,10 @@ pub struct Shaders {
     auto: bool,
     /// En cuántos tiene puesto ahora su grabador.
     recorders: usize,
+    /// La app aún no lo ha dejado en «solo cuando yo lo pida»: se hace sola una vez.
+    first: bool,
+    /// Grabadores puestos por su cuenta que siguen ahí con la opción ya apagada.
+    stray: usize,
 }
 
 fn status(s: &str) -> &'static str {
@@ -93,6 +97,17 @@ fn recorders(all: &Value) -> usize {
     all["Games"].as_array().map_or(0, |g| g.iter().filter(|g| g["RecorderInstalled"] == true).count())
 }
 
+/// Los que nadie encendió a mano.
+fn strays(all: &Value) -> usize {
+    all["Games"].as_array().map_or(0, |g| g.iter().filter(|g| g["RecorderInstalled"] == true && g["RecorderOverride"] == "Default").count())
+}
+
+/// Recuerda que ya se apagó una vez: si después el usuario lo enciende en SCSKiller, se respeta.
+fn mark(app: &AppHandle) -> PathBuf {
+    use tauri::Manager;
+    app.state::<crate::commands::SessionState>().store.root().join("scskiller.json")
+}
+
 fn config() -> Option<PathBuf> {
     Some(local()?.join("SCSKiller").join("settings.json"))
 }
@@ -126,22 +141,41 @@ fn closed() -> Res<()> {
     if crate::gamefiles::processes().iter().any(|(n, _)| n == "scskiller.exe") { Err("sh_open") } else { Ok(()) }
 }
 
-/// Repasa los juegos: con la opción apagada, SCSKiller quita él mismo su grabador de los que no encendió el usuario.
-fn review(exe: &Path) -> Res<()> {
-    tell("sh_clean", 0, 0);
-    let mut child = Command::new(exe).arg("scan").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).creation_flags(HIDDEN).spawn().map_err(|_| "sh_failed")?;
+/// Una orden de SCSKiller, sin ventana. `stop`: se puede cortar a medias sin dejar nada a medio quitar.
+fn order(exe: &Path, args: &[&str], stop: bool) -> Res<bool> {
+    let mut child = Command::new(exe).args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).creation_flags(HIDDEN).spawn().map_err(|_| "sh_failed")?;
     loop {
         if let Some(s) = child.try_wait().map_err(|_| "sh_failed")? {
-            return if s.success() { Ok(()) } else { Err("sh_failed") };
+            return Ok(s.success());
         }
-        if let Err(e) = go_on() {
-            // Lo que falte lo quita SCSKiller la próxima vez que mire los juegos.
-            let _ = child.kill();
-            let _ = child.wait();
-            return Err(e);
+        if stop {
+            if let Err(e) = go_on() {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(e);
+            }
         }
         std::thread::sleep(Duration::from_millis(300));
     }
+}
+
+/// Los juegos en los que el usuario encendió el grabador.
+fn chosen_ones(all: &Value) -> Vec<String> {
+    let on = |g: &&Value| g["RecorderInstalled"] == true && g["RecorderOverride"] == "On";
+    all["Games"].as_array().map_or(vec![], |g| g.iter().filter(on).filter_map(|g| Some(g["Game"]["Id"].as_str()?.to_string())).collect())
+}
+
+/// Quita el grabador de todos los juegos y lo devuelve a los que encendió el usuario. Su repaso (`scan`) no lo quita:
+/// solo pone al día la lista. Lo que no se pueda quitar ahora, por ejemplo de un juego abierto, sigue saliendo en ella.
+fn take_out(exe: &Path, keep: &[String]) -> Res<()> {
+    tell("sh_clean", 0, 0);
+    order(exe, &["record", "remove-all"], false)?;
+    for id in keep {
+        order(exe, &["record", "install", id], false)?;
+    }
+    go_on()?;
+    tell("sh_list", 0, 0);
+    if order(exe, &["scan"], true)? { Ok(()) } else { Err("sh_failed") }
 }
 
 fn games() -> Option<Value> {
@@ -232,7 +266,7 @@ fn record(exe: &Path, id: &str, on: bool) -> Res<()> {
 }
 
 #[tauri::command]
-pub async fn shaders_state(game: String) -> Result<Shaders, String> {
+pub async fn shaders_state(game: String, app: AppHandle) -> Result<Shaders, String> {
     let find = move || {
         let g = crate::library::chosen(&game)?;
         if home().is_none() {
@@ -241,7 +275,8 @@ pub async fn shaders_state(game: String) -> Result<Shaders, String> {
         let all = games();
         let (auto, count) = (config().and_then(|f| read_config(&f)).is_some_and(|c| automatic(&c)), all.as_ref().map_or(0, recorders));
         let s = all.as_ref().and_then(|a| entry(a, g.app.as_deref(), &g.dir)).map_or(Shaders { installed: true, status: "unsupported", ..Default::default() }, about);
-        Some(Shaders { auto, recorders: count, ..s })
+        let stray = if auto { 0 } else { all.as_ref().map_or(0, strays) };
+        Some(Shaders { auto, recorders: count, first: (auto || stray > 0) && !mark(&app).exists(), stray, ..s })
     };
     tauri::async_runtime::spawn_blocking(find).await.ok().flatten().ok_or_else(|| "game_gone".into())
 }
@@ -266,11 +301,13 @@ pub async fn shaders_record(game: String, exe: String, on: bool, accept: bool, a
 /// Que grabe solo en los juegos que encienda el usuario.
 #[tauri::command]
 pub async fn shaders_by_hand(game: String, exe: String, app: AppHandle) -> Result<(), String> {
-    crate::mods::change(app, game, exe, |_, _| {
+    let mark = mark(&app);
+    crate::mods::change(app, game, exe, move |_, _| {
         let home = home().ok_or("sh_missing")?;
         closed()?;
         stop_automatic(&config().ok_or("sh_config")?)?;
-        review(&console(&home))
+        let _ = crate::store::write_json_atomic(&mark, &serde_json::json!({ "by_hand": true }));
+        take_out(&console(&home), &games().as_ref().map_or(vec![], chosen_ones))
     })
     .await
 }
@@ -291,6 +328,23 @@ mod tests {
         assert!(automatic(&read_config(&tmp.path().join("settings.json.antes")).unwrap()));
         stop_automatic(&file).unwrap();
         assert_eq!(recorders(&serde_json::json!({ "Games": [{ "RecorderInstalled": true }, { "RecorderInstalled": false }, {}] })), 1);
+        let mixed = serde_json::json!({ "Games": [{ "RecorderInstalled": true, "RecorderOverride": "Default" }, { "RecorderInstalled": true, "RecorderOverride": "On" }, { "RecorderInstalled": false, "RecorderOverride": "Default" }] });
+        assert_eq!((recorders(&mixed), strays(&mixed)), (2, 1));
+    }
+
+    #[test]
+    fn takes_the_recorders_out_and_keeps_the_ones_the_user_turned_on() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (exe, log) = (tmp.path().join("scs.cmd"), tmp.path().join("log.txt"));
+        // Con un juego abierto, quitar termina en error y lo demás sigue.
+        std::fs::write(&exe, "@echo %*>>\"%~dp0log.txt\"\r\n@if \"%2\"==\"remove-all\" exit /b 1\r\n@exit /b 0\r\n").unwrap();
+        let all = serde_json::json!({ "Games": [
+            { "Game": { "Id": "steam:1" }, "RecorderInstalled": true, "RecorderOverride": "Default" },
+            { "Game": { "Id": "steam:2" }, "RecorderInstalled": true, "RecorderOverride": "On" },
+        ] });
+        take_out(&exe, &chosen_ones(&all)).unwrap();
+        let lines: Vec<String> = std::fs::read_to_string(log).unwrap().lines().map(|l| l.trim().to_string()).collect();
+        assert_eq!(lines, ["record remove-all", "record install steam:2", "scan"]);
     }
 
     #[test]

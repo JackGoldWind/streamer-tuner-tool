@@ -9,12 +9,13 @@ export function mountShaders(box: HTMLElement, hooks: { game(): string | null; i
   let busy = false;
   let turn = 0;
   let shown = "";
+  let tried = "";
   const body = h("div");
   const status = h("div", { class: "msg", role: "status" });
   const who = () => ({ game: hooks.id() ?? "", exe: hooks.game() ?? "" });
   const say = (text: string, error = false) => replace(status, text ? h("div", { class: error ? "alert-text" : "found" }, text) : null);
 
-  const run = async (work: () => Promise<unknown>, done: string, stopped = "") => {
+  const run = async (work: () => Promise<unknown>, done: string, stopped = "", quiet = false) => {
     if (busy) return;
     busy = true;
     const mark = shown;
@@ -36,7 +37,7 @@ export function mountShaders(box: HTMLElement, hooks: { game(): string | null; i
     try {
       await work();
     } catch (e) {
-      end = String(e) === "cancelled" ? [stopped || t("mod.cancelled"), false] : [errorText(e), true];
+      end = String(e) === "cancelled" ? [stopped || t("mod.cancelled"), false] : [quiet ? "" : errorText(e), true];
     }
     clearInterval(timer);
     busy = false;
@@ -62,7 +63,9 @@ export function mountShaders(box: HTMLElement, hooks: { game(): string | null; i
     const again = link(t("kit.again"), () => void load());
     const auto = s.auto
       ? h("div", { class: "nv-pending" }, h("p", null, tf("sh.auto", { n: s.recorders })), h("p", { class: "sub" }, t("sh.auto_help")), btn(t("sh.by_hand"), () => void run(() => shadersByHand(who()), t("sh.by_hand_done"), t("sh.by_hand_stopped")), true))
-      : null;
+      : s.stray
+        ? h("div", { class: "nv-pending" }, h("p", null, tf("sh.stray", { n: s.stray })), btn(t("sh.stray_go"), () => void run(() => shadersByHand(who()), t("sh.by_hand_done"), t("sh.by_hand_stopped"))))
+        : null;
     if (!s.installed) {
       return replace(body, h("p", null, t("sh.missing")), h("p", { class: "sub" }, t("sh.welcome")), h("div", { class: "row" }, btn(t("kit.get_setup"), () => void run(() => kitPut(who(), "scskiller", false), t("kit.setup_open")), true), again, page));
     }
@@ -95,6 +98,11 @@ export function mountShaders(box: HTMLElement, hooks: { game(): string | null; i
     if (mark !== turn) return;
     state = s;
     paint();
+    // De fábrica graba en todos los juegos: la primera vez se apaga sin que haya que pedirlo.
+    if (s?.first && !busy && tried !== shown) {
+      tried = shown;
+      void run(() => shadersByHand(who()), t("sh.auto_off"), t("sh.by_hand_stopped"), true);
+    }
   };
   replace(box, h("h2", null, t("sh.title")), h("p", { class: "sub" }, t("sh.intro")), body, status);
   box.hidden = true;

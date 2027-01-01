@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { canShare, lastToShare } from "./profiles";
 import type { GameProfile, GameSession, ObsReport, PlayRow } from "./ipc";
 import { described, lastResult, modeOf, pickPlays, planNow, playCombo } from "./profiles";
 
@@ -39,4 +40,12 @@ it("guarda de OBS solo lo que sabe volver a poner", () => {
   const r = { video: { base: [1920, 1080], output: [1664, 936], fps: 60 }, encodes: [{ target: "main", family: "nvenc", editable: true, preset: "p3", bitrate_kbps: 6000, tune: "hq" }] } as unknown as ObsReport;
   expect(planNow(r)).toEqual({ encoder: "nvenc", height: 936, fps: 60, preset: "p3", bitrate_kbps: 6000, tune: "hq", vertical: null });
   expect(planNow({ ...r, video: { ...r.video!, fps: 48 } })).toBeNull();
+});
+
+it("la prueba que se ofrece compartir es la última entera de solo jugar", () => {
+  const s = (id: string, o: Partial<GameSession> = {}) => ({ id, mode: "FlatOff", started_at: `2027-01-0${id}`, duration_s: 722, incomplete: false, played: null, ...o }) as GameSession;
+  expect(lastToShare([s("1"), s("2"), s("3", { incomplete: true }), s("4", { mode: "FlatStream" })], [])?.id).toBe("2");
+  expect(lastToShare([s("2")], ["2"])).toBeNull();
+  expect(lastToShare([s("1"), s("2", { played: { public: true } as GameSession["played"] })], [])).toBeNull();
+  expect(canShare(s("1", { duration_s: 60 }))).toBe(false);
 });

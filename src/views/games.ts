@@ -46,7 +46,8 @@ import { mountPicker, type Picked } from "./picker";
 import { playButton } from "./play";
 import { mountProfiles } from "./profiles";
 import { mountShaders } from "./shaders";
-import { shareResult } from "./share-result";
+import { mountShareNudge, shareResult } from "./share-result";
+import { canShare } from "../profiles";
 import { mountGameVrCard } from "./vrsearch";
 
 const MANUAL = "__manual__";
@@ -334,7 +335,10 @@ export function mountGames(
     paintHead();
     // Lo elegido puede haber cambiado solo, al abrir o cerrar un juego.
     const exe = chosen()?.exe ?? null;
-    if (exe !== shownExe) refreshGame();
+    if (exe !== shownExe) {
+      refreshGame();
+      void nudge.refresh();
+    }
   };
   /** Rehace la lista de programas y deja elegido `prev` si sigue ahí. */
   const paintProcs = (prev: string, game: string | null = null) => {
@@ -369,14 +373,16 @@ export function mountGames(
 
   const loadVrCard = () => vrCard.load(chosen()?.exe ?? null);
 
-  const showSession = async (gs: GameSession) => {
+  /** `go`: el usuario la ha pedido, y su sitio puede estar fuera de la vista. */
+  const showSession = async (gs: GameSession, go = false) => {
     let b: Baseline | null = null;
     try {
       b = await getBaseline();
     } catch {
       b = null;
     }
-    replace(resultBox, gs.mode.endsWith("Off") ? shareResult(gs, gameId(), () => void profiles.reload()) : null, resultCard(gs, b, goBaseline));
+    replace(resultBox, gs.mode.endsWith("Off") ? shareResult(gs, gameId(), () => (void profiles.reload(), void loadHistory()), () => go && resultBox.scrollIntoView({ block: "start" })) : null, resultCard(gs, b, goBaseline));
+    if (go) resultBox.scrollIntoView({ block: "start" });
   };
 
   const loadHistory = async () => {
@@ -402,10 +408,11 @@ export function mountGames(
                 null,
                 h(
                   "button",
-                  { class: "link", onclick: () => void showSession(gs) },
+                  { class: "link", onclick: () => void showSession(gs, true) },
                   `${formatDate(gs.started_at)} · ${t("mode." + gs.mode)}`,
                 ),
                 gs.incomplete ? h("span", { class: "chip warn" }, t("result.incomplete")) : null,
+                gs.played?.public ? h("span", { class: "chip" }, t("pub.chip")) : canShare(gs) ? h("button", { class: "link", onclick: () => void showSession(gs, true) }, t("pub.share")) : null,
               ),
             ),
           ),
@@ -461,6 +468,7 @@ export function mountGames(
   const changed = () => {
     syncManual();
     void loadHistory();
+    void nudge.refresh();
     void loadVrCard();
     paintProfiles();
     others.select();
@@ -544,6 +552,15 @@ export function mountGames(
   const shaders = mountShaders(shadersBox, { game: () => chosen()?.exe ?? null, id: gameId });
   const play = playButton({ id: () => current()?.id ?? null, exe: () => current()?.exe ?? null, name: () => current()?.name ?? null });
   const GROUPS = { opt: [optBox, shadersBox], more: [fileBox, nvidiaBox], mods: [modsBox], test: [testBox, resultBox, historyBox, lagGuide()], profiles: [profilesBox, othersBox], vr: [vrCard.el] };
+  const nudgeBox = h("div", { class: "nv-pending" });
+  const nudge = mountShareNudge(nudgeBox, {
+    exe: () => chosen()?.exe ?? null,
+    id: gameId,
+    open(gs) {
+      showTab("test");
+      void showSession(gs, true);
+    },
+  });
   type Group = keyof typeof GROUPS;
   const tabs = {} as Record<Group, HTMLElement>;
   const groups = {} as Record<Group, HTMLElement>;
@@ -574,7 +591,7 @@ export function mountGames(
   panels.append(...Object.values(groups));
   onPrefs((p) => (tabs.vr.hidden = !p.vr));
   const head = h("header", { class: "game-head" }, art, h("div", null, heading, picker.status));
-  replace(root, h("div", { class: "games" }, picker.el, h("div", { class: "game-main" }, head, h("div", { class: "tabs-bar" }, h("nav", { class: "tabs", role: "tablist" }, ...Object.values(tabs)), play.el), play.status, progress.el, panels)));
+  replace(root, h("div", { class: "games" }, picker.el, h("div", { class: "game-main" }, head, h("div", { class: "tabs-bar" }, h("nav", { class: "tabs", role: "tablist" }, ...Object.values(tabs)), play.el), play.status, progress.el, nudgeBox, panels)));
   showTab("opt");
 
   paintObs();
@@ -611,6 +628,7 @@ export function mountGames(
       startBtn.disabled = false;
       say("");
       void showSession(gs);
+      void nudge.refresh();
       void loadHistory();
       void profiles.reload();
     },

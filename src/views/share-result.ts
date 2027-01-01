@@ -1,8 +1,8 @@
 import { h, replace } from "../dom";
-import { tf } from "../format";
+import { formatDate, tf } from "../format";
 import { t } from "../i18n";
-import { errorText, shareLook, sharePublish, shareSet, shareStatus, type GameSession, type GameSetup, type ShareLook } from "../ipc";
-import { described, MODS, QUALITIES, UPSCALES } from "../profiles";
+import { errorText, listSessions, shareLook, sharePublish, shareSet, shareStatus, type GameSession, type GameSetup, type ShareLook } from "../ipc";
+import { described, lastToShare, MODS, QUALITIES, UPSCALES } from "../profiles";
 import { rawName } from "../gamefile";
 import { fileName, valueText } from "./gamefile";
 
@@ -15,8 +15,39 @@ export const settingsList = (all: Record<string, string>, open: string) =>
     h("table", { class: "roles" }, h("tbody", null, ...Object.entries(all).map(([k, v]) => h("tr", null, h("th", null, fileName(k), rawName(k) === null ? null : h("div", { class: "sub" }, rawName(k))), h("td", null, valueText(k, v)))))),
   );
 
+const SKIP = "pub-skip";
+const skipped = (): string[] => (localStorage.getItem(SKIP) ?? "").split(",");
+
+/** Aviso en la página del juego: hay una prueba que se puede compartir y aún no se ha compartido. */
+export function mountShareNudge(box: HTMLElement, hooks: { exe(): string | null; id(): string | null; open(gs: GameSession): void }): { refresh(): Promise<void> } {
+  let turn = 0;
+  box.hidden = true;
+  const refresh = async () => {
+    const mark = ++turn;
+    box.hidden = true;
+    const exe = hooks.exe();
+    if (!exe) return;
+    const gs = lastToShare(await listSessions(exe).catch(() => []), skipped());
+    if (!gs || !(await shareStatus().catch(() => null))?.available) return;
+    const look = await shareLook(gs.id, hooks.id()).catch(() => null);
+    if (mark !== turn || !look || look.why || look.public) return;
+    replace(
+      box,
+      h("p", null, tf("pub.nudge", { fps: Math.round(look.fps ?? 0), date: formatDate(gs.started_at) })),
+      h(
+        "div",
+        { class: "row" },
+        h("button", { class: "btn", onclick: () => ((box.hidden = true), hooks.open(gs)) }, t("pub.nudge_go")),
+        h("button", { class: "link", onclick: () => (localStorage.setItem(SKIP, [gs.id, ...skipped()].filter(Boolean).slice(0, 50).join(",")), (box.hidden = true)) }, t("pub.nudge_no")),
+      ),
+    );
+    box.hidden = false;
+  };
+  return { refresh };
+}
+
 /** Tras una prueba de solo jugar: qué falta para compartirla y el botón de publicarla. */
-export function shareResult(gs: GameSession, game: string | null, saved: () => void): HTMLElement {
+export function shareResult(gs: GameSession, game: string | null, saved: () => void, ready: () => void = () => undefined): HTMLElement {
   const box = h("div", { class: "card" });
   const body = h("div");
   const status = h("div", { class: "msg", role: "status" });
@@ -81,6 +112,6 @@ export function shareResult(gs: GameSession, game: string | null, saved: () => v
   };
 
   replace(box, h("h2", null, t("pub.title")), body, status);
-  void load();
+  void load().then(ready);
   return box;
 }

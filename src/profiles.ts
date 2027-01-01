@@ -49,6 +49,13 @@ export type Sort = "fps" | "quality" | "votes";
 export type ModFilter = "any" | "without" | "with";
 
 /** Parte de opiniones buenas; con pocas pesa poco. */
+/** Una prueba de solo jugar entera y con dos minutos o más, aún sin publicar. Lo demás lo mira la app por dentro. */
+export const canShare = (s: GameSession) => s.mode.endsWith("Off") && !s.incomplete && s.duration_s >= 120 && !s.played?.public;
+export const lastToShare = (all: GameSession[], skip: string[]) => {
+  const last = [...all].sort((a, b) => b.started_at.localeCompare(a.started_at)).find((s) => s.mode.endsWith("Off") && !s.incomplete);
+  return last && canShare(last) && !skip.includes(last.id) ? last : null;
+};
+
 const liked = (r: PlayRow) => (r.up + 1) / (r.up + r.down + 2);
 /** Más detalle primero; a igualdad, menos escalado. */
 const detail = (r: PlayRow) => QUALITIES.indexOf(r.quality) * 10 - UPSCALES.indexOf(r.upscale) + (r.width * r.height) / 1e8;
