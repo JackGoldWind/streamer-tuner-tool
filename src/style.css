@@ -325,3 +325,18 @@ label.stack textarea { font: inherit; color: var(--text); background: var(--bg);
 .mod-needs .btn { margin-left: 8px; }
 .kit-row { padding: 8px 0; }
 .kit-row .row { margin-top: 6px; }
+
+/* Ajustes propios de un mod */
+.mod-row > div > .btn[aria-expanded] { margin-top: 8px; }
+.mod-set { margin-top: 10px; padding: 4px 14px 12px; border: 1px solid var(--line); border-radius: 8px; clear: both; }
+.mod-set h4 { margin: 18px 0 4px; }
+.mod-set-row { padding: 8px 0; border-top: 1px solid var(--line); }
+.mod-set h4 + .mod-set-row { border-top: 0; }
+.mod-set-pair { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; justify-content: space-between; }
+.mod-set-pair > input[type="text"] { flex: 1 1 220px; min-width: 0; }
+.mod-set-pair > input[type="number"] { width: 110px; }
+.mod-set-pair > input[type="color"] { width: 56px; height: 32px; padding: 2px; }
+.mod-set [aria-invalid] { border-color: var(--alert); }
+.mod-set .sub { white-space: pre-line; }
+.mod-set .inline > input { margin-right: 8px; }
+.mod-set-end { position: sticky; bottom: 0; margin-top: 12px; padding: 10px 0; border-top: 1px solid var(--line); background: var(--card); }

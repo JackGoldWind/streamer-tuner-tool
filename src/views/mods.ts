@@ -257,7 +257,7 @@ export function mountMods(box: HTMLElement, hooks: Hooks): { refresh(): Promise<
 
   const place = placeChooser({ game: () => who(), still: () => busy || !!state?.running, run: (w, d) => void run(w, d), fail, render: () => renderMine() });
 
-  const kit = kitBox({ game: () => who(), accepted: () => accepted, allowed: () => allowed(), still: () => busy || !!state?.running, run: (w, d) => run(w, d), fail, reload: () => void load(), picture });
+  const kit = kitBox({ game: () => who(), accepted: () => accepted, allowed: () => allowed(), still: () => busy || !!state?.running, run: (w, d) => run(w, d), fail, reload: () => void load(), render: () => renderMine(), picture });
 
   // ---------- Lo que pide cada mod ----------
 

@@ -1,6 +1,7 @@
 import { h } from "../dom";
 import { tf } from "../format";
 import { t } from "../i18n";
+import { modSettings } from "./modset";
 import { kitOpen, kitPut, packsTool, reloadedImage, reloadedSwitch, type KitTool, type ModGame, type Packs } from "../ipc";
 
 type Hooks = {
@@ -12,6 +13,7 @@ type Hooks = {
   run(work: () => Promise<unknown>, done: string): Promise<void>;
   fail(e: unknown): void;
   reload(): void;
+  render(): void;
   picture(load: () => Promise<ArrayBuffer>, name: string): HTMLElement;
 };
 
@@ -19,6 +21,7 @@ const names: Record<string, string> = { reframework: "REFramework", ue4ss: "UE4S
 
 /** Herramientas que piden los mods de un juego, y los que ya lleva otro gestor. */
 export function kitBox(hooks: Hooks) {
+  const settings = modSettings(hooks);
   const pictures = new Map<string, Promise<ArrayBuffer>>();
   const put = (id: string, setup: boolean) => hooks.run(() => kitPut(hooks.game(), id, hooks.accepted()), setup ? t("kit.setup_open") : tf("kit.ready", { name: names[id] ?? id }));
   const page = (id: string) => h("button", { class: "link", onclick: () => void packsTool(id).catch(hooks.fail) }, t("mod.tool_open"));
@@ -46,6 +49,14 @@ export function kitBox(hooks: Hooks) {
     );
   };
 
+  /** Sigue desplegado al volver a dibujar. */
+  const unfolded = new Set<string>();
+  const keep = (id: string, d: HTMLDetailsElement) => {
+    d.open = unfolded.has(id);
+    d.addEventListener("toggle", () => (d.open ? unfolded.add(id) : unfolded.delete(id)));
+    return d;
+  };
+
   const reloaded = (p: Packs) => {
     const r = p.reloaded;
     if (!r?.installed) return null;
@@ -67,6 +78,7 @@ export function kitBox(hooks: Hooks) {
         h("div", { class: "sub" }, [m.version, m.author].filter(Boolean).join(" · ")),
         m.on && m.codes ? h("div", { class: "alert-text" }, tf("kit.lm_codes", { name: called })) : null,
         m.on && m.missing.length ? h("div", { class: "alert-text" }, tf("kit.rl_missing", { names: m.missing.join(", ") })) : null,
+        m.settings ? settings.of(m.id, m.name) : null,
       );
     };
     const on = r.mods.filter((m) => m.on);
@@ -80,7 +92,10 @@ export function kitBox(hooks: Hooks) {
       r.unreadable ? h("p", { class: "alert-text" }, t("err.lm_unreadable")) : null,
       r.unreadable ? null : on.length ? h("ul", { class: "mod-list" }, ...on.map(item)) : h("p", null, t(r.mods.length ? "kit.rl_none_on" : "kit.rl_empty")),
       h("div", { class: "row" }, on.length ? h("button", { class: "btn secondary", disabled: hooks.still(), onclick: () => flip(null, false) }, t("kit.rl_off")) : null, openIt),
-      off.length ? h("details", null, h("summary", null, tf("kit.rl_more", { n: off.length })), h("ul", { class: "mod-list" }, ...off.map(item))) : null,
+      off.length ? keep("off", h("details", null, h("summary", null, tf("kit.rl_more", { n: off.length })), h("ul", { class: "mod-list" }, ...off.map(item)))) : null,
+      r.helpers.length
+        ? keep("help", h("details", null, h("summary", null, tf("ms.helpers", { n: r.helpers.length })), h("p", { class: "sub" }, t("ms.helpers_help")), h("ul", { class: "mod-list" }, ...r.helpers.map((x) => h("li", { class: "mod-row" }, h("strong", null, x.name), settings.of(x.id, x.name))))))
+        : null,
     );
   };
 

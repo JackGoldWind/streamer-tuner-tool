@@ -17,7 +17,9 @@ pub mod issues;
 pub mod modcfg;
 pub mod model;
 pub mod mods;
+mod dotnet;
 pub mod modsearch;
+mod modset;
 pub mod needs;
 pub mod banana;
 pub mod kit;
@@ -214,6 +216,8 @@ pub fn run() {
             kit::kit_open,
             reloaded::reloaded_switch,
             reloaded::reloaded_image,
+            reloaded::reloaded_config,
+            reloaded::reloaded_config_set,
             shaders::shaders_state,
             shaders::shaders_warm,
             shaders::shaders_record,

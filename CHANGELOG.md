@@ -1,5 +1,23 @@
 # Novedades · Changelog
 
+## 0.28.6 — 2027-01-01
+
+**Español**
+
+- **Ajustes de cada mod de Reloaded-II.** Los mods de Persona y otros juegos que tienen opciones propias llevan ahora un botón «Ajustes»: interruptores, listas, números, textos y colores, con su explicación y cómo venía el mod.
+- **Siempre ves lo que tienes puesto ahora.** Se guarda solo lo que cambias, en el mismo sitio que usa Reloaded-II, y antes del primer cambio se hace una copia.
+- **También los de las bibliotecas** que usan tus mods, como saltar la intro de Persona 5 Royal.
+- **En español** los ajustes de los mods de Persona más usados. Los que no se conocen salen como los escribió su autor.
+- Las opciones para creadores de mods (registros y volcados) van aparte, para no estorbar.
+
+**English**
+
+- **Settings of each Reloaded-II mod.** Mods for Persona and other games that have their own options now get a "Settings" button: switches, lists, numbers, text and colours, with their explanation and how the mod came.
+- **You always see what is set right now.** Only what you change is saved, in the same place Reloaded-II uses, and a copy is made before the first change.
+- **Library settings too,** for the ones your mods use, such as skipping the Persona 5 Royal intro.
+- The settings of the most used Persona mods are also translated into Spanish. Unknown ones appear as their author wrote them.
+- Options for mod makers (logs and dumps) are kept apart, out of the way.
+
 ## 0.28.5 — 2027-01-01
 
 **Español**

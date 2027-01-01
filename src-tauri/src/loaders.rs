@@ -276,7 +276,7 @@ impl Sonic {
             };
             let codes = if hedge { t.get("Main", "CodeFile") } else { t.get("", "Codes") }.is_some_and(|c| !c.is_empty());
             let at = is_on(&f);
-            (at, Row { name: Some(say(&["Title", "Name"])).filter(|n| !n.is_empty()).unwrap_or_else(|| f.clone()), author: say(&["Author", "Author0"]), version: say(&["Version"]), on: at.is_some(), missing: vec![], picture: false, codes, id: f })
+            (at, Row { name: Some(say(&["Title", "Name"])).filter(|n| !n.is_empty()).unwrap_or_else(|| f.clone()), author: say(&["Author", "Author0"]), version: say(&["Version"]), on: at.is_some(), missing: vec![], picture: false, codes, settings: false, id: f })
         }).collect();
         out.sort_by_key(|(at, r)| (at.is_none(), at.unwrap_or(0), r.name.to_lowercase()));
         Ok(out.into_iter().map(|x| x.1).collect())
@@ -339,7 +339,7 @@ fn closed() -> Res<()> {
 pub(crate) fn state(spot: &Spot) -> Option<State> {
     let Some(s) = sonic(spot) else { return crate::reloaded::state(spot) };
     let rows = s.rows();
-    Some(State { kind: s.kind(), installed: true, loads: if s.live { Loads::Always } else { Loads::No }, unreadable: rows.is_err(), mods: rows.unwrap_or_default() })
+    Some(State { kind: s.kind(), installed: true, loads: if s.live { Loads::Always } else { Loads::No }, unreadable: rows.is_err(), helpers: vec![], mods: rows.unwrap_or_default() })
 }
 
 pub(crate) fn enabled(spot: &Spot) -> Option<Vec<String>> {

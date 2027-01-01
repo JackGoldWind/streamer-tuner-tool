@@ -5,7 +5,7 @@ use crate::mods::{key_of, list_files, tell, why, Res, Shelf, Spot};
 use crate::store::write_json_atomic;
 use serde::Serialize;
 use serde_json::{json, Value};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use tauri::AppHandle;
 
@@ -13,6 +13,8 @@ pub(crate) struct Home {
     pub(crate) launcher: PathBuf,
     apps: PathBuf,
     mods: PathBuf,
+    /// Lo que cada mod guarda para este usuario.
+    user: PathBuf,
 }
 
 pub(crate) fn read(path: &Path) -> Option<Value> {
@@ -23,7 +25,9 @@ pub(crate) fn read(path: &Path) -> Option<Value> {
 fn home_at(config: &Path) -> Option<Home> {
     let v = read(config)?;
     let at = |k: &str| v[k].as_str().map(PathBuf::from).filter(|p| p.is_absolute());
-    Some(Home { launcher: at("LauncherPath")?, apps: at("ApplicationConfigDirectory")?, mods: at("ModConfigDirectory")? }).filter(|h| h.launcher.is_file())
+    let launcher = at("LauncherPath")?;
+    let user = at("ModUserConfigDirectory").unwrap_or_else(|| launcher.with_file_name("User").join("Mods"));
+    Some(Home { launcher, apps: at("ApplicationConfigDirectory")?, mods: at("ModConfigDirectory")?, user }).filter(|h| h.launcher.is_file())
 }
 
 /// Dónde está Reloaded-II: lo dice él mismo.
@@ -43,6 +47,15 @@ pub struct Row {
     pub(crate) picture: bool,
     /// Trae códigos que solo prepara su gestor.
     pub(crate) codes: bool,
+    /// Tiene ajustes propios.
+    pub(crate) settings: bool,
+}
+
+/// Una biblioteca con ajustes, que usan los mods encendidos.
+#[derive(Serialize, Debug, PartialEq)]
+pub struct Helper {
+    id: String,
+    name: String,
 }
 
 /// Cuándo carga el juego estos mods.
@@ -65,6 +78,7 @@ pub struct State {
     /// Su lista no se puede leer: no se toca.
     pub(crate) unreadable: bool,
     pub(crate) mods: Vec<Row>,
+    pub(crate) helpers: Vec<Helper>,
 }
 
 /// Reloaded puede dejar su cargador en el juego: entonces los mods van siempre, se abra como se abra.
@@ -126,6 +140,7 @@ fn rows(h: &Home, exe: &Path) -> Vec<Row> {
             missing: strings(&s.v["ModDependencies"]).into_iter().filter(|d| !have.contains(&d.to_lowercase())).collect(),
             picture: picture_of(s).is_some(),
             codes: false,
+            settings: has_settings(h, s),
             id: s.id.clone(),
         })
         .collect();
@@ -133,13 +148,57 @@ fn rows(h: &Home, exe: &Path) -> Vec<Row> {
     out
 }
 
+fn offers(h: &Home, s: &Sheet) -> (Vec<crate::modset::Page>, PathBuf) {
+    let own = std::fs::read_dir(&h.user).into_iter().flatten().flatten().map(|e| e.path()).find(|p| read(&p.join("ModUserConfig.json")).is_some_and(|v| v["ModId"] == s.id.as_str()));
+    crate::modset::offers(&s.dir, &s.v, &own.unwrap_or_else(|| h.user.join(&s.id)))
+}
+
+fn has_settings(h: &Home, s: &Sheet) -> bool {
+    good_id(&s.id) && !offers(h, s).0.is_empty()
+}
+
+/// Las bibliotecas que piden los encendidos, también las que piden otras.
+fn helpers(h: &Home, on: &[Row]) -> Vec<Helper> {
+    let all = sheets(h);
+    let mut seen: BTreeSet<String> = on.iter().map(|r| r.id.to_lowercase()).collect();
+    let mut wait: Vec<String> = on.iter().filter(|r| r.on).map(|r| r.id.to_lowercase()).collect();
+    let mut out = vec![];
+    while let Some(id) = wait.pop() {
+        let Some(s) = all.iter().find(|s| s.id.to_lowercase() == id) else { continue };
+        for d in strings(&s.v["ModDependencies"]).into_iter().map(|d| d.to_lowercase()) {
+            if !seen.insert(d.clone()) {
+                continue;
+            }
+            if let Some(x) = all.iter().find(|s| s.id.to_lowercase() == d).filter(|x| has_settings(h, x)) {
+                out.push(Helper { id: x.id.clone(), name: x.v["ModName"].as_str().filter(|n| !n.is_empty()).unwrap_or(&x.id).chars().take(120).collect() });
+            }
+            wait.push(d);
+        }
+    }
+    out.sort_by_key(|x| x.name.to_lowercase());
+    out
+}
+
+fn pages(h: &Home, id: &str) -> Res<Vec<crate::modset::Page>> {
+    let s = sheets(h).into_iter().find(|s| s.id == id && good_id(id)).ok_or("mod_missing")?;
+    Ok(crate::modset::pages(offers(h, &s)))
+}
+
+fn configure(h: &Home, shelf: &Shelf, id: &str, file: &str, values: &BTreeMap<String, String>) -> Res<()> {
+    let s = sheets(h).into_iter().find(|s| s.id == id && good_id(id)).ok_or("mod_missing")?;
+    crate::modset::set(offers(h, &s), file, values, &shelf.root().join("reloaded").join("ajustes").join(id).join(file))
+}
+
 pub(crate) fn state(spot: &Spot) -> Option<State> {
     let fits = crate::kit::family(&spot.name) == Some("reloaded");
     let exe = spot.dir.join(&spot.exe);
     let loads = if always(&spot.dir) { Loads::Always } else { Loads::With };
     match home() {
-        Some(h) if fits || config_of(&h, &exe).is_some() => Some(State { kind: "reloaded", installed: true, loads, unreadable: false, mods: rows(&h, &exe) }),
-        None if fits => Some(State { kind: "reloaded", installed: false, loads, unreadable: false, mods: vec![] }),
+        Some(h) if fits || config_of(&h, &exe).is_some() => {
+            let mods = rows(&h, &exe);
+            Some(State { kind: "reloaded", installed: true, loads, unreadable: false, helpers: helpers(&h, &mods), mods })
+        },
+        None if fits => Some(State { kind: "reloaded", installed: false, loads, unreadable: false, mods: vec![], helpers: vec![] }),
         _ => None,
     }
 }
@@ -303,6 +362,18 @@ pub async fn reloaded_switch(game: String, exe: String, id: Option<String>, on: 
         switch(&h, shelf, &spot.dir.join(&spot.exe), &spot.name, id.as_deref(), on)
     })
     .await
+}
+
+/// Los ajustes propios de un mod.
+#[tauri::command]
+pub async fn reloaded_config(id: String) -> Result<Vec<crate::modset::Page>, String> {
+    let work = move || pages(&home().ok_or("rl_missing")?, &id);
+    tauri::async_runtime::spawn_blocking(work).await.map_err(|_| "failed".to_string())?.map_err(String::from)
+}
+
+#[tauri::command]
+pub async fn reloaded_config_set(game: String, exe: String, id: String, file: String, values: BTreeMap<String, String>, app: AppHandle) -> Result<(), String> {
+    crate::mods::change(app, game, exe, move |shelf, _| configure(&home().ok_or("rl_missing")?, shelf, &id, &file, &values)).await
 }
 
 /// Vacía si no hay.
