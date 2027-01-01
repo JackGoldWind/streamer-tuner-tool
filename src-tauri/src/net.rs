@@ -111,7 +111,6 @@ fn pour(mut resp: ureq::http::Response<ureq::Body>, mut each: impl FnMut(&[u8]) 
     }
 }
 
-/// Consulta de solo lectura a Nexus Mods.
 /// Consulta de solo lectura a GameBanana. `path` lo escribe `banana.rs`.
 pub fn banana(path: &str) -> Result<Vec<u8>, String> {
     let mut r = agent().get(format!("https://gamebanana.com/apiv11/{path}")).call().map_err(|_| "network".to_string())?;
@@ -119,6 +118,33 @@ pub fn banana(path: &str) -> Result<Vec<u8>, String> {
         return Err("network".into());
     }
     r.body_mut().with_config().limit(4 * 1024 * 1024).read_to_vec().map_err(|_| "network".to_string())
+}
+
+/// Modrinth pide que cada app diga su nombre.
+const ME: &str = concat!("streamer-tuner-tool/", env!("CARGO_PKG_VERSION"));
+
+/// Consulta de solo lectura a Modrinth. `path` lo escribe `modrinth.rs`.
+pub fn modrinth(path: &str) -> Result<Vec<u8>, String> {
+    let mut r = agent().get(format!("https://api.modrinth.com/v2/{path}")).header("User-Agent", ME).call().map_err(|_| "network".to_string())?;
+    if r.status().as_u16() != 200 {
+        return Err("network".into());
+    }
+    r.body_mut().with_config().limit(16 * 1024 * 1024).read_to_vec().map_err(|_| "network".to_string())
+}
+
+fn modrinth_url(url: &str) -> bool {
+    let low = url.to_lowercase();
+    url.starts_with("https://cdn.modrinth.com/data/") && !["..", "%2e", "%2f", "%5c", "?", "#", "\\", "@"].iter().any(|x| low.contains(x))
+}
+
+/// Baja un archivo de Modrinth. Quien llama comprueba su huella.
+pub fn modrinth_file(url: &str, each: impl FnMut(&[u8]) -> Result<(), &'static str>) -> Result<(), &'static str> {
+    if !modrinth_url(url) {
+        return Err("not_allowed");
+    }
+    let agent: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(DOWNLOAD_TIMEOUT)).timeout_connect(Some(TIMEOUT)).max_redirects(0).https_only(true).build().into();
+    let r = agent.get(url).header("User-Agent", ME).call().map_err(|_| "network")?;
+    if r.status().as_u16() == 200 { pour(r, each) } else { Err("network") }
 }
 
 fn banana_host(url: &str) -> bool {
@@ -140,7 +166,7 @@ pub fn banana_file(id: u64, each: impl FnMut(&[u8]) -> Result<(), &'static str>)
     Err("network")
 }
 
-const IMAGES: &[&str] = &["https://images.gamebanana.com/img/ss/mods/", "https://staticdelivery.nexusmods.com/mods/", "https://images.nexusmods.com/mod-images/", "https://media.nexusmods.com/"];
+const IMAGES: &[&str] = &["https://cdn.modrinth.com/data/", "https://images.gamebanana.com/img/ss/mods/", "https://staticdelivery.nexusmods.com/mods/", "https://images.nexusmods.com/mod-images/", "https://media.nexusmods.com/"];
 const MAX_IMAGE: u64 = 8_000_000;
 
 fn is_image_url(url: &str) -> bool {
@@ -276,6 +302,7 @@ mod tests {
         for u in ["http://media.nexusmods.com/a", "https://media.nexusmods.com.evil.com/a", "https://media.nexusmods.com/../a", "https://evil.com/a.jpg"] {
             assert!(!is_image_url(u), "{u}");
         }
+        assert!(modrinth_url("https://cdn.modrinth.com/data/A/versions/B/a%2Bmc1.jar") && !modrinth_url("https://cdn.modrinth.com/data/%2E%2e/a") && !modrinth_url("https://cdn.modrinth.com.evil/data/a"));
         assert!(banana_host("https://files.gamebanana.com/mods/a.zip") && !banana_host("https://gamebanana.com.evil.com/a") && !banana_host("https://evil.com/.gamebanana.com") && !banana_host("https://a@b.gamebanana.com/") && !banana_host("http://gamebanana.com/"));
         assert!(is_picture(b"RIFF1234WEBPx") && is_picture(b"GIF89a") && !is_picture(b"<svg") && !is_picture(b"RIFF"));
     }

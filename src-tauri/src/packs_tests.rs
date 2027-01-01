@@ -419,3 +419,63 @@ fn live_bring() {
     let file = PathBuf::from(std::env::var("MOD_FILE").unwrap());
     println!("{:#?}", bring(&shelf, &spot, &file, Known { picture: Some(vec![]), ..Default::default() }));
 }
+
+/// Un Minecraft de mentira: baja un mod de verdad, lo pone, lo repite y lo quita.
+/// Con `JARS`, además dice cuánto tarda en mirar una carpeta de mods real (solo lectura).
+#[test]
+#[ignore]
+fn live_minecraft() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join(".minecraft");
+    put(&root.join("options.txt"), "x");
+    let (shelf, spot) = (Shelf::at(tmp.path().join("app")), Spot::at(&root, "", "javaw.exe"));
+    let c = crate::minecraft::Craft { kind: crate::minecraft::Kind::Java, version: Some("1.21.1".into()), loader: Some("fabric") };
+    let id = crate::modrinth::search(&c, crate::modrinth::What::Mod, "mod menu", crate::modsearch::Order::Downloads, 0).unwrap().mods[0].id;
+    let dir = tmp.path().join("baja");
+    for ours in [false, true] {
+        let all = crate::modrinth::plan(&c, &root, id, ours).unwrap();
+        println!("{:?}", all.iter().map(|i| &i.file).collect::<Vec<_>>());
+        crate::modrinth::fetch(&all, &dir).unwrap();
+        put_items(&shelf, &spot, &all, &dir).unwrap();
+    }
+    assert_eq!(crate::modrinth::plan(&c, &root, id, false), Err("mc_have"));
+    let b = Box::new(&shelf, &root);
+    let mods = b.list().unwrap().mods;
+    println!("{:?} {:?}", mods.iter().map(|m| (&m.name, &m.source)).collect::<Vec<_>>(), std::fs::read_dir(root.join("mods")).unwrap().count());
+    for m in &mods {
+        b.remove(&m.id).unwrap();
+    }
+    println!("{:?}", std::fs::read_dir(&root).unwrap().flatten().map(|e| e.file_name()).collect::<Vec<_>>());
+    if let Ok(real) = std::env::var("JARS") {
+        let c = crate::minecraft::about(Path::new(&real)).unwrap();
+        for w in ["create addition", "sodium", "jei", "ambientsounds", "waystones"] {
+            let t = std::time::Instant::now();
+            let m = crate::modrinth::search(&c, crate::modrinth::What::Mod, w, crate::modsearch::Order::Downloads, 0).unwrap().mods.remove(0);
+            println!("{} {:?} {:?}", m.name, crate::modrinth::plan(&c, Path::new(&real), m.id, false).map(|l| l.iter().map(|i| i.file.clone()).collect::<Vec<_>>()), t.elapsed());
+        }
+    }
+}
+
+#[test]
+fn a_minecraft_pack_ends_in_its_folder() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("games").join("com.mojang");
+    fs::create_dir_all(&root).unwrap();
+    let (shelf, spot) = (Shelf::at(tmp.path().join("app")), Spot::at(&root, "", "minecraft.windows.exe"));
+    let file = tmp.path().join("Mi pack.mcaddon");
+    let zip = |to: &mut dyn std::io::Write, files: &[(&str, &[u8])]| {
+        let mut b = std::io::Cursor::new(vec![]);
+        let mut z = zip::ZipWriter::new(&mut b);
+        for (n, t) in files {
+            z.start_file(*n, zip::write::SimpleFileOptions::default()).unwrap();
+            z.write_all(t).unwrap();
+        }
+        z.finish().unwrap();
+        to.write_all(b.get_ref()).unwrap();
+    };
+    let mut inner = vec![];
+    zip(&mut inner, &[("manifest.json", br#"{"modules":[{"type":"resources"}]}"#), ("texts/credits.txt", b"x")]);
+    zip(&mut fs::File::create(&file).unwrap(), &[("rp.mcpack", &inner)]);
+    let p = bring(&shelf, &spot, &file, Known::default()).unwrap();
+    assert_eq!((p.places.len(), p.places[0].folder.as_str(), p.places[0].count), (1, "", 2));
+}

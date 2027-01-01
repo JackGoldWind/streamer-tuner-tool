@@ -1,5 +1,25 @@
 # Novedades · Changelog
 
+## 0.27.0 — 2027-01-01
+
+**Español**
+
+- **Mods para Minecraft: Java Edition.** La app encuentra tu Minecraft de la Microsoft Store y tus instalaciones de CurseForge, Modrinth y Prism Launcher, y sabe qué versión y qué cargador usa cada una (Forge, NeoForge, Fabric o Quilt). Busca mods, texturas y shaders en Modrinth, solo los que valen para tu versión, y los descarga sin cuenta. Si un mod necesita otros, también los trae.
+- **Paquetes para Minecraft Bedrock.** Suelta un .mcpack o .mcaddon en la pestaña Mods y la app lo pone en su carpeta. También abre las páginas donde buscarlos y recoge la descarga.
+- **No repite mods.** Si ya tienes ese mod puesto desde otro programa, te avisa: dos copias no dejan abrir el juego.
+- **Juegos de Xbox y la Microsoft Store.** Salen con su nombre correcto, y se buscan también en la carpeta que la tienda usaba antes para los juegos con mods. Los que la tienda guarda protegidos no se pueden modificar.
+
+**Falta probar** los mods en partidas reales. Si algo falla, cuéntalo en Issues.
+
+**English**
+
+- **Mods for Minecraft: Java Edition.** The app finds your Microsoft Store Minecraft and your CurseForge, Modrinth and Prism Launcher installations, and knows which version and loader each one uses (Forge, NeoForge, Fabric or Quilt). It searches Modrinth for mods, textures and shaders, only the ones made for your version, and downloads them with no account. If a mod needs others, it brings them too.
+- **Packs for Minecraft Bedrock.** Drop a .mcpack or .mcaddon on the Mods tab and the app puts it in its folder. It also opens the sites where you can find them and picks up the download.
+- **No repeated mods.** If you already have that mod from another program, it tells you: two copies stop the game from opening.
+- **Xbox and Microsoft Store games.** They show their correct name, and the folder the store used before for moddable games is searched too. Games the store keeps protected cannot be modified.
+
+**Not yet tested:** mods in real matches. If something fails, tell us in Issues.
+
 ## 0.26.0 — 2027-01-01
 
 **Español**

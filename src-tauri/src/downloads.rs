@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-const KINDS: &[&str] = &["zip", "7z", "rar", "pak", "archive", "asi", "dll", "esp"];
+const KINDS: &[&str] = &["zip", "jar", "mcpack", "mcaddon", "7z", "rar", "pak", "archive", "asi", "dll", "esp"];
 
 #[derive(Serialize, Debug, PartialEq, Clone)]
 pub struct Arrived {

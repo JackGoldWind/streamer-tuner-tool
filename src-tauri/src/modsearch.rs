@@ -283,6 +283,8 @@ fn search(name: &str, domain: Option<String>, words: &str, order: Order, page: u
 pub enum Shop {
     Nexus,
     Gamebanana,
+    /// Solo para Minecraft: Java Edition.
+    Modrinth,
 }
 
 /// Juegos que se llaman igual que su versión antigua: (página, número en Steam, el suyo).
@@ -293,7 +295,7 @@ fn known(shop: Shop, steam: Option<&str>) -> Option<String> {
 }
 
 #[tauri::command]
-pub async fn modsearch(shop: Shop, game: String, called: Option<String>, site: Option<String>, words: String, order: Order, page: u32, adult: bool, bundles: bool) -> Result<Page, String> {
+pub async fn modsearch(shop: Shop, game: String, called: Option<String>, site: Option<String>, words: String, order: Order, page: u32, adult: bool, bundles: bool, what: Option<crate::modrinth::What>) -> Result<Page, String> {
     let find = move || {
         let g = crate::library::chosen(&game).ok_or("game_gone")?;
         // El usuario puede escribir cómo se llama en esa página.
@@ -301,6 +303,10 @@ pub async fn modsearch(shop: Shop, game: String, called: Option<String>, site: O
         let site = site.or_else(|| typed.is_none().then(|| known(shop, g.app.as_deref()))?);
         let name = typed.unwrap_or(g.name);
         match shop {
+            Shop::Modrinth => crate::minecraft::about(&g.dir).ok_or("mc_not_mod").and_then(|c| crate::modrinth::search(&c, what.unwrap_or(crate::modrinth::What::Mod), &words, order, page)).map(|mut p| {
+                remember("modrinth", &mut p.mods);
+                p
+            }),
             Shop::Nexus => search(&name, site, &words, order, page, adult, bundles),
             Shop::Gamebanana => crate::banana::search(&name, site, &words, order, page, adult).map(|mut p| {
                 remember("gamebanana", &mut p.mods);
@@ -320,6 +326,14 @@ pub enum Place {
     Files { site: String, id: u64 },
     /// Un mod de GameBanana.
     Banana { id: u64 },
+    /// Un mod de Modrinth.
+    Modrinth { id: u64 },
+    /// Páginas con paquetes para Bedrock.
+    Bedrock,
+    Mcpedl,
+    CurseMinecraft,
+    /// Cómo poner Fabric.
+    Fabric,
     /// Un paquete encontrado.
     Pack { site: String, slug: String },
     /// Una página que añadió el usuario.
@@ -344,6 +358,11 @@ fn address(p: &Place, app: Option<&str>, name: &str) -> Option<String> {
         Place::Mod { site, id } => good_domain(site).then(|| format!("https://www.nexusmods.com/{site}/mods/{id}")),
         Place::Files { site, id } => good_domain(site).then(|| format!("https://www.nexusmods.com/{site}/mods/{id}?tab=files")),
         Place::Banana { id } => Some(format!("https://gamebanana.com/mods/{id}")),
+        Place::Modrinth { id } => Some(format!("https://modrinth.com/project/{}", crate::modrinth::to_id(*id))),
+        Place::Bedrock => Some("https://www.curseforge.com/minecraft-bedrock".into()),
+        Place::Mcpedl => Some("https://mcpedl.com/".into()),
+        Place::CurseMinecraft => Some("https://www.curseforge.com/minecraft".into()),
+        Place::Fabric => Some("https://fabricmc.net/use/installer/".into()),
         Place::Workshop => app.filter(|a| !a.is_empty() && a.bytes().all(|b| b.is_ascii_digit())).map(|a| format!("https://steamcommunity.com/app/{a}/workshop/")),
         Place::Gamebanana => Some(format!("https://gamebanana.com/search?_sSearchString={query}")),
         Place::Pack { site, slug } => (good_domain(site) && good_domain(slug)).then(|| format!("https://www.nexusmods.com/games/{site}/collections/{slug}")),

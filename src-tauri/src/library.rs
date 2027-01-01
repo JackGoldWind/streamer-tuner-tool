@@ -25,6 +25,8 @@ pub enum Store {
     BattleNet,
     Riot,
     Rockstar,
+    /// Una instalación de Minecraft: Java Edition.
+    Minecraft,
     /// Lo reconoció la Barra de juegos de Windows.
     Windows,
 }
@@ -209,15 +211,39 @@ fn attribute(xml: &str, tag: &str, name: &str) -> Option<String> {
 }
 
 fn xbox_game(dir: &Path) -> Option<Game> {
-    let content = dir.join("Content");
+    xbox_at(dir, dir.join("Content"))
+}
+
+fn xbox_at(dir: &Path, content: PathBuf) -> Option<Game> {
     let config = std::fs::read_to_string(content.join("MicrosoftGame.config")).ok()?;
-    let known = attribute(&config, "Executable", "Name").map(|e| content.join(path(&e))).into_iter().collect();
-    Some(Game { known, ..game(folder_name(dir), Store::Xbox, content) })
+    let known: Vec<PathBuf> = attribute(&config, "Executable", "Name").map(|e| content.join(path(&e))).into_iter().collect();
+    let bedrock = known_as(&known, "minecraft.windows.exe").then(crate::minecraft::bedrock).flatten();
+    // Bedrock guarda sus paquetes en la carpeta del usuario.
+    Some(Game { known, ..game(attribute(&config, "ShellVisuals", "DefaultDisplayName").unwrap_or_else(|| folder_name(dir)), Store::Xbox, bedrock.unwrap_or(content)) })
+}
+
+fn known_as(known: &[PathBuf], exe: &str) -> bool {
+    known.iter().any(|k| folder_name(k).eq_ignore_ascii_case(exe))
+}
+
+fn minecraft_games() -> Vec<Game> {
+    crate::minecraft::homes().into_iter().map(|h| Game { known: crate::minecraft::java_for(&h.dir).into_iter().collect(), ..game(h.name, Store::Minecraft, h.dir) }).collect()
+}
+
+/// El lanzador no es un juego, y lo de la tienda sobra si ya se ve la instalación de verdad.
+fn without_launchers(mut all: Vec<Game>) -> Vec<Game> {
+    let java = all.iter().any(|g| g.store == Store::Minecraft && crate::minecraft::is_official(&g.dir));
+    all.retain(|g| g.store != Store::Xbox || !(g.name == "Minecraft Launcher" || (java && crate::minecraft::is_stub(&g.dir))));
+    all
 }
 
 fn xbox_games() -> Vec<Game> {
     let drives = (b'A'..=b'Z').map(|c| PathBuf::from(format!("{}:\\", c as char)));
-    drives.flat_map(|d| std::fs::read(d.join(".GamingRoot")).map(|b| gaming_folders(&b)).unwrap_or_default().into_iter().map(move |f| d.join(f))).flat_map(|f| subfolders(&f)).filter_map(|d| xbox_game(&d)).collect()
+    // Los juegos de la tienda que admiten mods podían ir antes a esta otra carpeta.
+    let old = std::env::var_os("ProgramFiles").map(|p| PathBuf::from(p).join("ModifiableWindowsApps")).map(|p| subfolders(&p)).unwrap_or_default();
+    let mut out: Vec<Game> = old.into_iter().filter_map(|d| xbox_at(&d, d.clone())).collect();
+    out.extend(drives.flat_map(|d| std::fs::read(d.join(".GamingRoot")).map(|b| gaming_folders(&b)).unwrap_or_default().into_iter().map(move |f| d.join(f))).flat_map(|f| subfolders(&f)).filter_map(|d| xbox_game(&d)));
+    out
 }
 
 /// Programas que la Barra de juegos de Windows ha visto funcionar como juegos.
@@ -241,6 +267,9 @@ fn merge(all: Vec<Game>, seen: Vec<PathBuf>) -> Vec<Game> {
     let mut loose: HashMap<String, Game> = HashMap::new();
     for exe in seen {
         let full = low(&exe);
+        if crate::minecraft::is_java(&exe) || out.iter().any(|g| crate::minecraft::is_craft(&g.dir) && g.known.iter().any(|k| low(k) == full)) {
+            continue;
+        }
         if let Some(g) = out.iter_mut().filter(|g| full.starts_with(&(low(&g.dir) + "\\"))).max_by_key(|g| g.dir.as_os_str().len()) {
             g.known.push(exe);
         } else if let (Some(dir), false) = (exe.parent(), full.contains("\\steamapps\\common\\")) {
@@ -256,7 +285,7 @@ fn merge(all: Vec<Game>, seen: Vec<PathBuf>) -> Vec<Game> {
 fn all() -> Vec<Game> {
     let var = |k: &str, or: &str| PathBuf::from(std::env::var_os(k).unwrap_or_else(|| or.into()));
     let (data, files) = (var("ProgramData", r"C:\ProgramData"), var("ProgramFiles", r"C:\Program Files"));
-    merge([steam_games(), epic_games(&data, &files), gog_games(), ubisoft_games(), uninstall_games(), riot_games(&data), xbox_games()].concat(), seen_by_windows())
+    merge(without_launchers([steam_games(), epic_games(&data, &files), gog_games(), ubisoft_games(), uninstall_games(), riot_games(&data), xbox_games(), minecraft_games()].concat()), seen_by_windows())
 }
 
 // ---------- Programa principal ----------
@@ -318,7 +347,7 @@ fn ranked(g: &Game) -> Vec<(String, PathBuf)> {
         add(exe, 200);
     }
     // En «visto por Windows» la carpeta puede ser cualquiera: vale solo ese programa.
-    let mut queue = VecDeque::from(if g.store == Store::Windows { vec![] } else { vec![(g.dir.clone(), 0)] });
+    let mut queue = VecDeque::from(if g.store == Store::Windows || crate::minecraft::is_craft(&g.dir) { vec![] } else { vec![(g.dir.clone(), 0)] });
     let mut visited = 0;
     while let Some((dir, depth)) = queue.pop_front() {
         visited += 1;
@@ -510,6 +539,11 @@ mod tests {
         assert!(gaming_folders(b"RG").is_empty() && gaming_folders(b"").is_empty());
         let xml = r#"<Game><ExecutableList><Executable Name="Bin\J&amp;K.exe" Id="Game"/></ExecutableList></Game>"#;
         assert_eq!(attribute(xml, "Executable", "Name").as_deref(), Some(r"Bin\J&K.exe"));
+        let tmp = tempfile::tempdir().unwrap();
+        let halo = tmp.path().join("Halo- Uno");
+        file(halo.join(r"Content\halo.exe"), 10);
+        std::fs::write(halo.join(r"Content\MicrosoftGame.config"), "<Game><Executable Name=\"halo.exe\"/><ShellVisuals DefaultDisplayName=\"Halo: Uno\"\n PublisherDisplayName=\"x\"/></Game>").unwrap();
+        assert_eq!(xbox_game(&halo).unwrap().name, "Halo: Uno");
         assert_eq!((attribute(xml, "Executable", "Alias"), attribute(xml, "Otro", "Name")), (None, None));
     }
 

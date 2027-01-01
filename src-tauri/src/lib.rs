@@ -18,6 +18,8 @@ pub mod model;
 pub mod mods;
 pub mod modsearch;
 pub mod banana;
+pub mod minecraft;
+pub mod modrinth;
 mod disks;
 mod downloads;
 mod packs;
@@ -214,6 +216,8 @@ pub fn run() {
             packs::packs_take,
             packs::packs_dropped,
             packs::packs_banana,
+            packs::packs_modrinth,
+            packs::packs_modrinth_plan,
             banana::banana_files,
             modsearch::modsearch_clear,
             downloads::downloads_watch,

@@ -145,6 +145,9 @@ fn is_config(name: &str) -> bool {
 }
 
 fn is_doc(path: &str) -> bool {
+    if crate::minecraft::placed(path) {
+        return false;
+    }
     let n = path.rsplit('\\').next().unwrap_or(path).to_lowercase();
     ["readme", "read me", "leeme", "changelog", "license", "licence", "credits", "instructions"].iter().any(|s| n.starts_with(s)) || [".url", ".nfo", ".md", ".pdf", ".docx"].iter().any(|e| n.ends_with(e)) || (!path.contains('\\') && [".png", ".jpg", ".jpeg", ".webp", ".txt"].iter().any(|e| n.ends_with(e)))
 }
@@ -545,6 +548,14 @@ fn game_folders(root: &Path) -> Vec<String> {
     out
 }
 
+/// En Minecraft ya se ordenó al abrirlo.
+fn plan_for(root: &Path, files: &[String], exe_dir: &str, folders: &[String], game: &str) -> Plan {
+    if crate::minecraft::is_craft(root) {
+        return Plan { strip: String::new(), places: vec![Spotted { folder: String::new(), sure: true }] };
+    }
+    plan(files, exe_dir, folders, game)
+}
+
 fn plan(files: &[String], exe_dir: &str, folders: &[String], game: &str) -> Plan {
     let real: Vec<&str> = files.iter().map(String::as_str).filter(|f| !is_doc(f)).collect();
     let has = |f: &str| folders.iter().any(|x| x.eq_ignore_ascii_case(f));
@@ -686,7 +697,7 @@ fn unpack(file: &Path, to: &Path) -> Res<()> {
     let name = file.file_name().unwrap_or_default().to_string_lossy().into_owned();
     let end = name.rsplit('.').next().unwrap_or_default().to_lowercase();
     match end.as_str() {
-        "zip" => unpack_zip(file, to),
+        "zip" | "mcpack" | "mcaddon" => unpack_zip(file, to),
         "7z" => unpack_seven(file, to),
         // Windows sabe abrirlos: su `tar` no deja salir de la carpeta.
         "rar" => {
@@ -815,7 +826,7 @@ fn preview(shelf: &Shelf, spot: &Spot, part: Option<String>) -> Res<Preview> {
         Some(_) => return Err("invalid_value"),
         None => files.clone(),
     };
-    let plan = plan(&inside, &exe_dir, &folders, &game);
+    let plan = plan_for(&spot.root, &inside, &exe_dir, &folders, &game);
     let many = if part.is_none() && !plan.places.first().is_some_and(|p| p.sure) { parts(&files) } else { vec![] };
     let packs = Box::new(shelf, &spot.root);
     let (list, ours) = (packs.list()?, shelf.placed_in(&spot.root));
@@ -859,6 +870,10 @@ fn bring(shelf: &Shelf, spot: &Spot, file: &Path, known: Known) -> Res<Preview> 
     let inside = dir.join("contenido");
     std::fs::create_dir_all(&inside).map_err(why)?;
     let done = unpack(file, &inside).and_then(|()| {
+        if crate::minecraft::is_craft(&spot.root) {
+            let kind = if crate::minecraft::is_bedrock(&spot.root) { crate::minecraft::Kind::Bedrock } else { crate::minecraft::Kind::Java };
+            crate::minecraft::arrange(kind, &inside, &nice_name(file), unpack_zip)?;
+        }
         // Un enlace podría llevar fuera de la carpeta.
         let mut all = Vec::new();
         list_files(&inside, &inside, &mut all)?;
@@ -971,6 +986,7 @@ pub struct Packs {
     changed: bool,
     tool: Option<&'static str>,
     anticheat: Option<Anticheat>,
+    craft: Option<crate::minecraft::Craft>,
 }
 
 #[tauri::command]
@@ -980,7 +996,7 @@ pub async fn packs_list(game: String, exe: String, app: AppHandle) -> Result<Pac
         let mods = b.rows()?;
         let l = b.list()?;
         let profiles = l.profiles.iter().map(|p| Named { id: p.id.clone(), name: p.name.clone(), count: p.on.len() }).collect();
-        Ok(Packs { profiles, active: l.active.clone(), place: b.whereabouts(&l, disks::symlinks_allowed(shelf.root())), changed: mods.iter().any(|m| m.on) || !shelf.placed_in(&spot.root).is_empty(), tool: better(&spot.root, &spot.name, &[]), anticheat: spot.anticheat_now(shelf), mods })
+        Ok(Packs { craft: crate::minecraft::about(&spot.root), profiles, active: l.active.clone(), place: b.whereabouts(&l, disks::symlinks_allowed(shelf.root())), changed: mods.iter().any(|m| m.on) || !shelf.placed_in(&spot.root).is_empty(), tool: better(&spot.root, &spot.name, &[]), anticheat: spot.anticheat_now(shelf), mods })
     })
     .await
 }
@@ -1048,6 +1064,52 @@ pub async fn packs_banana(game: String, exe: String, id: u64, file: u64, name: S
     .await
 }
 
+/// Qué se bajaría de Modrinth para ese mod, con lo que necesita. No baja nada.
+#[tauri::command]
+pub async fn packs_modrinth_plan(game: String, exe: String, id: u64, app: AppHandle) -> Result<Vec<crate::modrinth::Item>, String> {
+    crate::mods::look_at(app, game, exe, move |shelf, spot| modrinth_plan(shelf, spot, id)).await
+}
+
+/// Lo baja y lo pone en su carpeta. Si ya estaba, cambia la versión.
+#[tauri::command]
+pub async fn packs_modrinth(game: String, exe: String, id: u64, accept: bool, app: AppHandle) -> Result<usize, String> {
+    crate::mods::change(app, game, exe, move |shelf, spot| {
+        spot.accepted(shelf, accept)?;
+        tell("search", 0, 0);
+        let all = modrinth_plan(shelf, spot, id)?;
+        let dir = shelf.root().join("descargas").join("modrinth");
+        let done = crate::modrinth::fetch(&all, &dir).and_then(|()| put_items(shelf, spot, &all, &dir));
+        let _ = std::fs::remove_dir_all(dir);
+        done.map(|()| all.len())
+    })
+    .await
+}
+
+fn modrinth_plan(shelf: &Shelf, spot: &Spot, id: u64) -> Res<Vec<crate::modrinth::Item>> {
+    let source = format!("modrinth/{id}");
+    let ours = Box::new(shelf, &spot.root).list()?.mods.iter().any(|m| m.source == source);
+    crate::modrinth::plan(&crate::minecraft::about(&spot.root).ok_or("mc_not_mod")?, &spot.root, id, ours)
+}
+
+fn put_items(shelf: &Shelf, spot: &Spot, all: &[crate::modrinth::Item], dir: &Path) -> Res<()> {
+    let b = Box::new(shelf, &spot.root);
+    for i in all {
+        let source = format!("modrinth/{}", i.id);
+        let before: Vec<String> = b.list()?.mods.iter().filter(|m| m.source == source).map(|m| m.id.clone()).collect();
+        let picture = dir.join("imagen");
+        let _ = std::fs::remove_file(&picture);
+        if let Some(p) = crate::modsearch::picture_now(&source) {
+            let _ = std::fs::write(&picture, p);
+        }
+        let files = [(i.file.clone(), format!("{}\\{}", i.what.folder(), i.file))];
+        b.add(&i.name, dir, &files, picture, &source, chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string())?;
+        for old in before {
+            b.remove(&old)?;
+        }
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn packs_preview(game: String, exe: String, part: Option<String>, app: AppHandle) -> Result<Preview, String> {
     crate::mods::look_at(app, game, exe, move |shelf, spot| preview(shelf, spot, part)).await
@@ -1071,7 +1133,7 @@ fn add(shelf: &Shelf, spot: &Spot, name: &str, part: Option<String>, folder: &st
     list_files(&content, &content, &mut files)?;
     let inside: Vec<String> = part.as_ref().map_or(files.clone(), |p| files.iter().filter_map(|f| f.strip_prefix(&format!("{p}\\"))).map(String::from).collect());
     let exe_dir = spot.dir.strip_prefix(&spot.root).map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
-    let strip = plan(&inside, &exe_dir, &game_folders(&spot.root), &spot.root.file_name().unwrap_or_default().to_string_lossy()).strip;
+    let strip = plan_for(&spot.root, &inside, &exe_dir, &game_folders(&spot.root), &spot.root.file_name().unwrap_or_default().to_string_lossy()).strip;
     Box::new(shelf, &spot.root).add(&name, &content, &pairs(&files, part.as_deref(), &strip, folder), waiting(shelf).join("imagen"), &waited(shelf)?.source, chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string())?;
     // Si traía varias carpetas, las demás esperan por si también las quiere.
     if part.is_none() {

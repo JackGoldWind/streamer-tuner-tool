@@ -902,7 +902,7 @@ pub(crate) fn ask_file(owner: isize, start: Option<PathBuf>, what: Ask) -> Optio
             let show = || -> windows::core::Result<PathBuf> {
                 let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
                 let kinds = [
-                    if what == Ask::Mod { COMDLG_FILTERSPEC { pszName: w!("ZIP, 7Z, RAR, PAK"), pszSpec: w!("*.zip;*.7z;*.rar;*.pak;*.dll;*.asi;*.archive;*.esp") } } else if what == Ask::Picture { COMDLG_FILTERSPEC { pszName: w!("JPG, PNG, WEBP"), pszSpec: w!("*.jpg;*.jpeg;*.png;*.webp;*.gif") } } else { COMDLG_FILTERSPEC { pszName: w!("INI, CFG, XML, JSON, TXT"), pszSpec: w!("*.ini;*.cfg;*.xml;*.json;*.txt;*.conf;*.config;*.mxml;*.ron;*.settings;*.toml") } },
+                    if what == Ask::Mod { COMDLG_FILTERSPEC { pszName: w!("ZIP, 7Z, RAR, PAK, JAR"), pszSpec: w!("*.zip;*.7z;*.rar;*.jar;*.mcpack;*.mcaddon;*.pak;*.dll;*.asi;*.archive;*.esp") } } else if what == Ask::Picture { COMDLG_FILTERSPEC { pszName: w!("JPG, PNG, WEBP"), pszSpec: w!("*.jpg;*.jpeg;*.png;*.webp;*.gif") } } else { COMDLG_FILTERSPEC { pszName: w!("INI, CFG, XML, JSON, TXT"), pszSpec: w!("*.ini;*.cfg;*.xml;*.json;*.txt;*.conf;*.config;*.mxml;*.ron;*.settings;*.toml") } },
                     COMDLG_FILTERSPEC { pszName: w!("*.*"), pszSpec: w!("*.*") },
                 ];
                 if what == Ask::Folder {

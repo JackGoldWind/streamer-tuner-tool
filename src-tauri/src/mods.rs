@@ -937,6 +937,9 @@ fn spot(game: &str, exe: &str) -> Res<Spot> {
 
 impl Spot {
     fn running(&self) -> bool {
+        if crate::minecraft::is_craft(&self.root) {
+            return crate::minecraft::running(&self.root, &crate::gamefiles::processes());
+        }
         let root = key_of(&self.root) + "\\";
         crate::gamefiles::processes().iter().any(|(n, p)| match p {
             Some(p) => key_of(p).starts_with(&root),
@@ -1236,6 +1239,10 @@ pub async fn mods_state(game: String, exe: String, app: AppHandle) -> Result<Sta
 #[tauri::command]
 pub async fn mods_install(game: String, exe: String, what: Mod, want: Want, app: AppHandle) -> Result<(), String> {
     change(app, game, exe, move |shelf, spot| {
+        // Su programa es el de Java, que usan todas las instalaciones.
+        if crate::minecraft::is_craft(&spot.root) {
+            return Err("mod_blocked");
+        }
         spot.accepted(shelf, want.accept)?;
         shelf.install(spot, what, &want)
     })
@@ -1270,7 +1277,10 @@ pub async fn mods_page(what: Mod) -> Result<(), String> {
 /// Abre la carpeta del programa, donde van los mods que el usuario baje por su cuenta.
 #[tauri::command]
 pub async fn mods_folder(game: String, exe: String) -> Result<(), String> {
-    job(move || std::process::Command::new("explorer.exe").arg(spot(&game, &exe)?.dir).spawn().map(|_| ()).map_err(why)).await
+    job(move || std::process::Command::new("explorer.exe").arg({
+            let s = spot(&game, &exe)?;
+            if crate::minecraft::is_craft(&s.root) { s.root } else { s.dir }
+        }).spawn().map(|_| ()).map_err(why)).await
 }
 
 #[cfg(test)]
