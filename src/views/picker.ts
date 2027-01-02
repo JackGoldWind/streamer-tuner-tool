@@ -1,7 +1,7 @@
 import { h, replace } from "../dom";
 import { tf } from "../format";
 import { t } from "../i18n";
-import { errorText, gamePrograms, gamesInstalled, type InstalledGame } from "../ipc";
+import { errorText, gameAdd, gameAddedSet, gamesAddFolder, gamePrograms, gamesInstalled, type InstalledGame } from "../ipc";
 import { byRecent, MAX_FOUND, parsePicks, searchGames } from "../library";
 import { cover } from "./covers";
 
@@ -36,6 +36,8 @@ export function mountPicker(pick: (p: Picked) => void): { el: HTMLElement; statu
   const list = h("div", { class: "lib-list" });
   const loading = h("div", { role: "status" });
   const status = h("div", { role: "status" });
+  /** Los enlaces de un juego añadido por el usuario. */
+  const own = h("div");
   const say = (text: string, error = false) => replace(status, text ? h("div", { class: error ? "alert-text" : "sub" }, text) : null);
 
   const choose = async (g: InstalledGame) => {
@@ -51,6 +53,7 @@ export function mountPicker(pick: (p: Picked) => void): { el: HTMLElement; statu
     // La página cambia ya: buscar el programa en el disco puede tardar varios segundos.
     picked = g.id;
     light();
+    paintOwn(g, false);
     const before = readPicks()[g.id]?.exe ?? null;
     say(before ? "" : tf("lib.looking", { name: g.name }));
     if (before) use(before);
@@ -71,6 +74,38 @@ export function mountPicker(pick: (p: Picked) => void): { el: HTMLElement; statu
     } catch (e) {
       if (mine === turn) say(errorText(e), true);
     }
+  };
+
+  /** Cambiar el nombre o quitar de la lista; las tiendas ponen el suyo. */
+  const paintOwn = (g: InstalledGame, naming: boolean, note = "") => {
+    if (!g.added) return replace(own, note ? h("div", { class: "sub" }, note) : null);
+    const name = h("input", { type: "text", id: "own-name", maxlength: "80", value: g.name });
+    const set = async (to: string | null) => {
+      try {
+        await gameAddedSet(g.id, to);
+        await load(true);
+        const now = games?.find((x) => x.id === g.id);
+        if (to !== null && now) return void choose(now);
+        picked = null;
+        turn++;
+        replace(own);
+        say("");
+        const next = order[0];
+        if (next) void choose(next);
+      } catch (e) {
+        say(errorText(e), true);
+      }
+    };
+    const save = () => void set(name.value);
+    name.addEventListener("keydown", (e) => e.key === "Enter" && save());
+    replace(
+      own,
+      note ? h("div", { class: "sub" }, note) : null,
+      naming
+        ? h("div", { class: "row" }, h("label", { for: "own-name" }, t("lib.name")), name, h("button", { class: "btn", onclick: save }, t("lib.name_save")))
+        : h("div", { class: "row" }, h("button", { class: "link", onclick: () => paintOwn(g, true) }, t("lib.rename")), h("button", { class: "link", onclick: () => (g.added === "hand" || window.confirm(t("lib.forget_folder_ask"))) && void set(null) }, t(g.added === "hand" ? "lib.forget" : "lib.forget_folder"))),
+    );
+    if (naming) name.focus();
   };
 
   /** Señala el elegido sin rehacer la lista. */
@@ -107,10 +142,42 @@ export function mountPicker(pick: (p: Picked) => void): { el: HTMLElement; statu
     if (e.key === "Enter" && first && input.value.trim()) first.click();
   });
   void load();
+  /** Abre la ventana de Windows; mientras tanto no se puede abrir otra. */
+  const adding = async (work: () => Promise<void>) => {
+    add.disabled = addFolder.disabled = true;
+    replace(loading, h("p", { class: "sub" }, t("lib.add_busy")));
+    let text = "";
+    let bad = false;
+    try {
+      await work();
+    } catch (e) {
+      [text, bad] = [errorText(e), true];
+    }
+    add.disabled = addFolder.disabled = false;
+    if (bad) replace(loading, h("p", { class: "alert-text" }, text));
+    else if (loading.textContent === t("lib.add_busy")) replace(loading);
+  };
+  const add = h("button", { class: "link", onclick: () => void adding(async () => {
+    const got = await gameAdd();
+    if (!got) return;
+    input.value = "";
+    await load(true);
+    const g = games?.find((x) => x.id === got.id);
+    if (!g) return;
+    void choose(g);
+    paintOwn(g, !got.known && g.added !== null, t(got.known || !g.added ? "lib.added_known" : "lib.added_new").replace("{name}", g.name));
+    list.querySelector(`[data-id="${g.id}"]`)?.scrollIntoView({ block: "nearest" });
+  }) }, t("lib.add"));
+  const addFolder = h("button", { class: "link", onclick: () => void adding(async () => {
+    const n = await gamesAddFolder();
+    if (n === null) return;
+    if (n) await load(true);
+    replace(loading, h("p", { class: n ? "found" : "sub" }, n ? tf("lib.added_folder", { n }) : t("lib.added_none")));
+  }) }, t("lib.add_folder"));
   const again = h("button", { class: "link", onclick: () => void load(true) }, t("lib.again"));
   return {
-    el: h("div", { class: "lib" }, input, loading, list, h("div", { class: "lib-foot" }, count, again)),
-    status,
+    el: h("div", { class: "lib" }, input, loading, list, h("div", { class: "lib-foot" }, count, again), h("div", { class: "lib-foot" }, add, addFolder)),
+    status: h("div", null, status, own),
     async choose(id) {
       if (!games) await load();
       const g = games?.find((x) => x.id === id);
@@ -122,6 +189,7 @@ export function mountPicker(pick: (p: Picked) => void): { el: HTMLElement; statu
       picked = null;
       turn++;
       replace(status);
+      replace(own);
       light();
     },
   };

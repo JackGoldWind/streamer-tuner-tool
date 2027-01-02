@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ModItem } from "./ipc";
 import { edits, fromHex, groups, modText, rows, technical, toHex, valid } from "./modset";
 
-const item = (key: string, x: Partial<ModItem> = {}): ModItem => ({ key, name: key, help: "", group: "", kind: "bool", value: "false", normal: "false", options: [], min: null, max: null, ...x });
+const item = (key: string, x: Partial<ModItem> = {}): ModItem => ({ key, name: key, help: "", group: "", kind: "bool", value: "false", normal: "false", auto: "", options: [], min: null, max: null, ...x });
 const byte = (key: string, value: string) => item(key, { kind: "int", value, min: 0, max: 255 });
 
 describe("ajustes de los mods", () => {

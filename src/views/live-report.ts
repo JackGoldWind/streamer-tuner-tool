@@ -3,7 +3,7 @@ import { formatDate, formatDuration, formatMetric, formatPct1, setupText, tf } f
 import { currentProfile, parseStore, type Profile } from "../goals";
 import { locale, t } from "../i18n";
 import { obsHistory, streamReport, streamReportRemove, streamReports, type LiveReport, type StreamReport, type StreamReports } from "../ipc";
-import { analyse, clock, compare, pointFps, sameStream, type Analysis, type Episode, type TotalKey } from "../live-report";
+import { analyse, clock, compare, hitchCauses, pointFps, sameStream, type Analysis, type Episode, type TotalKey } from "../live-report";
 import { toolName } from "../tools";
 import { qualityPicker } from "./share";
 import { outputsTable } from "./stream-history";
@@ -59,6 +59,7 @@ function chart(r: LiveReport, a: Analysis, goal: Profile): HTMLElement | null {
   );
   for (const e of a.episodes) root.append(svg("rect", { x: x(e.from), y: BOTTOM + 6, width: Math.max(4, x(e.to) - x(e.from)), height: 10, rx: 3, class: e.kind === "fps" ? "tl-warn" : "tl-bad" }));
   for (const [i, anchor] of [[0, "start"], [0.5, "middle"], [1, "end"]] as const) root.append(svg("text", { x: x(r.duration_s * i), y: 238, "text-anchor": anchor }, clock(r.duration_s * i)));
+  for (const e of r.hitches?.list ?? []) root.append(svg("line", { x1: x(e.t), x2: x(e.t), y1: BOTTOM + 19, y2: BOTTOM + 29, class: "tl-hitch" }));
   const cursor = svg("line", { y1: TOP, y2: BOTTOM + 18, class: "tl-cursor", visibility: "hidden" });
   root.append(cursor);
 
@@ -77,7 +78,7 @@ function chart(r: LiveReport, a: Analysis, goal: Profile): HTMLElement | null {
     cursor.setAttribute("visibility", "hidden");
     replace(readout, t("rep.hover"));
   });
-  const legend = h("div", { class: "sub tl-legend" }, h("span", null, h("i", { class: "tl-key goal-line" }), tf("rep.goal", { goal: goal.fps })), h("span", null, h("i", { class: "tl-key warn" }), t("rep.k_fps")), h("span", null, h("i", { class: "tl-key bad" }), t("rep.legend_stream")));
+  const legend = h("div", { class: "sub tl-legend" }, h("span", null, h("i", { class: "tl-key goal-line" }), tf("rep.goal", { goal: goal.fps })), h("span", null, h("i", { class: "tl-key warn" }), t("rep.k_fps")), h("span", null, h("i", { class: "tl-key bad" }), t("rep.legend_stream")), r.hitches?.list.length ? h("span", null, h("i", { class: "tl-key hitch" }), t("rep.legend_hitch")) : null);
   return h("div", null, root as unknown as HTMLElement, legend, readout);
 }
 
@@ -115,6 +116,26 @@ function problems(list: Episode[], started: string): HTMLElement | null {
   const table = (rows: Episode[]) => h("table", { class: "roles" }, h("thead", null, h("tr", null, ...["when", "long", "what", "worst", "why"].map((k) => h("th", null, t("rep.h_" + k))))), h("tbody", null, ...rows.map(row)));
   const MAX = 12;
   return h("div", null, h("h3", null, tf("rep.problems", { n: list.length })), table(list.slice(0, MAX)), list.length > MAX ? h("details", null, h("summary", null, tf("rep.more", { n: list.length - MAX })), table(list.slice(MAX))) : null);
+}
+
+/** Los tirones del directo con su minuto y su causa. */
+function hitches(r: LiveReport): HTMLElement {
+  const w = r.hitches;
+  if (!w) return h("p", { class: "sub" }, t("rep.hitch_off"));
+  const time = formatDuration(w.seconds);
+  if (!w.list.length) return h("div", null, h("h3", null, tf("rep.hitches", { n: 0 })), h("p", { class: "sub" }, tf("rep.hitch_none", { time })));
+  const ms = (v: number) => `${Math.round(v)} ms`;
+  const name = (x: { cause: string; who: string | null }) => t("stut.c_" + x.cause) + (x.who ? ` (${toolName(x.who)})` : "");
+  const table = (heads: string[], rows: (string | number | HTMLElement)[][]) => h("table", { class: "roles" }, h("thead", null, h("tr", null, ...heads.map((k) => h("th", null, t("rep.h_" + k))))), h("tbody", null, ...rows.map(([first, ...rest]) => h("tr", null, h("th", null, first instanceof HTMLElement ? first : String(first)), ...rest.map((x) => h("td", null, String(x)))))));
+  const worst = [...w.list].sort((a, b) => b.ms - a.ms).slice(0, 10).sort((a, b) => a.t - b.t);
+  return h(
+    "div",
+    null,
+    h("h3", null, tf("rep.hitches", { n: w.total })),
+    h("p", { class: "sub" }, tf("rep.hitch_sum", { time, ms: Math.round(Math.max(...w.list.map((x) => x.ms))) })),
+    table(["why", "times", "worst"], hitchCauses(w.list).slice(0, 5).map((c) => [h("div", null, name(c), h("div", { class: "sub" }, t("stut.t_" + c.cause))), c.n, ms(c.worst)])),
+    h("details", null, h("summary", null, t("rep.hitch_worst")), table(["when", "what", "long", "why"], worst.map((x) => [clock(x.t), `${t("stut.k_" + x.kind)}${x.program && x.kind !== "audio" ? ` · ${toolName(x.program)}` : ""}`, ms(x.ms), name(x)]))),
+  );
 }
 
 function versus(now: Analysis, r: LiveReport, before: LiveReport, goal: Profile): HTMLElement {
@@ -179,6 +200,7 @@ export function mountLiveReport(box: HTMLElement): { refresh(): Promise<void> } 
       graphics,
       chart(r, a, goal) ?? h("p", { class: "sub" }, t("rep.no_fps_help")),
       problems(a.episodes, r.started),
+      hitches(r),
       log && log.outputs.some((o) => o.frames > 0) ? h("div", null, h("h3", null, t("rep.platforms")), outputsTable(log)) : null,
       before ? versus(a, r, before, goal) : h("p", { class: "sub" }, t("rep.no_before")),
       h("div", { class: "check-actions" }, h("button", { class: "btn secondary", onclick: () => void remove() }, t("rep.remove"))),

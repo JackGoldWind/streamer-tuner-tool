@@ -1,5 +1,5 @@
 import { judge, type Profile, type Verdict } from "./goals";
-import type { LivePoint, LiveReport, StreamReport } from "./ipc";
+import type { LiveHitch, LivePoint, LiveReport, StreamReport } from "./ipc";
 import { isHidden } from "./tools";
 
 /** `fps`: el juego baja. Los demás los ve quien mira el directo. */
@@ -182,6 +182,24 @@ export function sameStream(r: Pick<LiveReport, "started" | "duration_s">, list: 
     // La app pudo abrirse con el directo ya en marcha.
     .filter(({ s, gap }) => gap < 120_000 || (new Date(s.started).getTime() <= at && at < new Date(s.started).getTime() + s.duration_s * 1000));
   return near.sort((a, b) => a.gap - b.gap)[0]?.s ?? null;
+}
+
+export interface HitchCause {
+  cause: string;
+  who: string | null;
+  n: number;
+  worst: number;
+}
+/** Causas de los tirones, de más a menos tiempo perdido. La que no se pudo aclarar va al final. */
+export function hitchCauses(list: LiveHitch[]): HitchCause[] {
+  const all = new Map<string, HitchCause & { lost: number }>();
+  for (const h of list) {
+    const key = `${h.cause}|${h.who ?? ""}`;
+    const c = all.get(key) ?? { cause: h.cause, who: h.who, n: 0, worst: 0, lost: 0 };
+    all.set(key, { ...c, n: c.n + 1, worst: Math.max(c.worst, h.ms), lost: c.lost + h.ms });
+  }
+  const unclear = (c: HitchCause) => Number(c.cause === "insufficient_evidence");
+  return [...all.values()].sort((a, b) => unclear(a) - unclear(b) || b.lost - a.lost).map(({ lost: _, ...c }) => c);
 }
 
 /** "1:02:30" o "2:30", como en el reproductor. */

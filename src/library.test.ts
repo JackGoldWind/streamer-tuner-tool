@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { InstalledGame } from "./ipc";
 import { byRecent, isProgram, lastPlayed, parsePicks, searchGames } from "./library";
 
-const games: InstalledGame[] = ["Death Stranding", "Grand Theft Auto IV: The Complete Edition", "NieR:Automata™", "Okami HD", "Persona 3 Reload", "Pokémon Demo"].map((name) => ({ id: name, name, store: "steam", played: null }));
+const games: InstalledGame[] = ["Death Stranding", "Grand Theft Auto IV: The Complete Edition", "NieR:Automata™", "Okami HD", "Persona 3 Reload", "Pokémon Demo"].map((name) => ({ id: name, name, store: "steam", played: null, added: null }));
 const names = (q: string) => searchGames(games, q).map((g) => g.name);
 
 describe("buscador de juegos", () => {
@@ -16,7 +16,7 @@ describe("buscador de juegos", () => {
 });
 
 describe("últimos juegos", () => {
-  const g = (name: string, played: number | null): InstalledGame => ({ id: name, name, store: "steam", played });
+  const g = (name: string, played: number | null): InstalledGame => ({ id: name, name, store: "steam", played, added: null });
   const list = [g("A", null), g("B", 100), g("ShareX", 900), g("C", 300), g("D", null)];
   it("ordena por lo último jugado o elegido y no cuenta programas", () => {
     expect(byRecent(list, { D: { at: 200_000, exe: "d.exe" } }).map((x) => x.name)).toEqual(["C", "D", "B", "A", "ShareX"]);

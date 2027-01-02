@@ -2,13 +2,13 @@ import { describe, expect, it } from "vitest";
 import { BUILT_IN } from "./goals";
 import type { LivePoint, LiveReport, StreamReport } from "./ipc";
 import es from "./i18n/es.json";
-import { analyse, CAUSES, clock, compare, sameStream } from "./live-report";
+import { hitchCauses, analyse, CAUSES, clock, compare, sameStream } from "./live-report";
 
 const pt = (i: number, over: Partial<LivePoint> = {}): LivePoint => ({
   t: i * 10, fps: 62, fps_min: 58, vr_fps: null, gpu: 70, vram: 70, core: 60, temp: 65, encoder: 20, lag: 0, skipped: 0, dropped: 0, scene: "Juego", loads: [], ...over,
 });
 const rep = (n: number, change: (i: number) => Partial<LivePoint> = () => ({})): LiveReport => ({
-  id: "1", started: "2026-12-30T20:00:00", duration_s: n * 10, game: "re4.exe", setup: null, points: Array.from({ length: n }, (_, i) => pt(i, change(i))),
+  id: "1", started: "2026-12-30T20:00:00", duration_s: n * 10, game: "re4.exe", setup: null, hitches: null, points: Array.from({ length: n }, (_, i) => pt(i, change(i))),
 });
 const story = BUILT_IN[0];
 
@@ -75,4 +75,10 @@ it("clock", () => expect([clock(0), clock(65), clock(3750)]).toEqual(["0:00", "1
 it("hay texto para cada causa y problema", () => {
   const keys = [...CAUSES.map((c) => "rep.c_" + c), ...["fps", "obs_lag", "obs_skipped", "network"].flatMap((k) => ["rep.k_" + k, "rep.w_" + k]), ...CAUSES.map((c) => "rep.t_fps_" + c), ...["obs_lag", "obs_skipped", "network"].map((k) => "rep.t_" + k), ...["fps", "low", "hit", "lag", "skipped", "dropped", "vram"].map((k) => "rep.m_" + k)];
   expect(keys.filter((k) => !(k in es))).toEqual([]);
+});
+
+it("causas de los tirones: la que más tiempo quitó, y la desconocida al final", () => {
+  const h = (cause: string, ms: number, who: string | null = null) => ({ t: 1, kind: "stutter" as const, ms, cause, who, program: "j.exe" });
+  const list = [h("insufficient_evidence", 900), h("disk_io_stall", 50), h("dpc_isr_spike", 40, "a.sys"), h("dpc_isr_spike", 40, "a.sys"), h("dpc_isr_spike", 10, "b.sys")];
+  expect(hitchCauses(list).map((c) => [c.cause, c.who, c.n, c.worst])).toEqual([["dpc_isr_spike", "a.sys", 2, 40], ["disk_io_stall", null, 1, 50], ["dpc_isr_spike", "b.sys", 1, 10], ["insufficient_evidence", null, 1, 900]]);
 });

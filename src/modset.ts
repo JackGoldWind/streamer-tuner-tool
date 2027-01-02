@@ -1,6 +1,7 @@
 import type { ModItem, ModSheet } from "./ipc";
 import { lang } from "./i18n";
 import spanish from "./i18n/mod-es.json";
+import opti from "./i18n/opti-es.json";
 
 const WORDS = spanish as Record<string, string>;
 
@@ -11,10 +12,22 @@ export function modText(s: string, to: string = lang): string {
   return slot ? `Hueco ${slot[1]}` : (WORDS[s] ?? s);
 }
 
+/** Los ajustes de OptiScaler que entiende cualquiera; los demás van plegados. */
+const KNOWN = opti as Record<string, string[]>;
+const split = (s: string) => s.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2");
+
+/** OptiScaler no pone nombre a sus ajustes, solo los explica en inglés. */
+export function optiText(i: ModItem, to: string = lang): { name: string; help: string } {
+  const k = KNOWN[i.key];
+  return k && to === "es" ? { name: k[0]!, help: k[1]! } : { name: split(i.name), help: i.help };
+}
+export const optiRare = (i: ModItem): boolean => !(i.key in KNOWN);
+
 /** Registros y volcados: solo le sirven a quien hace mods. */
 export const technical = (i: ModItem): boolean => /[Dd]ebug|Dump|Log(?![a-z])|Logging|Print|Binder|HotReload|DevMode|Developer/.test(i.key);
 
 export const valid = (i: ModItem, s: string): boolean => {
+  if (s === "auto" && i.normal === "auto") return true;
   if (i.kind === "int" || i.kind === "float") {
     const n = Number(s);
     return s.trim() === s && s !== "" && /^-?\d+(\.\d+)?$/.test(s) && (i.kind === "float" || Number.isSafeInteger(n) && !s.includes(".")) && (i.min === null || n >= i.min) && (i.max === null || n <= i.max);

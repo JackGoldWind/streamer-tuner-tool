@@ -7,6 +7,7 @@ import { lang, t } from "../i18n";
 import { community, errorText, gamefilesFolder, gamefilesForget, gamefilesGuide, gamefilesList, gamefilesPick, gamefilesRestore, gamefilesSet, gamefilesState, type Community, type FileField, type FileList, type FileSetup, type FileState } from "../ipc";
 import { pickPlays } from "../profiles";
 import { GROUPS, helpFor, readName, readValue, type Group, type Named } from "../setting-names";
+import { screenOf, sizeNow, sizes, withSize } from "../screen";
 import { toolName } from "../tools";
 import { setupLine } from "./profiles";
 
@@ -19,13 +20,17 @@ const MAX_FOUND = 40;
 const LEVELS: Record<string, string> = { "0": "low", "1": "medium", "2": "high", "3": "epic", "4": "cine" };
 const NAMES = ["on", "off", "low", "medium", "high", "ultra", "psycho", "insane"];
 const WINDOW = ["full", "borderless", "window"];
+/** Unity numera aparte el modo de pantalla: 2 es de Mac. */
+const UNITY_WINDOW: Record<string, string> = { "0": "full", "1": "borderless", "3": "window" };
+const UNITY_MODE = "raw:Screenmanager Fullscreen mode";
 const named = (key: string, value = ""): Named | null => {
   const raw = rawName(key);
   return raw === null ? null : readName(raw, value, lang);
 };
 export const fileName = (key: string) => named(key)?.text ?? t("gf." + key);
 export function valueText(key: string, v: string): string {
-  if (key === "raw:FullscreenMode" && WINDOW[Number(v)]) return t("gf.w_" + WINDOW[Number(v)]);
+  if (/^raw:(Preferred)?FullscreenMode$/.test(key) && WINDOW[Number(v)]) return t("gf.w_" + WINDOW[Number(v)]);
+  if (key === UNITY_MODE && UNITY_WINDOW[v]) return t("gf.w_" + UNITY_WINDOW[v]);
   if (rawName(key) !== null) return v === "on" || v === "off" ? t("gf.v_" + v) : readValue(v, lang);
   // Por debajo de 20 no son FPS, sino el número de una opción del menú.
   if (key === "limit") return v === "0" ? t("nv.no_limit") : Number(v) < 20 ? v : `${v} FPS`;
@@ -33,6 +38,12 @@ export function valueText(key: string, v: string): string {
   if (key === "aniso") return v === "1" ? t("gf.v_off") : `${v}×`;
   const name = LEVELS[v] ?? v.toLowerCase();
   return LEVELS[v] || NAMES.includes(name) ? t("gf.v_" + name) : v;
+}
+/** Resoluciones para elegir, con la de la pantalla delante. */
+export function sizeOptions(now: string | null): HTMLElement[] {
+  const text = (x: string) => x.replace("x", " × ");
+  const list = sizes({ w: Math.round(window.screen.width * devicePixelRatio), h: Math.round(window.screen.height * devicePixelRatio) }, now);
+  return [...(now ? [] : [h("option", { value: "" }, t("gf.size_auto"))]), ...list.map((x, i) => h("option", { value: x }, i ? text(x) : tf("gf.size_own", { v: text(x) })))];
 }
 /** El valor como se enseña en la lista: un 0 o un 1 que parece un interruptor lo dice. */
 const shownValue = (f: FileField, v: string) => (f.suggest.join() === "0,1" && (v === "0" || v === "1") ? `${t(v === "1" ? "gf.v_on" : "gf.v_off")} (${v})` : valueText(f.key, v));
@@ -69,9 +80,22 @@ export function mountGameFile(box: HTMLElement, hooks: { game(): string | null; 
     const invalid = new Set<string>();
     const stopped = s.locked ? "gf.locked" : s.read_only ? "gf.read_only" : s.running ? "gf.running" : null;
     const pending = h("div");
+    const screen = screenOf(s.fields);
+    const size = h("select", { id: "gf-size", disabled: s.locked || undefined, onchange: () => {
+      Object.assign(values, withSize(screen, s.fields, values, size.value));
+      draft = values;
+      render();
+    } });
+    /** Ancho y alto se pueden escribir también más abajo. */
+    const paintSize = () => {
+      const v = sizeNow(screen, values);
+      replace(size, ...sizeOptions(v));
+      size.value = v ?? "";
+    };
     const apply = h("button", { class: "btn", onclick: () => void set() }, t("nv.apply"));
     const sync = () => {
       draft = values;
+      if (screen.size) paintSize();
       const l = lines(s.fields, now, values);
       apply.disabled = stopped !== null || invalid.size > 0 || l.length === 0;
       replace(pending, l.length ? h("div", { class: "nv-pending" }, h("strong", null, t("nv.pending")), h("ul", null, ...l.map((x) => h("li", null, x))), h("button", { class: "link", onclick: () => ((draft = null), say(""), render()) }, t("nv.discard"))) : null);
@@ -183,11 +207,25 @@ export function mountGameFile(box: HTMLElement, hooks: { game(): string | null; 
     const undoAll = h("button", { class: "btn secondary", disabled: stopped !== null, onclick: () => void back(undoAll, null) }, t("nv.undo"));
 
     const plain = s.engine === "plain";
+    const top = new Set([...screen.modes, ...screen.scales]);
+    const screenBox = () => {
+      if (!screen.size && !top.size) return [];
+      const pick = (keys: string[]) => keys.map((k) => row(s.fields.find((f) => f.key === k)!));
+      const scaler = screen.scales.some((k) => /dlss|fsr|xess|upscal|superres/i.test(k));
+      return [
+        h("h3", null, t("gf.screen")),
+        h("p", { class: "sub" }, t("gf.screen_help")),
+        screen.size ? h("div", { class: "nv-row" }, h("div", null, h("label", { for: "gf-size" }, t("gf.size")), size), h("div", { class: "sub" }, t("gf.size_help"))) : null,
+        ...pick(screen.modes),
+        ...pick(screen.scales),
+        scaler || s.locked ? null : h("p", { class: "sub" }, t("gf.no_scaler")),
+      ];
+    };
     /** Las demás opciones, por temas. Cada tema se pinta al abrirlo: algún juego trae cientos. */
     const extras = () => {
       const all = raws.map((f) => ({ f, n: named(f.key, f.value)! })).sort((a, b) => a.n.text.localeCompare(b.n.text, lang, { numeric: true }));
       const used = GROUPS.filter((g) => all.some((x) => x.n.group === g));
-      open ??= new Set(s.fields.length - raws.length < 5 ? used.slice(0, 1) : []);
+      open ??= new Set(common.length + top.size < 5 ? used.slice(0, 1) : []);
       const shown = open;
       const group = (g: Group) => {
         const mine = all.filter((x) => x.n.group === g);
@@ -213,11 +251,13 @@ export function mountGameFile(box: HTMLElement, hooks: { game(): string | null; 
       list();
       return [h("h3", null, tf("gf.raw_title", { n: raws.length })), h("p", { class: "sub" }, t("gf.raw_help")), raws.length > MANY ? find : null, results];
     };
-    const raws = s.fields.filter((f) => rawName(f.key) !== null);
+    const raws = s.fields.filter((f) => rawName(f.key) !== null && !top.has(f.key));
+    const common = s.fields.filter((f) => rawName(f.key) === null && !top.has(f.key));
     if (s.fields.length === 0) return replace(body, h("p", null, t("gf.empty")));
     replace(
       body,
       stopped ? h("div", { class: "alert-text" }, t(stopped), " ", s.running && !s.locked ? h("button", { class: "link", onclick: () => void load() }, t("gf.again")) : null) : null,
+      registry() ? h("p", { class: "sub" }, t("gf.in_registry")) : null,
       s.engine === "unreal" ? h("p", { class: "sub" }, t("gf.unreal")) : null,
       s.lost.length ? h("p", { class: "sub" }, tf("gf.lost_some", { n: s.lost.length })) : null,
       ...(s.locked
@@ -225,11 +265,12 @@ export function mountGameFile(box: HTMLElement, hooks: { game(): string | null; 
         : [
             plain && !mine.length ? null : h("h3", null, t("nv.presets")),
             h("div", { class: "check-actions" }, ...(plain ? [] : FILE_PRESETS).map((p) => h("button", { class: "btn secondary", title: tf("gf.pd_" + p, { n: goal }), onclick: () => use(filePreset(p, s, goal), tf("gf.pd_" + p, { n: goal })) }, tf("gf.p_" + p, { n: goal }))), ...mine.map(ownButton)),
-            plain ? h("p", { class: "sub" }, t("gf.plain")) : null,
+            plain && !registry() ? h("p", { class: "sub" }, t("gf.plain")) : null,
             ...(plain ? [] : [h("h3", null, t("gf.others")), othersBox(s, use)]),
           ]),
-      raws.length < s.fields.length ? h("h3", null, t(s.locked || (plain && !mine.length) ? "nv.all" : "gf.all")) : null,
-      ...sorted(s.fields.filter((f) => rawName(f.key) === null)).map(row),
+      ...screenBox(),
+      common.length ? h("h3", null, t(s.locked || (plain && !mine.length) ? "nv.all" : "gf.all")) : null,
+      ...sorted(common).map(row),
       ...(raws.length ? extras() : []),
       ...(s.locked
         ? []
@@ -272,6 +313,25 @@ export function mountGameFile(box: HTMLElement, hooks: { game(): string | null; 
       say(t("com.failed"), true);
     }
     render();
+  };
+  /** ¿El elegido está en el Registro? */
+  const registry = () => list?.files.some((f) => f.id === picked && f.file === null) ?? false;
+  /** Cambia de archivo dentro del mismo juego. */
+  const filesBox = (files: FileList["files"]) => {
+    if (files.length < 2) return null;
+    const name = (f: FileList["files"][number]) => f.file ?? t("gf.file_registry");
+    const el = h("select", { id: "gf-file" }, ...files.map((f, i) => h("option", { value: f.id }, tf(i ? "gf.file_other" : "gf.file_main", { file: name(f), n: f.n }))));
+    el.value = picked ?? files[0].id;
+    el.addEventListener("change", () => {
+      if (state && draft && fileChanges(valuesOf(state), draft).length && !window.confirm(t("gf.switch_ask"))) {
+        el.value = picked ?? files[0].id;
+        return;
+      }
+      [picked, draft, open, query] = [el.value, null, null, ""];
+      say("");
+      void load();
+    });
+    return h("div", { class: "row" }, h("label", { for: "gf-file" }, t("gf.files")), el);
   };
   const exe = () => lastExe?.toLowerCase() ?? null;
 
@@ -335,7 +395,7 @@ export function mountGameFile(box: HTMLElement, hooks: { game(): string | null; 
     const folder = l.folder ? link("gf.folder", doing(gamefilesFolder)) : null;
     const id = hooks.id();
     const guide = l.guide && id ? link("gf.guide", doing(() => gamefilesGuide(id))) : null;
-    if (l.current) return replace(chooser, h("div", { class: "check-actions" }, folder, guide, link("gf.pick_other", pick), l.by_hand ? link("gf.forget", forget) : null));
+    if (l.current) return replace(chooser, filesBox(l.files), h("div", { class: "check-actions" }, folder, guide, link("gf.pick_other", pick), l.by_hand ? link("gf.forget", forget) : null));
     replace(chooser, h("p", null, t(l.unopened ? "gf.unopened" : l.registry && !l.folder ? "gf.registry" : l.folder ? "gf.unreadable" : "gf.not_found")), h("div", { class: "check-actions" }, link("gf.pick_file", pick, "btn secondary"), folder, guide));
   };
 
@@ -359,7 +419,8 @@ export function mountGameFile(box: HTMLElement, hooks: { game(): string | null; 
       say(errorText(e), true);
       return;
     }
-    const next = list.current;
+    // Se respeta el archivo que tenía abierto.
+    const next = list.files.some((f) => f.id === picked) ? picked : list.current;
     lastExe = program;
     shownKey = key;
     const still = next === picked;

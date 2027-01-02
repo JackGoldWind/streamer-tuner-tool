@@ -125,6 +125,12 @@ fn suggest(name: &str, value: &str, standard: bool, seen: &[String]) -> Vec<Stri
     if let Some(n) = value.parse::<u32>().ok().filter(|n| *n <= 64 && n.to_string() == value) {
         let ends = w.iter().rev().find(|x| !x.starts_with(|c: char| c.is_ascii_digit())).is_some_and(|x| ["quality", "level", "mode", "preset", "type", "style", "option"].contains(&x.as_str()));
         let list = |l: &[u32]| l.iter().map(u32::to_string).collect();
+        if name.ends_with(" Use Native") {
+            return list(&[0, 1]);
+        }
+        if name == "Screenmanager Fullscreen mode" {
+            return list(&[0, 1, 3]);
+        }
         if low(name).contains("aniso") && [4, 8, 16].contains(&n) {
             return list(&[1, 2, 4, 8, 16]);
         }
@@ -174,7 +180,14 @@ pub(crate) fn pair(line: &str) -> Option<(&str, Range<usize>)> {
         return None;
     }
     if let Some(tag) = body.strip_prefix('<') {
-        let value = attribute(line, "value")?;
+        let Some(value) = attribute(line, "value") else {
+            // `<VSync>1</VSync>`
+            let name = tag.split([' ', '>', '/']).next().unwrap_or("");
+            let from = skip + 1 + tag.find('>')? + 1;
+            let to = from + line[from..].find(&format!("</{name}>"))?;
+            let text = &line[from..to];
+            return (!text.contains('<')).then(|| (name, from + (text.len() - text.trim_start().len())..from + text.trim_end().len()));
+        };
         // Con más de un valor en la línea no se sabe cuál es cuál.
         if line[value.end..].contains(" value=\"") {
             return None;
@@ -186,7 +199,9 @@ pub(crate) fn pair(line: &str) -> Option<(&str, Range<usize>)> {
         let end = q.find('"')?;
         (&q[..end], skip + end + 2)
     } else if let Some(eq) = body.find('=') {
-        (body[..eq].split_whitespace().last()?, skip + eq)
+        // `iSize W`, de los juegos de Bethesda, es un nombre de dos palabras.
+        let name = body[..eq].trim_end();
+        (if name.starts_with("iSize ") { name } else { name.split_whitespace().last()? }, skip + eq)
     } else {
         let set = ["seta ", "set "].iter().find(|s| body.starts_with(**s)).map_or(0, |s| s.len());
         let end = body[set..].find(|c| !word(c))?;
@@ -271,6 +286,58 @@ impl Place {
     }
 }
 
+/// Opciones de un JSON escrito en una sola línea, como los que guarda Unity: rama, nombre y sitio del valor.
+fn packed(text: &str) -> Vec<(String, &str, Range<usize>)> {
+    let b = text.as_bytes();
+    let (mut out, mut open) = (Vec::new(), Vec::<String>::new());
+    let (mut i, mut name): (usize, Option<&str>) = (0, None);
+    while i < b.len() {
+        match b[i] {
+            b'{' | b'[' => {
+                open.push(name.take().unwrap_or("").to_string());
+                i += 1;
+            }
+            b'}' | b']' => {
+                open.pop();
+                name = None;
+                i += 1;
+            }
+            b'"' => {
+                let from = i + 1;
+                i = from;
+                while i < b.len() && b[i] != b'"' {
+                    i += if b[i] == b'\\' { 2 } else { 1 };
+                }
+                let to = i.min(b.len());
+                i = to + 1;
+                let after = text.get(i..).map_or("", str::trim_start);
+                if name.is_none() && after.starts_with(':') {
+                    name = text.get(from..to);
+                } else if let Some(n) = name.take() {
+                    out.push((open.last().cloned().unwrap_or_default(), n, from..to));
+                }
+            }
+            c if c.is_ascii_alphanumeric() || c == b'-' => {
+                let from = i;
+                while i < b.len() && !matches!(b[i], b',' | b'}' | b']') && !b[i].is_ascii_whitespace() {
+                    i += 1;
+                }
+                if let Some(n) = name.take() {
+                    out.push((open.last().cloned().unwrap_or_default(), n, from..i));
+                }
+            }
+            _ => i += 1,
+        }
+    }
+    out
+}
+
+/// ¿Es un JSON con varias opciones en la misma línea?
+fn is_packed(text: &str) -> bool {
+    let t = text.trim_start();
+    t.starts_with('{') && t.lines().any(|l| l.matches("\":").count() > 2) && serde_json::from_str::<serde_json::Value>(text).is_ok()
+}
+
 pub fn entries(text: &str) -> Vec<Entry> {
     read(text, true, &[])
 }
@@ -279,7 +346,16 @@ pub fn entries(text: &str) -> Vec<Entry> {
 pub fn read(text: &str, known: bool, skip: &[&str]) -> Vec<Entry> {
     let mut all = Vec::new();
     let (mut at, mut place) = (0, Place::default());
-    for line in text.split_inclusive('\n') {
+    let one_line = is_packed(text);
+    if one_line {
+        for (section, name, r) in packed(text) {
+            let value = &text[r.clone()];
+            if !skip.iter().any(|s| s.eq_ignore_ascii_case(name)) && same_kind(value, value) && !junk(name, value) {
+                all.push((section, name, value, r));
+            }
+        }
+    }
+    for line in text.split_inclusive('\n').filter(|_| !one_line) {
         let start = at;
         at += line.len();
         if !place.step(line) {
@@ -361,6 +437,16 @@ pub fn put(text: &mut String, all: &[Entry], key: &str, v: &str) -> Option<()> {
     Some(())
 }
 
+/// ¿Es otro archivo con ajustes de ese juego? No tiene por qué ser el de los gráficos.
+pub fn useful(file: &str, text: &str) -> bool {
+    let file = file.to_lowercase();
+    let has = |words: &[&str]| words.iter().any(|w| file.contains(w));
+    let all = entries(text);
+    !has(&["editor", "default", "server", "lightmass", "console", "log", "crash", "test", "save", "backup", "achievement", "package", "manifest", "shader", "steam_appid", "license", "readme", "credits", "dummy"])
+        && !all.is_empty()
+        && (all.iter().any(|e| e.graphic) || has(&["setting", "config", "option", "pref", "audio", "sound", "engine", "scalability", "game", "input", "control"]))
+}
+
 /// Cuánto parece ser el archivo de ajustes de gráficos del juego. `None`: no tiene nada que tocar.
 pub fn score(file: &str, text: &str) -> Option<i32> {
     let all: Vec<Entry> = entries(text).into_iter().filter(|e| e.graphic).collect();
@@ -393,6 +479,18 @@ mod tests {
         assert_eq!(all("  <Vsync value=\"0\" />\n<Property name=\"ShadowDetail\" value=\"High\" />\n"), [p("vsync", "off"), p("raw:ShadowDetail", "High")]);
         assert_eq!(all("{\n  \"VSync\": 0,\n  \"DisplayQuality\": 2\n}"), [p("vsync", "off"), p("raw:DisplayQuality", "2")]);
         assert_eq!(all("VIDEO      VSYNC=OFF\nFps\t2\nSSAO\t1"), [p("vsync", "off"), p("raw:Fps", "2"), p("raw:SSAO", "1")]);
+    }
+
+    #[test]
+    fn values_inside_tags_and_json_in_one_line() {
+        let xml = "<Options>\n  <VSync>true</VSync>\n  <ShadowQuality> 2 </ShadowQuality>\n  <a><b>1</b></a>\n</Options>\n";
+        assert_eq!(all(xml), [p("vsync", "on"), p("raw:ShadowQuality", "2")]);
+        let json = r#"{"vSync":true,"nombre\"raro":[3],"video":{"shadowQuality":2,"modes":[1,2]},"volume":-0.5,"text":"Alta","none":null}"#;
+        let want = [p("vsync", "on"), p("raw:shadowQuality", "2"), p("raw:volume", "-0.5"), p("raw:text", "Alta"), p("raw:none", "null")];
+        assert_eq!(all(json), want);
+        let mut new = json.to_string();
+        put(&mut new, &entries(json), "raw:shadowQuality", "3").unwrap();
+        assert_eq!(new, json.replace("Quality\":2", "Quality\":3"));
     }
 
     #[test]

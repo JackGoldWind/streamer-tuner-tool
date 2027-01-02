@@ -14,9 +14,11 @@ pub const ALLOWED_PREFIXES: &[&str] = &[
     "https://store.steampowered.com/api/appdetails?",
     "https://api.github.com/repos/JackGoldWind/streamer-tuner-tool/releases/latest",
     "https://raw.githubusercontent.com/JackGoldWind/streamer-tuner-tool/datos/resultados.json",
-    "https://api.github.com/repos/optiscaler/OptiScaler/releases/latest",
-    "https://api.github.com/repos/artur-graniszewski/DLSS-Enabler/releases/latest",
-    "https://api.github.com/repos/clshortfuse/renodx/releases/tags/snapshot",
+    "https://api.github.com/repos/optiscaler/OptiScaler/releases?per_page=20",
+    "https://api.github.com/repos/artur-graniszewski/DLSS-Enabler/releases?per_page=20",
+    // Cada una lleva un archivo por juego: pocas, o la respuesta pesa demasiado.
+    "https://api.github.com/repos/clshortfuse/renodx/releases?per_page=4",
+    "https://api.github.com/repos/Blinue/Magpie/releases?per_page=12",
     "https://api.github.com/repos/praydog/REFramework-nightly/releases/latest",
     "https://api.github.com/repos/UE4SS-RE/RE-UE4SS/releases/latest",
     "https://api.github.com/repos/BepInEx/BepInEx/releases/latest",
@@ -33,7 +35,8 @@ pub const ALLOWED_PREFIXES: &[&str] = &[
 const DOWNLOADS: &[&str] = &[
     "https://github.com/optiscaler/OptiScaler/releases/download/",
     "https://github.com/artur-graniszewski/DLSS-Enabler/releases/download/",
-    "https://github.com/clshortfuse/renodx/releases/download/snapshot/",
+    "https://github.com/clshortfuse/renodx/releases/download/",
+    "https://github.com/Blinue/Magpie/releases/download/",
     "https://reshade.me/downloads/",
     "https://github.com/praydog/REFramework-nightly/releases/download/",
     "https://github.com/UE4SS-RE/RE-UE4SS/releases/download/",
@@ -57,6 +60,8 @@ const SHARE_URL: &str = include_str!("../../servidor/direccion.txt");
 
 
 const TIMEOUT: Duration = Duration::from_secs(10);
+/// Las listas de versiones pesan varios megas.
+const LIST_TIMEOUT: Duration = Duration::from_secs(45);
 const MAX_BYTES: u64 = 64 * 1024 * 1024;
 
 pub fn allowed(url: &str) -> bool {
@@ -67,8 +72,12 @@ pub fn allowed(url: &str) -> bool {
 
 /// Cliente sin redirecciones (una redirección podría salir de la lista) y solo HTTPS.
 fn agent() -> ureq::Agent {
+    agent_for(TIMEOUT)
+}
+
+fn agent_for(time: Duration) -> ureq::Agent {
     ureq::Agent::config_builder()
-        .timeout_global(Some(TIMEOUT))
+        .timeout_global(Some(time))
         .max_redirects(0)
         .https_only(true)
         .build()
@@ -80,7 +89,8 @@ pub fn get_bytes(url: &str) -> Result<Vec<u8>, String> {
     if !allowed(url) {
         return Err("not_allowed".into());
     }
-    let mut resp = agent().get(url).call().map_err(|_| "network".to_string())?;
+    let time = if url.contains("/releases?") { LIST_TIMEOUT } else { TIMEOUT };
+    let mut resp = agent_for(time).get(url).call().map_err(|_| "network".to_string())?;
     if resp.status().as_u16() != 200 {
         return Err("network".into());
     }

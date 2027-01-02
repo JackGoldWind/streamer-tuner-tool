@@ -244,6 +244,34 @@ fn releases_are_read_with_their_checksum() {
 }
 
 #[test]
+fn versions_come_newest_first_and_only_with_checksum() {
+    let one = |tag: &str, pre: bool, day: &str, n: u8, digest: bool| format!(r#"{{"tag_name":"{tag}","prerelease":{pre},"published_at":"{day}T00:00:00Z","assets":[{{"name":"a.7z","size":7,"digest":{},"updated_at":"{day}T00:00:00Z","browser_download_url":"https://x/{n}"}}]}}"#, if digest { format!("\"sha256:{}\"", format!("{n:02x}").repeat(32)) } else { "null".into() });
+    let j = format!("[{}]", [one("nightly", true, "2027-01-01", 1, true), one("v0.9.4", false, "2026-07-18", 2, true), one("v0.9.5", false, "2026-11-16", 3, true), one("v0.9.9-pre1", false, "2026-12-01", 4, true), one("v0.7.0", false, "2024-01-01", 5, false)].join(","));
+    let names = |v: &[Version]| v.iter().map(|v| v.name.clone()).collect::<Vec<_>>();
+    let all = versions(j.as_bytes(), false, |n| n == "a.7z");
+    assert_eq!(names(&all), ["0.9.5", "0.9.4"]);
+    assert_eq!(chosen(all.clone(), None).unwrap().url, "https://x/3");
+    assert_eq!(chosen(all.clone(), Some("v0.9.4")).unwrap().version, "0.9.4");
+    assert_eq!(chosen(all, Some("v0.1")), Err("mod_changed"));
+    // RenoDX: la diaria de hoy va antes que la otra; la misma repetida, una vez.
+    let j = format!("[{}]", [one("snapshot", true, "2026-12-24", 1, true), one("nightly-20270102", true, "2027-01-02", 2, true), one("nightly-20270101", true, "2027-01-01", 2, true)].join(","));
+    let all = versions(j.as_bytes(), true, |n| n == "a.7z");
+    assert_eq!((names(&all), all[0].daily, all[1].daily), (vec!["2027-01-02".into(), "2026-12-24".into()], true, false));
+    assert!(versions(b"{}", true, |_| true).is_empty());
+}
+
+#[test]
+fn every_setting_of_the_file_can_be_changed() {
+    let b = bench();
+    b.shelf.install_opti(&b.game, &opti(&b), "1.0", "winmm.dll", &values(&[])).unwrap();
+    let set = |k: &str, v: &str| b.shelf.set_config(&b.game, Mod::Optiscaler, &values(&[(k, v)]));
+    set("Upscalers|Dx12Upscaler", "dlss").unwrap();
+    assert!(fs::read_to_string(b.game.join("OptiScaler.ini")).unwrap().contains("Dx12Upscaler=dlss\r\nDx11Upscaler=auto"));
+    assert_eq!(set("Upscalers|Nada", "1"), Err("ms_value"));
+    assert_eq!(b.shelf.set_config(&b.game, Mod::Renodx, &values(&[])), Err("mod_missing"));
+}
+
+#[test]
 fn paths_never_leave_the_folder() {
     assert_eq!(inner("a/b.dll"), Some(PathBuf::from("a\\b.dll")));
     for bad in ["../x", "a/../../x", "/x", "C:\\x", "", "\\\\srv\\x"] {
@@ -298,9 +326,12 @@ fn live_mods() {
 #[test]
 #[ignore]
 fn live_sources() {
-    println!("{:?}", find_source(Mod::Optiscaler, None).unwrap());
-    println!("{:?}", find_source(Mod::Enabler, None).unwrap());
-    println!("{:?}", find_source(Mod::Renodx, Some("renodx-silenthill2remake.addon64")).unwrap());
+    for (m, a) in [(Mod::Optiscaler, None), (Mod::Enabler, None), (Mod::Renodx, Some("renodx-silenthill2remake.addon64"))] {
+        let l = versions_of(m, a).unwrap();
+        println!("{m:?}");
+        l.iter().for_each(|v| println!("  {} {} {} {} {}", v.id, v.name, v.date, v.daily, v.source.url));
+        assert!(!l.is_empty());
+    }
 }
 
 #[test]

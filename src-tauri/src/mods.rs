@@ -667,7 +667,7 @@ pub(crate) fn go_on() -> Res<()> {
 
 // ---------- Descargas ----------
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub(crate) struct Source {
     pub(crate) url: String,
     sha: String,
@@ -679,28 +679,82 @@ pub(crate) fn release(json: &[u8], pick: impl Fn(&str) -> bool) -> Option<Source
     let r: serde_json::Value = serde_json::from_slice(json).ok()?;
     let a = r["assets"].as_array()?.iter().find(|a| a["name"].as_str().is_some_and(&pick))?;
     let sha = a["digest"].as_str()?.strip_prefix("sha256:").filter(|s| s.len() == 64)?;
-    // RenoDX publica siempre en el mismo sitio: su versión es la fecha.
-    let version = match r["tag_name"].as_str()? {
-        "snapshot" => a["updated_at"].as_str()?.get(..10)?.to_string(),
-        tag => tag.trim_start_matches('v').to_string(),
-    };
+    let version = r["tag_name"].as_str()?.trim_start_matches('v').to_string();
     Some(Source { url: a["browser_download_url"].as_str()?.into(), sha: sha.into(), size: a["size"].as_u64()?, version })
 }
 
-fn find_source(what: Mod, addon: Option<&str>) -> Res<Source> {
-    tell("search", 0, 0);
-    let (url, file) = match what {
-        Mod::Optiscaler => ("https://api.github.com/repos/optiscaler/OptiScaler/releases/latest", String::new()),
-        Mod::Enabler => ("https://api.github.com/repos/artur-graniszewski/DLSS-Enabler/releases/latest", String::new()),
-        Mod::Renodx => ("https://api.github.com/repos/clshortfuse/renodx/releases/tags/snapshot", addon.ok_or("mod_no_addon")?.to_string()),
-    };
-    let json = crate::net::get_bytes(url).map_err(|_| "network")?;
-    release(&json, |n| match what {
-        Mod::Optiscaler => n.to_lowercase().starts_with("optiscaler") && n.ends_with(".7z"),
-        Mod::Enabler => n.starts_with("dlss-enabler-setup") && n.ends_with(".exe"),
-        Mod::Renodx => n == file,
+/// Una versión publicada que se puede poner.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct Version {
+    /// Su etiqueta en GitHub: es lo que manda la pantalla.
+    id: String,
+    name: String,
+    date: String,
+    size: u64,
+    /// Compilación diaria, sin revisar.
+    daily: bool,
+    #[serde(skip)]
+    source: Source,
+}
+
+/// Las versiones de una lista de GitHub, la más nueva primero. Sin huella no se puede comprobar: no sale.
+pub(crate) fn versions(json: &[u8], tests: bool, pick: impl Fn(&str) -> bool) -> Vec<Version> {
+    let all: Vec<serde_json::Value> = serde_json::from_slice(json).unwrap_or_default();
+    let mut out: Vec<Version> = all.iter().filter_map(|r| {
+        let tag = r["tag_name"].as_str()?;
+        if !tests && (r["prerelease"] == true || r["draft"] == true || tag.contains("-pre") || tag.contains("nightly")) {
+            return None;
+        }
+        // Si volvió a subir un archivo, vale el último.
+        let a = r["assets"].as_array()?.iter().filter(|a| a["name"].as_str().is_some_and(&pick)).max_by_key(|a| a["updated_at"].as_str().unwrap_or_default())?;
+        let sha = a["digest"].as_str()?.strip_prefix("sha256:").filter(|s| s.len() == 64)?;
+        let daily = tag.strip_prefix("nightly-").filter(|d| d.len() == 8 && d.bytes().all(|b| b.is_ascii_digit())).map(|d| format!("{}-{}-{}", &d[..4], &d[4..6], &d[6..]));
+        let date = match &daily {
+            Some(d) => d.clone(),
+            // `snapshot` es siempre la misma entrada, con archivos nuevos.
+            None => (if tag == "snapshot" { &a["updated_at"] } else { &r["published_at"] }).as_str()?.get(..10)?.to_string(),
+        };
+        let name = if tag == "snapshot" || daily.is_some() { date.clone() } else { tag.trim_start_matches('v').to_string() };
+        let source = Source { url: a["browser_download_url"].as_str()?.into(), sha: sha.into(), size: a["size"].as_u64()?, version: name.clone() };
+        Some(Version { id: tag.into(), name, date, size: source.size, daily: daily.is_some(), source })
+    }).collect();
+    out.sort_by(|a, b| b.date.cmp(&a.date).then(a.daily.cmp(&b.daily)));
+    let mut seen = std::collections::BTreeSet::new();
+    out.retain(|v| seen.insert(v.source.sha.clone()) && seen.insert(v.name.clone()));
+    out.truncate(MAX_VERSIONS);
+    out
+}
+
+const MAX_VERSIONS: usize = 10;
+/// GitHub deja pocas preguntas por hora: la lista se guarda un rato.
+const KEEP_LIST: std::time::Duration = std::time::Duration::from_secs(30 * 60);
+type Kept = BTreeMap<&'static str, (std::time::Instant, std::sync::Arc<Vec<u8>>)>;
+static LISTS: Mutex<Kept> = Mutex::new(BTreeMap::new());
+
+pub(crate) fn list_of(url: &'static str) -> Res<std::sync::Arc<Vec<u8>>> {
+    let kept = || LISTS.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((_, b)) = kept().get(url).filter(|(at, _)| at.elapsed() < KEEP_LIST) {
+        return Ok(b.clone());
+    }
+    let b = std::sync::Arc::new(crate::net::get_bytes(url).map_err(|_| "network")?);
+    kept().insert(url, (std::time::Instant::now(), b.clone()));
+    Ok(b)
+}
+
+fn versions_of(what: Mod, addon: Option<&str>) -> Res<Vec<Version>> {
+    Ok(match what {
+        Mod::Optiscaler => versions(&list_of("https://api.github.com/repos/optiscaler/OptiScaler/releases?per_page=20")?, false, |n| n.to_lowercase().starts_with("optiscaler") && n.ends_with(".7z")),
+        Mod::Enabler => versions(&list_of("https://api.github.com/repos/artur-graniszewski/DLSS-Enabler/releases?per_page=20")?, false, |n| n.starts_with("dlss-enabler-setup") && n.ends_with(".exe")),
+        Mod::Renodx => {
+            let file = addon.ok_or("mod_no_addon")?;
+            versions(&list_of("https://api.github.com/repos/clshortfuse/renodx/releases?per_page=4")?, true, |n| n == file)
+        }
     })
-    .ok_or("mod_changed")
+}
+
+/// La versión pedida o, si no se pide ninguna, la más nueva.
+pub(crate) fn chosen(all: Vec<Version>, id: Option<&str>) -> Res<Source> {
+    all.into_iter().find(|v| id.is_none_or(|i| i == v.id)).map(|v| v.source).ok_or("mod_changed")
 }
 
 impl Shelf {
@@ -843,6 +897,8 @@ pub struct State {
     running: bool,
     gpu: Option<String>,
     screen: Option<Screen>,
+    /// Minecraft: estos tres no le sirven.
+    craft: bool,
     mods: Vec<Card>,
 }
 
@@ -956,6 +1012,11 @@ impl Spot {
         addon_for(self.app.as_deref(), &self.name, crate::gamefiles::is_unreal(&self.root))
     }
 
+    /// Su archivo en RenoDX.
+    fn addon_file(&self) -> Option<String> {
+        self.addon().map(|a| format!("renodx-{}.addon{}", a.slug, if self.wide { "64" } else { "32" }))
+    }
+
     pub(crate) fn anticheat_now(&self, shelf: &Shelf) -> Option<Anticheat> {
         self.anticheat(&look(&self.root, &shelf.placed(&self.dir)))
     }
@@ -983,6 +1044,9 @@ pub struct Want {
     name: Option<String>,
     /// El usuario leyó el aviso de antitrampas.
     accept: bool,
+    /// Qué versión. Sin ella, la más nueva.
+    #[serde(default)]
+    version: Option<String>,
 }
 
 /// Archivos del juego que el instalador de DLSS Enabler puede pisar sin guardar copia.
@@ -1133,8 +1197,9 @@ impl Shelf {
         if old.is_none() && what != Mod::Enabler && !card.names.contains(&name.as_str()) {
             return Err("mod_name_taken");
         }
-        let file = addon.as_ref().map(|a| format!("renodx-{}.addon{}", a.slug, if spot.wide { "64" } else { "32" }));
-        let source = find_source(what, file.as_deref())?;
+        let file = spot.addon_file();
+        tell("search", 0, 0);
+        let source = chosen(versions_of(what, file.as_deref())?, want.version.as_deref())?;
         if card.state == "installed" && source.version == card.version {
             return Err("mod_latest");
         }
@@ -1171,6 +1236,25 @@ impl Shelf {
     }
 }
 
+impl Shelf {
+    /// Todos los ajustes del archivo del mod, tal como están ahora.
+    fn config(&self, dir: &Path, what: Mod) -> Res<(PathBuf, String, Vec<crate::modset::Item>)> {
+        self.entry(dir, what)?.ok_or("mod_missing")?;
+        let path = dir.join(what.config());
+        let text = std::fs::read_to_string(&path).map_err(|_| "mod_config")?;
+        let items = if what == Mod::Renodx { crate::modini::reno(&text) } else { crate::modini::items(&text) };
+        Ok((path, text, items))
+    }
+
+    fn set_config(&self, dir: &Path, what: Mod, values: &Values) -> Res<()> {
+        let (path, mut text, items) = self.config(dir, what)?;
+        for (section, key, v) in crate::modini::checked(&items, values)? {
+            text = ini_put(&text, &section, &key, Some(&v));
+        }
+        crate::changes::write_atomic(&path, text.as_bytes()).map_err(why)
+    }
+}
+
 // ---------- Órdenes de la pantalla ----------
 
 pub(crate) fn shelf(app: &AppHandle) -> Shelf {
@@ -1197,6 +1281,18 @@ pub(crate) async fn change<T: Send + 'static>(app: AppHandle, game: String, exe:
         }
         STOP.store(false, Ordering::Relaxed);
         let r = f(&shelf, &spot);
+        *PROGRESS.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        r
+    })
+    .await
+}
+
+/// Un cambio que no es de ningún juego, también de uno en uno.
+pub(crate) async fn alone<T: Send + 'static>(f: impl FnOnce() -> Res<T> + Send + 'static) -> Result<T, String> {
+    job(move || {
+        let Ok(_one) = ONE.try_lock() else { return Err("mod_busy") };
+        STOP.store(false, Ordering::Relaxed);
+        let r = f();
         *PROGRESS.lock().unwrap_or_else(|e| e.into_inner()) = None;
         r
     })
@@ -1234,6 +1330,7 @@ pub async fn mods_state(game: String, exe: String, app: AppHandle) -> Result<Sta
             running: spot.running(),
             gpu: crate::sources::gpu::main_adapter().map(|a| a.name),
             screen: screen(),
+            craft: crate::minecraft::is_craft(&spot.root),
             mods: shelf.cards(&spot, spot.addon().as_ref())?,
             tech: seen.tech,
         })
@@ -1252,6 +1349,44 @@ pub async fn mods_install(game: String, exe: String, what: Mod, want: Want, app:
         shelf.install(spot, what, &want)
     })
     .await
+}
+
+#[derive(Serialize)]
+pub struct Versions {
+    id: Mod,
+    /// `None`: no se pudo preguntar.
+    list: Option<Vec<Version>>,
+}
+
+/// Qué versiones hay de cada mod para este juego. Solo pregunta a GitHub.
+#[tauri::command]
+pub async fn mods_versions(game: String, exe: String, app: AppHandle) -> Result<Vec<Versions>, String> {
+    look_at(app, game, exe, |_, spot| {
+        let file = spot.addon_file();
+        let ask = |m: Mod| match versions_of(m, file.as_deref()) {
+            Err("mod_no_addon") => Some(vec![]),
+            r => r.ok(),
+        };
+        Ok(std::thread::scope(|s| {
+            let all = ALL.map(|m| (m, s.spawn(move || ask(m))));
+            all.into_iter().map(|(id, t)| Versions { id, list: t.join().ok().flatten() }).collect()
+        }))
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn mods_config(game: String, exe: String, what: Mod, app: AppHandle) -> Result<Vec<crate::modset::Page>, String> {
+    look_at(app, game, exe, move |shelf, spot| {
+        let items = shelf.config(&spot.dir, what)?.2;
+        Ok(vec![crate::modset::Page { file: what.config().into(), title: String::new(), unreadable: false, items }])
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn mods_config_set(game: String, exe: String, what: Mod, values: Values, app: AppHandle) -> Result<(), String> {
+    change(app, game, exe, move |shelf, spot| shelf.set_config(&spot.dir, what, &values)).await
 }
 
 #[tauri::command]

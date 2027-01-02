@@ -29,20 +29,25 @@ pub enum Store {
     Minecraft,
     /// Lo reconoció la Barra de juegos de Windows.
     Windows,
+    /// Lo añadió el usuario.
+    Added,
 }
 
 #[derive(Clone, Debug, PartialEq)]
-struct Game {
-    name: String,
-    store: Store,
-    dir: PathBuf,
+pub(crate) struct Game {
+    pub(crate) name: String,
+    pub(crate) store: Store,
+    pub(crate) dir: PathBuf,
     /// Programas que la tienda o Windows ya dicen que son los del juego.
-    known: Vec<PathBuf>,
+    pub(crate) known: Vec<PathBuf>,
     /// Número del juego en Steam, para su carátula.
-    app: Option<String>,
-    played: Option<u64>,
+    pub(crate) app: Option<String>,
+    pub(crate) played: Option<u64>,
     /// Dirección con la que Epic lo abre.
-    address: Option<String>,
+    pub(crate) address: Option<String>,
+    pub(crate) added: Option<crate::added::Added>,
+    /// Su carpeta puede tener otras cosas: solo valen los programas de `known`.
+    pub(crate) alone: bool,
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -52,6 +57,7 @@ pub struct Installed {
     store: Store,
     /// Última vez que se jugó, en segundos desde 1970; solo lo dice Steam.
     played: Option<u64>,
+    added: Option<crate::added::Added>,
 }
 
 // ---------- Registro ----------
@@ -109,8 +115,8 @@ fn subfolders(dir: &Path) -> Vec<PathBuf> {
     std::fs::read_dir(dir).map(|l| l.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect()).unwrap_or_default()
 }
 
-fn game(name: impl Into<String>, store: Store, dir: PathBuf) -> Game {
-    Game { name: name.into(), store, dir, known: Vec::new(), app: None, played: None, address: None }
+pub(crate) fn game(name: impl Into<String>, store: Store, dir: PathBuf) -> Game {
+    Game { name: name.into(), store, dir, known: Vec::new(), app: None, played: None, address: None, added: None, alone: store == Store::Windows }
 }
 
 /// Herramientas que Steam lista como si fueran juegos.
@@ -267,18 +273,30 @@ fn low(p: &Path) -> String {
 /// Une las listas: sin carpetas repetidas ni desaparecidas, y con lo que vio Windows en su juego.
 fn merge(all: Vec<Game>, seen: Vec<PathBuf>) -> Vec<Game> {
     let mut dirs = HashSet::new();
-    let mut out: Vec<Game> = all.into_iter().filter(|g| !g.name.trim().is_empty() && g.dir.is_dir() && dirs.insert(low(&g.dir))).collect();
+    let (mine, shops): (Vec<Game>, Vec<Game>) = all.into_iter().partition(|g| g.store == Store::Added);
+    let mut out: Vec<Game> = shops.into_iter().filter(|g| !g.name.trim().is_empty() && g.dir.is_dir() && dirs.insert(low(&g.dir))).collect();
+    let mut exes = HashSet::new();
+    for g in mine {
+        let Some(exe) = g.known.first().cloned().filter(|e| exes.insert(low(e))) else { continue };
+        // El de una tienda ya está en la lista: solo se aprende su programa.
+        match out.iter_mut().find(|o| o.store != Store::Added && low(&exe).starts_with(&(low(&o.dir) + "\\"))) {
+            Some(o) => o.known.insert(0, exe),
+            None => out.push(g),
+        }
+    }
     let mut loose: HashMap<String, Game> = HashMap::new();
     for exe in seen {
         let full = low(&exe);
         if crate::minecraft::is_java(&exe) || out.iter().any(|g| crate::minecraft::is_craft(&g.dir) && g.known.iter().any(|k| low(k) == full)) {
             continue;
         }
-        if let Some(g) = out.iter_mut().filter(|g| full.starts_with(&(low(&g.dir) + "\\"))).max_by_key(|g| g.dir.as_os_str().len()) {
+        if let Some(g) = out.iter_mut().filter(|g| if g.alone { g.known.iter().any(|k| low(k) == full) } else { full.starts_with(&(low(&g.dir) + "\\")) }).max_by_key(|g| g.dir.as_os_str().len()) {
             g.known.push(exe);
         } else if let (Some(dir), false) = (exe.parent(), full.contains("\\steamapps\\common\\")) {
             let name = exe.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-            loose.entry(full).or_insert_with(|| Game { known: vec![exe.clone()], ..game(name, Store::Windows, dir.to_path_buf()) });
+            let found = crate::added::identify(&exe);
+            let (name, app) = found.map_or((name, None), |k| (k.name, k.app));
+            loose.entry(full).or_insert_with(|| Game { known: vec![exe.clone()], app, ..game(name, Store::Windows, dir.to_path_buf()) });
         }
     }
     out.extend(loose.into_values());
@@ -287,9 +305,13 @@ fn merge(all: Vec<Game>, seen: Vec<PathBuf>) -> Vec<Game> {
 }
 
 fn all() -> Vec<Game> {
+    all_with(crate::added::games(false))
+}
+
+fn all_with(mine: Vec<Game>) -> Vec<Game> {
     let var = |k: &str, or: &str| PathBuf::from(std::env::var_os(k).unwrap_or_else(|| or.into()));
     let (data, files) = (var("ProgramData", r"C:\ProgramData"), var("ProgramFiles", r"C:\Program Files"));
-    merge(without_launchers([steam_games(), epic_games(&data, &files), gog_games(), ubisoft_games(), uninstall_games(), riot_games(&data), xbox_games(), minecraft_games()].concat()), seen_by_windows())
+    merge(without_launchers([steam_games(), epic_games(&data, &files), gog_games(), ubisoft_games(), uninstall_games(), riot_games(&data), xbox_games(), minecraft_games(), mine].concat()), seen_by_windows())
 }
 
 // ---------- Programa principal ----------
@@ -299,11 +321,11 @@ const MAX_FOLDERS: usize = 1500;
 const MAX_SHOWN: usize = 12;
 
 /// Instaladores, avisos de fallo y antitrampas: nunca son el juego.
-fn never(stem: &str) -> bool {
+pub(crate) fn never(stem: &str) -> bool {
     ["unins", "crash", "redist", "setup", "install", "easyanticheat", "eac_", "beservice", "battleye", "webhelper", "cefprocess", "cefsharp", "ue4prereq", "ueprereq", "dxsetup", "reportclient", "bugreport", "touchup", "cleanup", "dotnet", "notification_helper", "quicksfv", "7z", "unrealcef", "createdump", "jabswitch", "bssnd", "bugsplat", "oculus", "vconsole", "updater", "ffmpeg", "steamerrorreporter"].iter().any(|x| stem.contains(x))
 }
 
-fn skip_folder(name: &str) -> bool {
+pub(crate) fn skip_folder(name: &str) -> bool {
     let n = name.to_lowercase();
     ["_commonredist", "commonredist", "redist", "directx", "easyanticheat", "battleye", "__installer", "dotnet", "mono", "extras", "thirdparty", "crashreporter", "node_modules", "locales"].iter().any(|x| n.contains(x))
 }
@@ -351,7 +373,7 @@ fn ranked(g: &Game) -> Vec<(String, PathBuf)> {
         add(exe, 200);
     }
     // En «visto por Windows» la carpeta puede ser cualquiera: vale solo ese programa.
-    let mut queue = VecDeque::from(if g.store == Store::Windows || crate::minecraft::is_craft(&g.dir) { vec![] } else { vec![(g.dir.clone(), 0)] });
+    let mut queue = VecDeque::from(if g.alone || crate::minecraft::is_craft(&g.dir) { vec![] } else { vec![(g.dir.clone(), 0)] });
     let mut visited = 0;
     while let Some((dir, depth)) = queue.pop_front() {
         visited += 1;
@@ -386,17 +408,28 @@ pub fn program_path(id: &str, exe: &str) -> Option<PathBuf> {
 }
 
 fn id_of(g: &Game) -> String {
-    let main = if g.store == Store::Windows { g.known.first().map(|p| low(p)) } else { None };
+    let main = if matches!(g.store, Store::Windows | Store::Added) { g.known.first().map(|p| low(p)) } else { None };
     Sha256::digest(main.unwrap_or_else(|| low(&g.dir))).iter().take(8).map(|b| format!("{b:02x}")).collect()
+}
+
+/// Vuelve a mirar qué hay instalado.
+pub(crate) fn refresh() -> Vec<Game> {
+    let list = all_with(crate::added::games(true));
+    if let Ok(mut last) = LAST.lock() {
+        *last = list.iter().map(|g| (id_of(g), g.clone())).collect();
+    }
+    list
+}
+
+/// Identificador y nombre del juego de ese programa.
+pub(crate) fn owner(exe: &Path) -> Option<(String, String)> {
+    LAST.lock().ok()?.iter().find(|(_, g)| g.known.iter().any(|k| low(k) == low(exe))).map(|(id, g)| (id.clone(), g.name.clone()))
 }
 
 #[tauri::command]
 pub async fn games_installed() -> Result<Vec<Installed>, String> {
-    let list = tauri::async_runtime::spawn_blocking(all).await.map_err(|_| "games_failed")?;
-    if let Ok(mut last) = LAST.lock() {
-        *last = list.iter().map(|g| (id_of(g), g.clone())).collect();
-    }
-    Ok(list.into_iter().map(|g| Installed { id: id_of(&g), name: g.name, store: g.store, played: g.played }).collect())
+    let list = tauri::async_runtime::spawn_blocking(refresh).await.map_err(|_| "games_failed")?;
+    Ok(list.into_iter().map(|g| Installed { id: id_of(&g), name: g.name, store: g.store, played: g.played, added: g.added }).collect())
 }
 
 // ---------- Carátulas ----------
@@ -415,6 +448,16 @@ pub struct Chosen {
 
 pub fn chosen(id: &str) -> Option<Chosen> {
     LAST.lock().ok()?.get(id).map(|g| Chosen { id: id.into(), app: g.app.clone(), dir: g.dir.clone(), name: g.name.clone() })
+}
+
+/// Uno de los que añadió el usuario.
+pub(crate) fn added(id: &str) -> Option<Game> {
+    LAST.lock().ok()?.get(id).filter(|g| g.added.is_some()).cloned()
+}
+
+#[cfg(test)]
+pub(crate) fn with_programs() -> Vec<(String, PathBuf)> {
+    all().iter().filter_map(|g| Some((g.name.clone(), ranked(g).into_iter().next()?.1))).collect()
 }
 
 /// Cómo se abre un juego.
@@ -470,6 +513,7 @@ pub(crate) fn listed() -> Vec<(String, String, String)> {
     LAST.lock().unwrap().iter().map(|(id, g)| (id.clone(), g.name.clone(), programs(g).into_iter().next().unwrap_or_default())).collect()
 }
 
+#[cfg(test)]
 pub(crate) fn all_names() -> Vec<String> {
     all().into_iter().map(|g| g.name).collect()
 }

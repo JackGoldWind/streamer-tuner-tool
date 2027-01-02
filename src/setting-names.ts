@@ -129,8 +129,20 @@ function groupOf(w: string, numeric: boolean): Group {
   return IMAGE.test(w) && !/screenshot|screen shot/.test(w) ? "image" : SCREEN.test(w) ? "screen" : "other";
 }
 
+/** Lo que Unity guarda igual en todos sus juegos. */
+const UNITY: Record<string, [es: string, en: string, group: Group]> = {
+  "Screenmanager Resolution Width": ["Ancho de la imagen", "Picture width", "screen"],
+  "Screenmanager Resolution Height": ["Alto de la imagen", "Picture height", "screen"],
+  "Screenmanager Resolution Use Native": ["Usar la resolución del escritorio", "Use the desktop resolution", "screen"],
+  "Screenmanager Fullscreen mode": ["Modo de pantalla", "Screen mode", "screen"],
+  UnityGraphicsQuality: ["Calidad general de la imagen", "Overall picture quality", "image"],
+  UnitySelectMonitor: ["Monitor donde se abre", "Monitor it opens on", "screen"],
+};
+
 /** Nombre legible de un ajuste. Si no se entiende más de la mitad, se deja en inglés y se avisa. */
 export function readName(key: string, value: string, lang: Lang): Named {
+  const unity = UNITY[key];
+  if (unity) return { text: unity[lang === "es" ? 0 : 1], raw: key, group: unity[2], words: unity[1].toLowerCase() };
   const path = key.split(IN);
   const leaf = path[path.length - 1];
   const index = /\[(\d+)\]$/.exec(leaf)?.[1];

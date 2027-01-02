@@ -2,7 +2,7 @@ import { h } from "../dom";
 import { tf } from "../format";
 import { t } from "../i18n";
 import { modSettings } from "./modset";
-import { kitOpen, kitPut, packsTool, reloadedImage, reloadedSwitch, type KitTool, type ModGame, type Packs } from "../ipc";
+import { reloadedConfig, reloadedConfigSet, kitOpen, kitPut, packsTool, reloadedImage, reloadedSwitch, type KitTool, type ModGame, type Packs } from "../ipc";
 
 type Hooks = {
   game(): ModGame;
@@ -21,7 +21,7 @@ const names: Record<string, string> = { reframework: "REFramework", ue4ss: "UE4S
 
 /** Herramientas que piden los mods de un juego, y los que ya lleva otro gestor. */
 export function kitBox(hooks: Hooks) {
-  const settings = modSettings(hooks);
+  const settings = modSettings(hooks, { read: reloadedConfig, write: reloadedConfigSet, help: "ms.help", normal: "ms.normal", reset: "ms.reset", rest: "ms.technical" });
   const pictures = new Map<string, Promise<ArrayBuffer>>();
   const put = (id: string, setup: boolean) => hooks.run(() => kitPut(hooks.game(), id, hooks.accepted()), setup ? t("kit.setup_open") : tf("kit.ready", { name: names[id] ?? id }));
   const page = (id: string) => h("button", { class: "link", onclick: () => void packsTool(id).catch(hooks.fail) }, t("mod.tool_open"));

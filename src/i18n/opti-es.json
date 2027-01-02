@@ -1,0 +1,446 @@
+{
+ "Upscalers|Dx12Upscaler": [
+  "Escalador en juegos DirectX 12",
+  "Qué técnica agranda la imagen. En una RTX, «dlss»; en AMD, «fsr31», que incluye FSR 4."
+ ],
+ "Upscalers|Dx11Upscaler": [
+  "Escalador en juegos DirectX 11",
+  "Los que terminan en _12 pasan por DirectX 12: dan más opciones, pero pueden fallar en algún juego."
+ ],
+ "Upscalers|VulkanUpscaler": [
+  "Escalador en juegos Vulkan",
+  "Los que terminan en _12 pasan por DirectX 12."
+ ],
+ "FrameGen|Enabled": [
+  "Crear fotogramas",
+  "Añade fotogramas inventados entre los de verdad para que se vea más fluido."
+ ],
+ "FrameGen|FGInput": [
+  "De dónde saca los datos",
+  "«dlssg»: de la generación de DLSS del juego. «fsrfg»: de la de FSR. «upscaler»: de cualquier juego con escalador, menos fiable. «nukems»: el modo clásico de DLSS a FSR."
+ ],
+ "FrameGen|FGOutput": [
+  "Quién crea los fotogramas",
+  "«fsrfg»: FSR. «xefg»: XeSS. «nukems»: FSR 3 con el modo clásico."
+ ],
+ "FrameGen|AllowedFrameAhead": [
+  "Fotogramas que puede adelantarse",
+  "Súbelo solo si se enciende y se apaga sola al jugar."
+ ],
+ "FrameGen|RectLeft": [
+  "Zona donde actúa: izquierda",
+  "En píxeles. Como viene, toda la pantalla."
+ ],
+ "FrameGen|RectTop": [
+  "Zona donde actúa: arriba",
+  ""
+ ],
+ "FrameGen|RectWidth": [
+  "Zona donde actúa: ancho",
+  ""
+ ],
+ "FrameGen|RectHeight": [
+  "Zona donde actúa: alto",
+  ""
+ ],
+ "FrameGen|DrawUIOverFG": [
+  "Dibujar los menús por encima",
+  "Evita que los textos tiemblen con FSR, si el juego da esa información."
+ ],
+ "XeFG|InterpolationCount": [
+  "Cuántos fotogramas crea XeSS",
+  "2X añade uno entre cada dos; 4X añade tres."
+ ],
+ "XeFG|ForceBorderless": [
+  "Usar ventana sin bordes",
+  "En vez de pantalla completa exclusiva. Puede fallar al cambiar de modo."
+ ],
+ "OptiFG|HUDFix": [
+  "Proteger los menús del juego",
+  "Busca la imagen sin textos para que no se deformen. Puede cerrar algún juego."
+ ],
+ "OptiFG|HUDLimit": [
+  "En qué momento captura la imagen sin menús",
+  "Prueba 1, 2, 3… si los textos tiemblan. Un número muy alto puede cerrar el juego."
+ ],
+ "OptiFG|HUDFixExtended": [
+  "Buscar la imagen sin menús en más formatos",
+  "Más lento, y puede cerrar el juego."
+ ],
+ "OptiFG|HUDFixImmediate": [
+  "Capturar antes la imagen sin menús",
+  ""
+ ],
+ "OptiFG|ResourceFlip": [
+  "Girar la imagen en juegos de Unity",
+  "Arregla fotogramas al revés en algunos juegos de Unity."
+ ],
+ "Framerate|FramerateLimit": [
+  "Límite de FPS",
+  "Usa Reflex: el juego debe tenerlo activado. 0 es sin límite."
+ ],
+ "XeSS|NetworkModel": [
+  "Modelo de XeSS",
+  "El propio mod avisa de que ahora mismo no parece cambiar nada."
+ ],
+ "FSR|UpscalerIndex": [
+  "Versión de FSR",
+  "Las que no admita tu gráfica no funcionan."
+ ],
+ "FSR|FGIndex": [
+  "Versión de FSR para crear fotogramas",
+  ""
+ ],
+ "FSR|Fsr4Update": [
+  "Usar FSR 4 en vez de FSR 3",
+  "Viene encendido en las AMD que lo admiten."
+ ],
+ "FSR|Fsr4ForceEnableInt8": [
+  "Usar el FSR 4 ligero",
+  "Permite FSR 4 en gráficas que no lo traen, con más consumo."
+ ],
+ "FSR|Fsr4Preset": [
+  "Perfil de FSR 4",
+  "Como viene, lo elige el juego."
+ ],
+ "FSR|VerticalFov": [
+  "Campo de visión vertical",
+  "Solo si la imagen se deforma y sabes el del juego."
+ ],
+ "FSR|VelocityFactor": [
+  "Estabilidad de los brillos",
+  "0 quita parpadeos en puntos muy brillantes."
+ ],
+ "FSR|DlssReactiveMaskBias": [
+  "Peso de la imagen nueva",
+  "Más alto deja menos estelas y más parpadeo."
+ ],
+ "FSR|FsrNonLinearColorSpace": [
+  "La imagen ya lleva su color final",
+  "Puede mejorar cómo se ve FSR 4."
+ ],
+ "FSR|FsrAgilitySDKUpgrade": [
+  "Actualizar DirectX 12 del juego",
+  "Hace falta para FSR 4 en Windows 10 con juegos antiguos."
+ ],
+ "DLSS|Enabled": [
+  "Usar el DLSS de verdad",
+  "Apágalo solo si el juego se cierra al usar DLSS."
+ ],
+ "DLSS|RenderPresetOverride": [
+  "Elegir yo el modelo de DLSS",
+  "Enciéndelo para que valgan los de abajo."
+ ],
+ "DLSS|RenderPresetForAll": [
+  "Modelo de DLSS para todos los modos",
+  "J y K son los del modelo nuevo; los demás dependen de la versión de DLSS que lleve el juego."
+ ],
+ "DLSS|RenderPresetDLAA": [
+  "Modelo en DLAA",
+  ""
+ ],
+ "DLSS|RenderPresetUltraQuality": [
+  "Modelo en Ultra calidad",
+  ""
+ ],
+ "DLSS|RenderPresetQuality": [
+  "Modelo en Calidad",
+  ""
+ ],
+ "DLSS|RenderPresetBalanced": [
+  "Modelo en Equilibrado",
+  ""
+ ],
+ "DLSS|RenderPresetPerformance": [
+  "Modelo en Rendimiento",
+  ""
+ ],
+ "DLSS|RenderPresetUltraPerformance": [
+  "Modelo en Ultra rendimiento",
+  ""
+ ],
+ "DLSSD|RenderPresetOverride": [
+  "Elegir yo el modelo de reconstrucción de rayos",
+  "Enciéndelo para que valgan los de abajo."
+ ],
+ "DLSSD|RenderPresetForAll": [
+  "Modelo para todos los modos",
+  ""
+ ],
+ "DLSSD|RenderPresetDLAA": [
+  "Modelo en DLAA",
+  ""
+ ],
+ "DLSSD|RenderPresetUltraQuality": [
+  "Modelo en Ultra calidad",
+  ""
+ ],
+ "DLSSD|RenderPresetQuality": [
+  "Modelo en Calidad",
+  ""
+ ],
+ "DLSSD|RenderPresetBalanced": [
+  "Modelo en Equilibrado",
+  ""
+ ],
+ "DLSSD|RenderPresetPerformance": [
+  "Modelo en Rendimiento",
+  ""
+ ],
+ "DLSSD|RenderPresetUltraPerformance": [
+  "Modelo en Ultra rendimiento",
+  ""
+ ],
+ "Menu|OverlayMenu": [
+  "Menú dentro del juego",
+  "Sin él no se pueden crear fotogramas."
+ ],
+ "Menu|Scale": [
+  "Tamaño del menú",
+  ""
+ ],
+ "Menu|ShortcutKey": [
+  "Tecla del menú",
+  "En código de Windows: 0x2D es Insert, 0x24 Inicio, 0x71 F2 y 0x79 F10."
+ ],
+ "Menu|ExtendedLimits": [
+  "Ampliar los límites de escalado",
+  "Deja elegir entre 0,1 y 6 veces."
+ ],
+ "Menu|UseHQFont": [
+  "Letra de alta calidad",
+  "Apágala si el menú sale negro o cierra el juego."
+ ],
+ "Menu|FontSize": [
+  "Tamaño de la letra",
+  ""
+ ],
+ "Menu|DisableSplash": [
+  "Quitar el mensaje del principio",
+  ""
+ ],
+ "Menu|ShowFps": [
+  "Ver los FPS",
+  "También salen en el directo si capturas la pantalla."
+ ],
+ "Menu|FpsScale": [
+  "Tamaño del contador",
+  ""
+ ],
+ "Menu|FpsOverlayPos": [
+  "Sitio del contador",
+  ""
+ ],
+ "Menu|FpsOverlayType": [
+  "Qué enseña el contador",
+  ""
+ ],
+ "Menu|FpsShortcutKey": [
+  "Tecla del contador",
+  "En código de Windows. Como viene, Re Pág. -1 es ninguna."
+ ],
+ "Menu|FpsCycleShortcutKey": [
+  "Tecla para cambiar de contador",
+  "Como viene, Av Pág. -1 es ninguna."
+ ],
+ "Menu|FpsOverlayHorizontal": [
+  "Contador en horizontal",
+  ""
+ ],
+ "Menu|FpsOverlayAlpha": [
+  "Fondo del contador",
+  "0 es transparente."
+ ],
+ "Menu|FGShortcutKey": [
+  "Tecla para encender y apagar los fotogramas creados",
+  "Como viene, Fin. -1 es ninguna."
+ ],
+ "Menu|LightTheme": [
+  "Menú en claro",
+  ""
+ ],
+ "Spoofing|Dxgi": [
+  "Fingir que tienes una NVIDIA",
+  "Hace que el juego enseñe las opciones de DLSS en AMD e Intel. En una NVIDIA no hace falta."
+ ],
+ "Spoofing|Vulkan": [
+  "Fingirlo también en juegos Vulkan",
+  ""
+ ],
+ "Spoofing|SpoofedGPUName": [
+  "Gráfica que se finge",
+  ""
+ ],
+ "Spoofing|DxgiVRAM": [
+  "Memoria de vídeo que se finge (GB)",
+  "Para juegos que bloquean opciones por falta de memoria. No da más memoria de verdad."
+ ],
+ "Spoofing|SpoofHAGS": [
+  "Fingir la programación de GPU por hardware",
+  "La pide la generación de fotogramas de DLSS."
+ ],
+ "Plugins|LoadReshade": [
+  "Cargar ReShade",
+  "Lo enciende la app si pones también RenoDX."
+ ],
+ "Plugins|LoadAsiPlugins": [
+  "Cargar mods .asi",
+  ""
+ ],
+ "Plugins|LoadSpecialK": [
+  "Cargar Special K",
+  "Necesita sus archivos junto al juego."
+ ],
+ "Sharpness|OverrideSharpness": [
+  "Elegir yo la nitidez",
+  "Enciéndelo para que valga el número de abajo."
+ ],
+ "Sharpness|Sharpness": [
+  "Nitidez",
+  "De 0 a 1. Mucha se ve artificial, sobre todo en el directo."
+ ],
+ "OutputScaling|Enabled": [
+  "Escalar por encima de la pantalla",
+  "Agranda de más y luego reduce: más limpio, con más gasto."
+ ],
+ "OutputScaling|Multiplier": [
+  "Cuánto por encima",
+  ""
+ ],
+ "OutputScaling|Downscaler": [
+  "Cómo reduce después",
+  ""
+ ],
+ "CAS|Enabled": [
+  "Nitidez RCAS",
+  "Sirve con cualquier escalador."
+ ],
+ "CAS|MotionSharpnessEnabled": [
+  "Cambiar la nitidez al moverse",
+  ""
+ ],
+ "CAS|MotionSharpness": [
+  "Nitidez que añade o quita al moverse",
+  ""
+ ],
+ "CAS|ContrastEnabled": [
+  "Más nitidez en zonas con contraste",
+  ""
+ ],
+ "CAS|Contrast": [
+  "Cuánto contraste",
+  "Muy alto puede dar fallos en la imagen."
+ ],
+ "CAS|UseDepthAwareSharpen": [
+  "Nitidez según la distancia",
+  "Evita halos en los bordes de los objetos."
+ ],
+ "InitFlags|AutoExposure": [
+  "Exposición automática",
+  "Arregla zonas oscuras con mal color en algunos juegos de Unreal."
+ ],
+ "InitFlags|HDR": [
+  "Decirle que la imagen es HDR",
+  ""
+ ],
+ "UpscaleRatio|UpscaleRatioOverrideEnabled": [
+  "Elegir yo la resolución interna",
+  "Enciéndelo para que valga el número de abajo en todos los modos."
+ ],
+ "UpscaleRatio|UpscaleRatioOverrideValue": [
+  "Cuánto se agranda",
+  "1,5 es Calidad, 1,7 Equilibrado, 2 Rendimiento y 3 Ultra rendimiento."
+ ],
+ "QualityOverrides|QualityRatioOverrideEnabled": [
+  "Cambiar cada modo por separado",
+  "Enciéndelo para que valgan los de abajo."
+ ],
+ "QualityOverrides|QualityRatioDLAA": [
+  "DLAA",
+  "De fábrica, 1.0."
+ ],
+ "QualityOverrides|QualityRatioUltraQuality": [
+  "Ultra calidad",
+  "De fábrica, 1.3."
+ ],
+ "QualityOverrides|QualityRatioQuality": [
+  "Calidad",
+  "De fábrica, 1.5."
+ ],
+ "QualityOverrides|QualityRatioBalanced": [
+  "Equilibrado",
+  "De fábrica, 1.7."
+ ],
+ "QualityOverrides|QualityRatioPerformance": [
+  "Rendimiento",
+  "De fábrica, 2.0."
+ ],
+ "QualityOverrides|QualityRatioUltraPerformance": [
+  "Ultra rendimiento",
+  "De fábrica, 3.0."
+ ],
+ "DRS|DrsMinOverrideEnabled": [
+  "No bajar de la resolución elegida",
+  "En juegos con resolución dinámica."
+ ],
+ "DRS|DrsMaxOverrideEnabled": [
+  "No subir de la resolución elegida",
+  "En juegos con resolución dinámica."
+ ],
+ "HDR|ForceHDR": [
+  "Forzar HDR",
+  "Solo cambia el formato: para un HDR bien hecho, usa RenoDX."
+ ],
+ "HDR|UseHDR10": [
+  "Usar HDR10",
+  ""
+ ],
+ "V-Sync|OverrideVsync": [
+  "Elegir yo el VSync",
+  "Enciéndelo para que valgan los de abajo."
+ ],
+ "V-Sync|ForceVsync": [
+  "VSync",
+  ""
+ ],
+ "V-Sync|SyncInterval": [
+  "Cada cuántos refrescos",
+  "1 es normal, 2 la mitad de FPS."
+ ],
+ "Anisotropy|AnisotropyOverride": [
+  "Filtro anisotrópico",
+  "Suelos y paredes más nítidos a lo lejos. 16 casi no cuesta."
+ ],
+ "Mipmap|MipmapBiasOverride": [
+  "Detalle de las texturas lejanas",
+  "Un número negativo da más detalle y más parpadeo."
+ ],
+ "Hotfix|CheckForUpdate": [
+  "Avisar de versiones nuevas dentro del juego",
+  ""
+ ],
+ "Hotfix|DisableOverlays": [
+  "Bloquear la ventana de Steam y Epic",
+  "También apaga Steam Input."
+ ],
+ "Hotfix|ManualInputPolling": [
+  "Otra forma de leer el teclado",
+  "Si el menú no responde al ratón o a las teclas."
+ ],
+ "Hotfix|PreferDedicatedGpu": [
+  "Usar la gráfica potente",
+  "En portátiles con dos."
+ ],
+ "Hotfix|ColorResourceBarrier": [
+  "Arreglo de colores de arcoíris en AMD",
+  "En juegos de Unreal con una AMD, pon 4."
+ ],
+ "Hotfix|MotionVectorResourceBarrier": [
+  "Arreglo de movimiento en AMD",
+  "En juegos de Unreal con una AMD, pon 8."
+ ],
+ "Log|LogToFile": [
+  "Guardar un registro",
+  "Solo para contar un fallo: puede ir más lento."
+ ]
+}

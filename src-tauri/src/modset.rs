@@ -12,39 +12,41 @@ use std::path::{Path, PathBuf};
 
 #[derive(Serialize, Debug, PartialEq, Clone)]
 pub struct Choice {
-    value: String,
-    name: String,
+    pub(crate) value: String,
+    pub(crate) name: String,
 }
 
 #[derive(Serialize, Debug, PartialEq, Clone)]
 pub struct Item {
     /// Su sitio en el archivo: `Grupo.Ajuste`.
-    key: String,
-    name: String,
-    help: String,
-    group: String,
+    pub(crate) key: String,
+    pub(crate) name: String,
+    pub(crate) help: String,
+    pub(crate) group: String,
     /// `bool`, `int`, `float`, `text` o `choice`.
-    kind: &'static str,
-    value: String,
+    pub(crate) kind: &'static str,
+    pub(crate) value: String,
     /// Lo que trae el mod, si se sabe.
-    normal: Option<String>,
-    options: Vec<Choice>,
-    min: Option<f64>,
-    max: Option<f64>,
+    pub(crate) normal: Option<String>,
+    /// Qué hace «auto», donde existe.
+    pub(crate) auto: String,
+    pub(crate) options: Vec<Choice>,
+    pub(crate) min: Option<f64>,
+    pub(crate) max: Option<f64>,
     #[serde(skip)]
-    order: i64,
+    pub(crate) order: i64,
     /// Número de cada opción: algunos mods la guardan así.
     #[serde(skip)]
-    numbers: Vec<i64>,
+    pub(crate) numbers: Vec<i64>,
 }
 
 #[derive(Serialize, Debug, PartialEq, Clone)]
 pub struct Page {
-    file: String,
-    title: String,
+    pub(crate) file: String,
+    pub(crate) title: String,
     /// Su archivo no se entiende: no se toca.
-    unreadable: bool,
-    items: Vec<Item>,
+    pub(crate) unreadable: bool,
+    pub(crate) items: Vec<Item>,
 }
 
 const DEPTH: usize = 3;
@@ -152,6 +154,7 @@ fn items(a: &Assembly, class: Token, prefix: &str, group: &str, depth: usize) ->
             help: notes.text("DescriptionAttribute").or_else(|| notes.display("Description")).unwrap_or_default(),
             group: notes.text("CategoryAttribute").or_else(|| notes.display("GroupName")).unwrap_or_else(|| group.to_string()),
             kind: what,
+            auto: String::new(),
             value: normal.clone().unwrap_or_default(),
             normal,
             numbers: options.iter().map(|o| o.1).collect(),
@@ -231,6 +234,7 @@ fn from_schema(v: &Value) -> Vec<Page> {
                 help: text(p, "Description").unwrap_or_default(),
                 group: text(p, "Category").unwrap_or_default(),
                 kind: what,
+                auto: String::new(),
                 value: normal.clone(),
                 normal: Some(normal),
                 numbers: (0..options.len() as i64).collect(),

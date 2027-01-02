@@ -19,7 +19,11 @@ pub mod model;
 pub mod mods;
 mod dotnet;
 pub mod modsearch;
+pub mod added;
+pub mod prefs;
+mod modini;
 mod modset;
+pub mod scaling;
 pub mod needs;
 pub mod banana;
 pub mod kit;
@@ -111,6 +115,7 @@ pub fn run() {
                 }
             });
             let store = store::Store::new(store::Store::default_root());
+            added::start(store.root().to_path_buf());
             let sources = Arc::new(Mutex::new(sampler::Sources::real(&store.load_obs_settings())));
             app.manage(sources.clone());
             let handle = app.handle().clone();
@@ -198,6 +203,9 @@ pub fn run() {
             profiles::profiles_list,
             profiles::profile_save,
             profiles::profile_remove,
+            added::game_add,
+            added::games_add_folder,
+            added::game_added_set,
             library::games_installed,
             library::game_programs,
             library::game_cover,
@@ -206,6 +214,18 @@ pub fn run() {
             nvidia::nvidia_restore,
             mods::mods_state,
             mods::mods_install,
+            mods::mods_versions,
+            mods::mods_config,
+            mods::mods_config_set,
+            scaling::scaling_state,
+            scaling::scaling_config,
+            scaling::scaling_config_set,
+            scaling::scaling_forget,
+            scaling::scaling_open,
+            scaling::scaling_page,
+            scaling::magpie_versions,
+            scaling::magpie_put,
+            scaling::magpie_remove,
             mods::mods_set,
             mods::mods_remove,
             mods::mods_progress,

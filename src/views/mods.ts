@@ -1,17 +1,18 @@
 import { h, replace } from "../dom";
 import { formatDate, tf } from "../format";
 import { t } from "../i18n";
-import { errorText, modsCancel, modsearch, modsearchClear, modsearchImage, modsearchOpen, bananaFiles, downloadsLook, downloadsWatch, onModDrag, packsDropped, packsBanana, packsTake, modsFolder, modsInstall, modsitesAdd, modsites, modsitesRemove, modsPage, modsProgress, modsRemove, modsSet, modsState, packsAdd, packsConfig, packsDo, packsDrop, packsImage, packsImagePick, packsList, packsPick, packsPreview, packsProfileDrop, packsProfileNew, packsTool, packsVanilla, packsWear, modrinthGet, modrinthPlan, modNeeds, type ModAbout, type ModNeed, type CraftItem, type CraftWhat, type ModCard, type ModField, type Arrived, type BananaFile, type ModFound, type ModShop, type OwnSite, type ModPage, type GameMods, type PackPreview, type Packs } from "../ipc";
+import { errorText, modsearch, modsearchClear, modsearchImage, modsearchOpen, bananaFiles, downloadsLook, downloadsWatch, onModDrag, packsDropped, packsBanana, packsTake, modsFolder, modsitesAdd, modsites, modsitesRemove, modsState, packsAdd, packsConfig, packsDo, packsDrop, packsImage, packsImagePick, packsList, packsPick, packsPreview, packsProfileDrop, packsProfileNew, packsTool, packsVanilla, packsWear, modrinthGet, modrinthPlan, modNeeds, type ModAbout, type ModNeed, type CraftItem, type CraftWhat, type Arrived, type BananaFile, type ModFound, type ModShop, type OwnSite, type ModPage, type GameMods, type PackPreview, type Packs } from "../ipc";
 import { kitBox } from "./kit";
+import { failure, withProgress } from "./progress";
 import { placeChooser } from "./modplace";
-import { changed, fits, freeName, needState, readNumber, recommended, stepsAfter } from "../mods";
+import { freeName, needState, stepsAfter } from "../mods";
 
 const CLEAR = "modsClear";
 const ADULT = "mods-adult";
 const REMEMBER = "modsRemember";
 const SHOP = "modsShop";
 type Hooks = { game(): string | null; id(): string | null; name(): string | null };
-type Tab = "mine" | "search" | "image";
+type Tab = "mine" | "search";
 
 /** Imagen de un mod; un clic la agranda. */
 function picture(load: () => Promise<ArrayBuffer>, name: string): HTMLElement {
@@ -43,13 +44,9 @@ export function mountMods(box: HTMLElement, hooks: Hooks): { refresh(): Promise<
   let busy = false;
   let shown = "";
   let accepted = false;
-  const drafts: Record<string, Record<string, string>> = {};
-  const proxies: Record<string, string> = {};
-  const open = new Set<string>();
 
   const status = h("div", { class: "msg", role: "status" });
   const warning = h("div");
-  const image = h("div");
   const waitBox = h("div");
   let tab: Tab = "mine";
   const tabs = h("div", { class: "mod-tabs" });
@@ -68,21 +65,19 @@ export function mountMods(box: HTMLElement, hooks: Hooks): { refresh(): Promise<
     const ready = !!state;
     replace(
       tabs,
-      ...(["mine", "search", "image"] as const).filter((x) => !craft() || (x !== "image" && (x !== "search" || craft()?.kind !== "unopened"))).map((x) => {
+      ...(["mine", "search"] as const).filter((x) => x !== "search" || craft()?.kind !== "unopened").map((x) => {
         const label = x === "mine" ? tf("mod.tab_mine", { n: (packs?.mods.length ?? 0) + (packs?.reloaded?.mods.length ?? 0) }) : t("mod.tab_" + x);
         return h("button", { class: x === tab ? "btn" : "btn secondary", "aria-pressed": String(x === tab), disabled: !ready, onclick: () => go_to(x) }, label);
       }),
     );
     mine.hidden = tab !== "mine";
     search.hidden = tab !== "search" || !ready;
-    image.hidden = tab !== "image";
   };
   const mine = h("div");
   const search = h("div");
   const say = (text: string, error = false) => replace(status, text ? h("div", { class: error ? "alert-text" : "found" }, text) : null);
   const fail = (e: unknown) => {
-    const code = String(e);
-    say(code === "cancelled" ? t("mod.cancelled") : code === "mod_latest" ? t("err.mod_latest") : errorText(e), code !== "cancelled" && code !== "mod_latest");
+    say(...failure(e));
   };
   const pictures = new Map<string, Promise<ArrayBuffer>>();
   const packPicture = (id: string, name: string) => {
@@ -99,29 +94,11 @@ export function mountMods(box: HTMLElement, hooks: Hooks): { refresh(): Promise<
     if (busy) return;
     busy = true;
     const mark = hooks.id();
-    const text = h("div");
-    const bar = h("progress", { max: "1" });
-    const stop = h("button", { class: "link", onclick: () => void modsCancel() }, t("mod.cancel"));
-    replace(status, h("div", { class: "nv-pending" }, text, bar, stop));
-    text.textContent = t("mod.phase_search");
-    const timer = setInterval(() => {
-      void modsProgress().then((p) => {
-        if (!p || !busy) return;
-        const mb = (n: number) => (n / 1e6).toFixed(n < 1e7 ? 1 : 0);
-        const amount = p.total && (p.phase === "download" || p.phase === "unpack") ? ` ${mb(p.done)} / ${mb(p.total)} MB` : p.total ? ` ${p.done} / ${p.total}` : "";
-        text.textContent = t("mod.phase_" + p.phase) + amount;
-        if (p.total) bar.value = p.done / p.total;
-        else bar.removeAttribute("value");
-        stop.hidden = p.phase === "copy" || p.phase === "installer";
-      }, () => undefined);
-    }, 400);
     render();
     try {
-      const r = await work();
-      clearInterval(timer);
+      const r = await withProgress(status, work);
       say(typeof done === "string" ? done : done(r));
     } catch (e) {
-      clearInterval(timer);
       fail(e);
     }
     busy = false;
@@ -158,102 +135,6 @@ export function mountMods(box: HTMLElement, hooks: Hooks): { refresh(): Promise<
     return c.loader ? tf("mc.is_java", { version: c.version, loader: t("mc.l_" + c.loader) }) : tf("mc.is_plain", { version: c.version });
   };
   const allowed = () => !busy && !state?.running && (!anticheat() || accepted);
-
-  // ---------- OptiScaler, DLSS Enabler y RenoDX ----------
-
-  const control = (c: ModCard, f: ModField, values: Record<string, string>, bad: Set<string>, sync: () => void) => {
-    const id = `mod-${c.id}-${f.key}`;
-    const value = values[f.key] ?? f.value;
-    if (!f.options.length) {
-      const el = h("input", { type: "text", id, value: value === "auto" ? "" : value, placeholder: t("mod.v_auto") });
-      el.inputMode = "numeric";
-      el.addEventListener("input", () => {
-        const v = readNumber(el.value, f.min, f.max);
-        el.setAttribute("aria-invalid", String(v === undefined));
-        if (v === undefined) bad.add(f.key);
-        else {
-          bad.delete(f.key);
-          values[f.key] = v;
-        }
-        say(v === undefined ? tf("mod.bad_number", { name: t("mod.f_" + f.key), min: f.min, max: f.max }) : "", true);
-        sync();
-      });
-      return el;
-    }
-    const auto = f.key === "menu_key" ? t(c.id === "renodx" ? "mod.v_key_home" : "mod.v_key_insert") : t("mod.v_auto");
-    const el = h("select", { id }, ...(f.value === "custom" ? [h("option", { value: "custom" }, t("mod.v_custom"))] : []), ...f.options.map((o) => h("option", { value: o }, o === "auto" ? auto : t(`mod.v_${f.key}_${o}`))));
-    el.value = value;
-    el.addEventListener("change", () => {
-      values[f.key] = el.value;
-      sync();
-    });
-    return el;
-  };
-
-  const modCard = (c: ModCard, s: GameMods) => {
-    const on = c.state === "installed";
-    const values = (drafts[c.id] ??= {});
-    const bad = new Set<string>();
-    const apply = h("button", { class: "btn", onclick: () => void run(() => modsSet(who(), c.id, changed(c, values)), () => ((drafts[c.id] = {}), t("mod.applied"))) }, t("mod.apply"));
-    const install = h("button", { class: "btn", onclick: () => put() }, t(c.state === "broken" ? "mod.repair" : "mod.install"));
-    const sync = () => {
-      apply.disabled = busy || !!s.running || bad.size > 0 || !Object.keys(changed(c, values)).length;
-      install.disabled = !allowed() || bad.size > 0;
-    };
-    const put = () => {
-      const d = changed(c, values);
-      void run(() => modsInstall(who(), c.id, { values: d, name: proxies[c.id] ?? null, accept: accepted }), () => ((drafts[c.id] = {}), t("mod.installed_" + c.id)));
-    };
-    const best = recommended(c, s);
-    const suggest = Object.keys(best).length
-      ? h("button", { class: "btn secondary", onclick: () => (Object.assign(values, best), say(t("mod.suggested")), render()) }, t("mod.suggest"))
-      : null;
-    const proxy = h("select", { id: `mod-${c.id}-name` }, ...c.names.map((n) => h("option", { value: n }, n)));
-    proxy.value = proxies[c.id] ?? c.name;
-    proxy.addEventListener("change", () => (proxies[c.id] = proxy.value));
-    const row = (id: string, name: string, el: HTMLElement, help: string) => h("div", { class: "nv-row" }, h("div", null, h("label", { for: id }, name), el), h("div", { class: "sub" }, help));
-    const fields = c.fields.map((f) => row(`mod-${c.id}-${f.key}`, t("mod.f_" + f.key), control(c, f, values, bad, sync), t("mod.h_" + f.key)));
-    const fit = fits(c, s);
-    const note = c.blocked ? t("mod.blocked_" + c.blocked) : c.state === "by_hand" ? t("mod.by_hand") : c.state === "broken" ? t("mod.broken") : "";
-    const remove = h("button", { class: "btn secondary", disabled: busy || s.running, onclick: () => window.confirm(tf("mod.remove_ask", { name: t("mod.n_" + c.id) })) && void run(() => modsRemove(who(), c.id), (left) => (left ? tf("mod.removed_left", { n: Number(left) }) : t("mod.removed"))) }, t("mod.remove"));
-    sync();
-    const el = h(
-      "details",
-      { class: "mod" },
-      h(
-        "summary",
-        null,
-        h("strong", null, t("mod.n_" + c.id)),
-        h("span", { class: "sub" }, t("mod.short_" + c.id)),
-        h("span", { class: on ? "chip ok" : c.state === "broken" ? "chip bad" : "chip" }, on ? tf("mod.on", { v: c.version }) : t(c.blocked ? "mod.not_here" : "mod.st_" + c.state)),
-      ),
-      h("p", null, t("mod.what_" + c.id)),
-      c.blocked ? null : h("p", { class: fit === "good" ? "found" : "sub" }, t(`mod.fit_${c.id}_${fit}`)),
-      c.id === "renodx" && !c.blocked ? h("p", { class: "sub" }, t(c.general ? "mod.reno_general" : c.quality === "stable" ? "mod.reno_stable" : "mod.reno_other"), c.extra ? " " + t("mod.reno_extra") : "") : null,
-      note ? h("p", { class: "alert-text" }, note) : null,
-      c.blocked || c.state === "by_hand"
-        ? null
-        : h(
-            "div",
-            null,
-            h("h3", null, t(on ? "mod.settings" : "mod.settings_before")),
-            suggest,
-            ...fields,
-            c.state === "none" && c.names.length ? h("details", null, h("summary", null, t("mod.more")), row(`mod-${c.id}-name`, t("mod.f_name"), proxy, t("mod.h_name"))) : null,
-            h("p", { class: "sub" }, t("mod.size_" + c.id)),
-            h("div", { class: "row" }, on ? apply : install, on ? h("button", { class: "btn secondary", disabled: !allowed(), onclick: () => put() }, t("mod.update")) : null, c.state === "none" ? null : remove),
-          ),
-      h("button", { class: "link", onclick: () => void modsPage(c.id).catch(fail) }, t("mod.page")),
-    );
-    el.open = open.has(c.id);
-    el.addEventListener("toggle", () => (el.open ? open.add(c.id) : open.delete(c.id)));
-    return el;
-  };
-
-  const renderImage = () => {
-    const s = state;
-    replace(image, s ? h("div", { class: "card" }, h("h2", null, t("mod.image_title")), h("p", { class: "sub" }, t("mod.image_intro"), " ", s.tech.length ? tf("mod.tech", { list: names(s.tech.map((x) => t("mod.t_" + x))) }) : t("mod.tech_none")), ...s.mods.map((c) => modCard(c, s))) : null);
-  };
 
   const place = placeChooser({ game: () => who(), still: () => busy || !!state?.running, run: (w, d) => void run(w, d), fail, render: () => renderMine() });
 
@@ -871,7 +752,6 @@ export function mountMods(box: HTMLElement, hooks: Hooks): { refresh(): Promise<
     paintShop();
     if (found) paintFound();
     renderWarning();
-    renderImage();
     renderMine();
     learn();
   };
@@ -896,7 +776,7 @@ export function mountMods(box: HTMLElement, hooks: Hooks): { refresh(): Promise<
     }
     render();
   };
-  replace(box, tabs, warning, waitBox, status, mine, search, image, veil);
+  replace(box, tabs, warning, waitBox, status, mine, search, veil);
 
   return {
     async refresh() {
@@ -922,7 +802,6 @@ export function mountMods(box: HTMLElement, hooks: Hooks): { refresh(): Promise<
         about.clear();
         aboutSite = "";
         accepted = false;
-        for (const o of [drafts, proxies]) for (const k of Object.keys(o)) delete o[k];
         if (!busy) say(t("mod.loading"));
         render();
         await load();

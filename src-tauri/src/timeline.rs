@@ -13,6 +13,7 @@ use crate::obscfg::{self, ObsSetup};
 use crate::sources::obs::{dropped_counts, interval_delta, render_counts, skipped_counts};
 use crate::sources::rtss::Foreground;
 use crate::store::write_json_atomic;
+use crate::stutter::{during, Watched};
 
 const POINT_MS: u64 = 10_000;
 /// Sin emitir este tiempo, el directo ha terminado. Cubre cortes y reconexiones.
@@ -64,6 +65,21 @@ pub struct LiveReport {
     /// Ajustes de OBS al empezar, para saber qué cambió entre dos directos.
     pub setup: Option<ObsSetup>,
     pub points: Vec<Point>,
+    /// Tirones de ese rato, si Stuttometer estaba vigilando.
+    #[serde(default)]
+    pub hitches: Option<Watched>,
+}
+
+impl LiveReport {
+    /// Busca los tirones del directo. `true` si los encontró ahora.
+    fn attach(&mut self, find: impl Fn(chrono::DateTime<chrono::Utc>, chrono::DateTime<chrono::Utc>) -> Option<Watched>) -> bool {
+        if self.hitches.is_some() {
+            return false;
+        }
+        let start = chrono::NaiveDateTime::parse_from_str(&self.started, "%Y-%m-%dT%H:%M:%S").ok().and_then(|t| t.and_local_timezone(chrono::Local).earliest());
+        self.hitches = start.and_then(|s| find(s.into(), (s + chrono::Duration::seconds(self.duration_s.into())).into()));
+        self.hitches.is_some()
+    }
 }
 
 /// Lo justo para la lista.
@@ -190,7 +206,7 @@ impl Recorder {
             }
             let (id, started, setup) = begin();
             self.cur = Some(Current {
-                report: LiveReport { id, started, duration_s: 0, game: None, setup, points: vec![] },
+                report: LiveReport { id, started, duration_s: 0, game: None, setup, points: vec![], hitches: None },
                 start_ms: s.t_ms,
                 last_live_ms: s.t_ms,
                 rows: vec![],
@@ -316,7 +332,14 @@ impl Timeline {
                     let setup = obscfg::obs_root().and_then(|r| obscfg::setup(&r));
                     (now.format("%Y%m%d-%H%M%S").to_string(), now.format("%Y-%m-%dT%H:%M:%S").to_string(), setup)
                 });
-                worker.save(saved);
+                // Al terminar se añaden los tirones: hacerlo a cada minuto leería el archivo entero cada vez.
+                let done = worker.elapsed().is_none();
+                worker.save(saved.map(|mut r| {
+                    if done {
+                        r.attach(during);
+                    }
+                    r
+                }));
             }
         });
         me
@@ -340,6 +363,15 @@ impl Timeline {
         self.lock().elapsed()
     }
 
+    /// Un informe con sus tirones. Si la app se cerró de golpe, se buscan al abrirlo.
+    pub fn report(&self, id: &str) -> Option<LiveReport> {
+        let mut r = self.reports().load(id)?;
+        if r.attach(during) && !self.is_current(id) {
+            let _ = self.reports().save(&r);
+        }
+        Some(r)
+    }
+
     /// ¿Es el que se está grabando? Ese no se puede borrar.
     pub fn is_current(&self, id: &str) -> bool {
         self.lock().current_id() == Some(id)
@@ -348,7 +380,10 @@ impl Timeline {
     /// Al cerrar la app se guarda lo que haya.
     pub fn flush(&self) {
         let r = self.lock().finish();
-        self.save(r);
+        self.save(r.map(|mut r| {
+            r.attach(during);
+            r
+        }));
     }
 }
 
@@ -398,6 +433,15 @@ mod tests {
 
     fn begin() -> (String, String, Option<ObsSetup>) {
         ("20261230-200000".into(), "2026-12-30T20:00:00".into(), None)
+    }
+
+    #[test]
+    fn an_old_report_gets_its_hitches_once() {
+        let mut r: LiveReport = serde_json::from_str(r#"{"id":"1","started":"2026-12-30T20:00:00","duration_s":90,"game":null,"setup":null,"points":[]}"#).unwrap();
+        assert!(!r.attach(|_, _| None));
+        let w = Watched { seconds: 90, total: 0, list: vec![] };
+        assert!(r.attach(|a, b| ((b - a).num_seconds() == 90).then(|| w.clone())));
+        assert!(!r.attach(|_, _| panic!("ya los tiene")));
     }
 
     #[test]
@@ -472,7 +516,7 @@ mod tests {
         assert!(reps.list().is_empty());
         for i in 0..MAX_REPORTS + 2 {
             let id = format!("20261230-2000{i:02}");
-            reps.save(&LiveReport { id, started: "x".into(), duration_s: 60, game: None, setup: None, points: vec![] }).unwrap();
+            reps.save(&LiveReport { id, started: "x".into(), duration_s: 60, game: None, setup: None, points: vec![], hitches: None }).unwrap();
         }
         let l = reps.list();
         assert_eq!((l.len(), l[0].id.as_str()), (MAX_REPORTS, "20261230-200031"));

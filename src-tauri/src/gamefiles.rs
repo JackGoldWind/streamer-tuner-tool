@@ -17,6 +17,7 @@ use crate::changes::write_atomic;
 use crate::commands::SessionState;
 use crate::library::Chosen;
 use crate::plaincfg;
+use crate::prefs;
 use crate::share::game_name;
 use crate::steam::{self, SteamGame};
 use crate::store::write_json_atomic;
@@ -25,9 +26,11 @@ const UNREAL_PATHS: &str = include_str!("../data/unreal.tsv");
 /// `#número de Steam<tab>carpeta de instalación[<tab>R]` y debajo sus carpetas; `R`: usa el Registro.
 const CONFIG_PATHS: &str = include_str!("../data/configs.tsv");
 const SETTINGS_INI: &str = "GameUserSettings.ini";
-const PLAIN_EXT: [&str; 11] = ["ini", "cfg", "xml", "json", "txt", "conf", "config", "mxml", "ron", "settings", "toml"];
+const PLAIN_EXT: [&str; 13] = ["yaml", "yml", "ini", "cfg", "xml", "json", "txt", "conf", "config", "mxml", "ron", "settings", "toml"];
 const MAX_PLAIN: u64 = 512 * 1024;
 const MAX_ENTRIES: usize = 300;
+/// Archivos que se ofrecen además del principal.
+const MAX_OTHERS: usize = 8;
 const MAX_FILE: u64 = 2 * 1024 * 1024;
 
 /// Juegos en línea que no se tocan aunque no se vea su antitrampas en el disco.
@@ -295,9 +298,20 @@ fn unreal_rest(text: &str) -> Vec<plaincfg::Entry> {
     plaincfg::read(text, false, &UNREAL.map(|d| d.1))
 }
 
+/// Unreal guarda aparte la última resolución y el último modo que aceptó el jugador, y si no coinciden vuelve a ellos.
+fn confirm(text: &mut String, want: &Setup) {
+    const TWINS: [(&str, &str); 3] = [("raw:ResolutionSizeX", "LastUserConfirmedResolutionSizeX"), ("raw:ResolutionSizeY", "LastUserConfirmedResolutionSizeY"), ("raw:FullscreenMode", "LastConfirmedFullscreenMode")];
+    for (key, twin) in TWINS {
+        if let Some((v, (at, old))) = want.get(key).zip(ini_value(text, twin)) {
+            let end = at + old.len();
+            text.replace_range(at..end, v);
+        }
+    }
+}
+
 /// Todos los de Unreal numeran igual el modo de pantalla.
 fn unreal_window(mut f: Field) -> Field {
-    if f.key == "raw:FullscreenMode" && ["0", "1", "2"].contains(&f.value.as_str()) {
+    if ["raw:FullscreenMode", "raw:PreferredFullscreenMode"].contains(&&*f.key) && ["0", "1", "2"].contains(&f.value.as_str()) {
         f.options = vec!["0".into(), "1".into(), "2".into()];
     }
     f
@@ -372,6 +386,9 @@ impl Engine {
                     }
                 }
             }
+        }
+        if self == Self::Unreal {
+            confirm(&mut out, want);
         }
         let after = self.fields(&out);
         let right = after.len() == before.len() && after.iter().zip(&before).all(|(a, b)| a.key == b.key && a.value == *want.get(&*b.key).unwrap_or(&b.value));
@@ -512,6 +529,14 @@ fn best_plain(places: &[PathBuf]) -> Option<PathBuf> {
     rated.filter(|(n, _)| *n > 0).max_by(|a, b| a.0.cmp(&b.0).then_with(|| b.1.cmp(&a.1))).map(|(_, f)| f)
 }
 
+/// Carpeta de datos de un juego de Unity, con el mismo nombre que su clave del Registro.
+fn unity_folders(roots: &Roots, key: &str) -> Vec<PathBuf> {
+    let Some((company, game)) = key.strip_prefix(prefs::ROOT).and_then(|k| k.split_once('\\')) else { return vec![] };
+    let base = roots.home.join("AppData").join("LocalLow").join(company).join(game);
+    let named = dirs(&base).into_iter().filter(|d| d.file_name().is_some_and(|n| ["setting", "config", "option"].iter().any(|w| n.to_string_lossy().to_lowercase().contains(w))));
+    std::iter::once(base.clone()).chain(named).filter(|d| d.is_dir()).collect()
+}
+
 /// Con qué se lee un archivo que señaló el usuario.
 fn engine_of(path: &Path) -> Option<Engine> {
     let text = decode(&std::fs::metadata(path).ok().filter(|m| m.is_file() && m.len() <= MAX_FILE).and_then(|_| std::fs::read(path).ok())?)?.0;
@@ -533,6 +558,17 @@ struct Found {
     /// Carpeta del proyecto de Unreal, que suele dar nombre al programa.
     project: String,
     install: Option<PathBuf>,
+}
+
+impl Found {
+    /// Clave del Registro, en los juegos de Unity que guardan ahí sus ajustes.
+    fn key(&self) -> Option<&str> {
+        registry_key(&self.path)
+    }
+}
+
+fn registry_key(path: &Path) -> Option<&str> {
+    path.to_str().filter(|p| p.starts_with(prefs::ROOT))
 }
 
 fn id_of(path: &Path) -> String {
@@ -713,6 +749,10 @@ pub(crate) fn shareable(key: &str, value: &str) -> bool {
 pub(crate) fn snapshot(root: PathBuf, exe: &str, game: Option<&str>) -> Option<Setup> {
     let mut x = Files::real(root).ok()?;
     let id = x.current(exe, game.and_then(crate::library::chosen).as_ref())?;
+    // Un juego de Unity guarda también en el Registro avances de la partida: eso no se comparte.
+    if x.get(&id).ok()?.key().is_some() {
+        return None;
+    }
     let all: Setup = x.state(&id).ok()?.fields.into_iter().map(|f| (f.key.into_owned(), f.value)).filter(|(k, v)| shareable(k, v)).take(120).collect();
     (!all.is_empty()).then_some(all)
 }
@@ -740,7 +780,7 @@ impl Files {
         let id = id_of(&e.path);
         let e = Extra { path: in_use(e.path), ..e };
         if !self.games.iter().any(|g| g.id == id) {
-            let engine = engine_of(&e.path)?;
+            let engine = if let Some(k) = registry_key(&e.path) { prefs::read(k).map(|_| Engine::Plain) } else { engine_of(&e.path) }?;
             self.games.push(Found { id: id.clone(), name: e.name, engine, path: e.path, project: String::new(), install: e.install });
         }
         Some(id)
@@ -776,8 +816,52 @@ impl Files {
         }
         // Uno de Unreal sin abrir creará el suyo; lo demás que tenga no es su menú de gráficos.
         let g = game.filter(|g| !is_unreal(&g.dir))?;
-        let path = best_plain(&places(&self.roots, g.app.as_deref(), &g.dir).found)?;
+        let unity = prefs::of_game(&g.dir);
+        let mut all = places(&self.roots, g.app.as_deref(), &g.dir).found;
+        all.extend(unity.as_deref().map(|k| unity_folders(&self.roots, k)).unwrap_or_default());
+        let path = best_plain(&all).or_else(|| unity.filter(|k| prefs::read(k).is_some()).map(PathBuf::from))?;
         self.learn(Extra { path, name: g.name.clone(), install: Some(g.dir.clone()) }, &exe, None).ok()
+    }
+
+    /// Los demás archivos con ajustes de ese juego, para poder elegir cuál se cambia.
+    fn others(&mut self, current: &str, game: Option<&Chosen>) -> Result<Vec<Other>, &'static str> {
+        let now = self.get(current)?.clone();
+        let Some(dir) = now.install.clone().or_else(|| game.map(|g| g.dir.clone())) else { return Ok(vec![]) };
+        let mut at = places(&self.roots, game.and_then(|g| g.app.as_deref()), &dir).found;
+        if now.engine == Engine::Unreal {
+            at.extend(now.path.parent().map(Path::to_path_buf));
+        }
+        let key = prefs::of_game(&dir);
+        at.extend(key.as_deref().map(|k| unity_folders(&self.roots, k)).unwrap_or_default());
+        let mut files: Vec<PathBuf> = at.into_iter().flat_map(|p| if p.is_dir() { inside(&p) } else { vec![p] }).collect();
+        files.sort();
+        files.dedup();
+        files.retain(|f| *f != now.path && f.file_name().zip(settings_text(f)).is_some_and(|(n, t)| plaincfg::useful(&n.to_string_lossy(), &t)));
+        files.truncate(MAX_OTHERS);
+        files.extend(key.filter(|k| now.key().is_none() && prefs::read(k).is_some()).map(PathBuf::from));
+        let mut fresh = Vec::new();
+        let mut out = vec![];
+        for path in std::iter::once(now.path.clone()).chain(files) {
+            let e = Extra { path, name: now.name.clone(), install: Some(dir.clone()) };
+            let Some(id) = self.add(e.clone()) else { continue };
+            let f = self.get(&id)?;
+            let n = self.load(f).map_or(0, |(t, _)| f.engine.fields(&t).len());
+            let file = if f.key().is_some() { None } else { f.path.file_name().map(|n| n.to_string_lossy().into_owned()) };
+            if n > 0 && !out.iter().any(|o: &Other| o.id == id) {
+                out.push(Other { id: id.clone(), file, n });
+                fresh.push((id, e));
+            }
+        }
+        let _one = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let mut book = self.book()?;
+        let before = book.extra.len();
+        for (id, e) in fresh.into_iter().filter(|(id, _)| id != current) {
+            book.extra.entry(id).or_insert(e);
+        }
+        if book.extra.len() > before {
+            self.keep(&book)?;
+        }
+        Ok(out)
     }
 
     fn book_path(&self) -> PathBuf {
@@ -801,6 +885,9 @@ impl Files {
     }
 
     fn load(&self, f: &Found) -> Result<(String, bool), &'static str> {
+        if let Some(k) = f.key() {
+            return prefs::read(k).map(|t| (t, false)).ok_or("gf_missing");
+        }
         let size = std::fs::metadata(&f.path).map_err(|_| "gf_missing")?.len();
         if size > MAX_FILE {
             return Err("gf_failed");
@@ -809,7 +896,9 @@ impl Files {
     }
 
     fn is_running(&self, f: &Found, book: &Book) -> bool {
-        let linked: BTreeSet<&str> = book.links.iter().filter(|(_, id)| **id == f.id).map(|(exe, _)| exe.as_str()).collect();
+        // Otro archivo del mismo juego se usa a la vez que este.
+        let same = |id: &str| id == f.id || (f.install.is_some() && self.get(id).is_ok_and(|g| g.install == f.install));
+        let linked: BTreeSet<&str> = book.links.iter().filter(|(_, id)| same(id)).map(|(exe, _)| exe.as_str()).collect();
         self.running.iter().any(|(exe, path)| linked.contains(exe.as_str()) || f.owns(exe, path.as_deref()))
     }
 
@@ -867,6 +956,9 @@ impl Files {
         if protected(f) {
             return Err("gf_locked");
         }
+        if f.key().is_some() {
+            return Ok(());
+        }
         if std::fs::metadata(&f.path).map_err(|_| "gf_missing")?.permissions().readonly() {
             return Err("gf_readonly");
         }
@@ -874,7 +966,10 @@ impl Files {
     }
 
     fn write(&self, f: &Found, text: &str, utf16: bool) -> Result<(), &'static str> {
-        write_atomic(&f.path, &encode(text, utf16)).map_err(|_| "gf_failed")?;
+        match f.key() {
+            Some(k) => prefs::write(k, text).ok_or("gf_failed")?,
+            None => write_atomic(&f.path, &encode(text, utf16)).map_err(|_| "gf_failed")?,
+        }
         if self.load(f)?.0 == text { Ok(()) } else { Err("gf_failed") }
     }
 
@@ -895,7 +990,7 @@ impl Files {
         let saved = book.changes.entry(id.to_string()).or_default();
         *saved = modern(&fields, std::mem::take(saved));
         if saved.is_empty() {
-            let ext = f.path.extension().unwrap_or_default().to_string_lossy().into_owned();
+            let ext = if f.key().is_some() { "txt".into() } else { f.path.extension().unwrap_or_default().to_string_lossy().into_owned() };
             let copy = self.root.join("archivos").join(id).join(format!("original.{ext}"));
             std::fs::create_dir_all(copy.parent().ok_or("gf_backup")?).map_err(|_| "gf_backup")?;
             write_atomic(&copy, &encode(&text, utf16)).map_err(|_| "gf_backup")?;
@@ -958,8 +1053,19 @@ pub struct State {
     vram_gb: Option<f64>,
 }
 
+/// Un archivo con ajustes del juego; sin nombre, el Registro de Windows.
+#[derive(Serialize, Debug)]
+pub struct Other {
+    id: String,
+    file: Option<String>,
+    /// Ajustes que trae.
+    n: usize,
+}
+
 #[derive(Serialize)]
 pub struct List {
+    /// Todos los que se pueden cambiar, con el principal delante.
+    files: Vec<Other>,
     /// El del programa elegido arriba.
     current: Option<String>,
     /// Lo señaló el usuario.
@@ -990,9 +1096,12 @@ pub async fn gamefiles_list(exe: Option<String>, game: Option<String>, app: AppH
         let current = exe.as_deref().and_then(|e| x.current(e, game.as_ref()));
         let known = game.as_ref().map(|g| places(&x.roots, g.app.as_deref(), &g.dir)).unwrap_or_default();
         let hand = exe.as_deref().and_then(game_name).and_then(|e| x.book().ok()?.by_hand.get(hand_key(&e, game.as_ref())).cloned());
+        let files = current.as_deref().map(|id| x.others(id, game.as_ref())).transpose()?.unwrap_or_default();
+        let closed = || game.as_ref().is_some_and(|g| is_unreal(&g.dir) || prefs::of_game(&g.dir).is_some());
         Ok(List {
+            files,
             by_hand: current.is_some() && hand == current,
-            unopened: current.is_none() && game.as_ref().is_some_and(|g| is_unreal(&g.dir)),
+            unopened: current.is_none() && closed(),
             registry: known.registry,
             folder: current.is_some() || !known.found.is_empty(),
             guide: game.is_some_and(|g| g.app.is_some()),
@@ -1008,6 +1117,7 @@ pub(crate) enum Ask {
     Settings,
     Mod,
     Picture,
+    Program,
     Folder,
 }
 
@@ -1026,7 +1136,7 @@ pub(crate) fn ask_file(owner: isize, start: Option<PathBuf>, what: Ask) -> Optio
             let show = || -> windows::core::Result<PathBuf> {
                 let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
                 let kinds = [
-                    if what == Ask::Mod { COMDLG_FILTERSPEC { pszName: w!("ZIP, 7Z, RAR, PAK, JAR"), pszSpec: w!("*.zip;*.7z;*.rar;*.jar;*.mcpack;*.mcaddon;*.pak;*.dll;*.asi;*.archive;*.esp") } } else if what == Ask::Picture { COMDLG_FILTERSPEC { pszName: w!("JPG, PNG, WEBP"), pszSpec: w!("*.jpg;*.jpeg;*.png;*.webp;*.gif") } } else { COMDLG_FILTERSPEC { pszName: w!("INI, CFG, XML, JSON, TXT"), pszSpec: w!("*.ini;*.cfg;*.xml;*.json;*.txt;*.conf;*.config;*.mxml;*.ron;*.settings;*.toml") } },
+                    if what == Ask::Mod { COMDLG_FILTERSPEC { pszName: w!("ZIP, 7Z, RAR, PAK, JAR"), pszSpec: w!("*.zip;*.7z;*.rar;*.jar;*.mcpack;*.mcaddon;*.pak;*.dll;*.asi;*.archive;*.esp") } } else if what == Ask::Program { COMDLG_FILTERSPEC { pszName: w!("EXE"), pszSpec: w!("*.exe") } } else if what == Ask::Picture { COMDLG_FILTERSPEC { pszName: w!("JPG, PNG, WEBP"), pszSpec: w!("*.jpg;*.jpeg;*.png;*.webp;*.gif") } } else { COMDLG_FILTERSPEC { pszName: w!("INI, CFG, XML, JSON, TXT"), pszSpec: w!("*.ini;*.cfg;*.xml;*.json;*.txt;*.conf;*.config;*.mxml;*.ron;*.settings;*.toml") } },
                     COMDLG_FILTERSPEC { pszName: w!("*.*"), pszSpec: w!("*.*") },
                 ];
                 if what == Ask::Folder {
@@ -1063,7 +1173,7 @@ pub(crate) fn off_limits(path: &Path) -> bool {
 /// Carpeta donde empezar a mirar: la de sus ajustes o, si no se sabe, la del juego.
 fn start_folder(x: &Files, current: Option<&str>, game: Option<&Chosen>) -> Option<PathBuf> {
     let folder = |p: PathBuf| if p.is_dir() { Some(p) } else { p.parent().map(Path::to_path_buf) };
-    let here = current.and_then(|id| x.get(id).ok()).map(|f| f.path.clone());
+    let here = current.and_then(|id| x.get(id).ok()).filter(|f| f.key().is_none()).map(|f| f.path.clone());
     let known = || game.and_then(|g| places(&x.roots, g.app.as_deref(), &g.dir).found.into_iter().next());
     here.or_else(known).and_then(folder)
 }
@@ -1220,6 +1330,8 @@ mod tests {
         let want = setup(&[("vsync", "on"), ("raw:DLSSQuality", "3"), ("raw:bAmbientOcclusion", "on"), ("raw:FullscreenMode", "1"), ("raw:MusicVolume", "1.000000")]);
         assert_eq!(values(Engine::Unreal, more), want);
         let new = Engine::Unreal.edit(more, &setup(&[("raw:DLSSQuality", "1"), ("raw:bAmbientOcclusion", "off"), ("raw:FullscreenMode", "0"), ("raw:MusicVolume", "0.5"), ("vsync", "off")])).unwrap();
+        let size = Engine::Unreal.edit("ResolutionSizeX=1920\nLastUserConfirmedResolutionSizeX=1920\n", &setup(&[("raw:ResolutionSizeX", "1280")]));
+        assert_eq!(size.as_deref(), Ok("ResolutionSizeX=1280\nLastUserConfirmedResolutionSizeX=1280\n"), "las dos a la vez");
         assert_eq!(new, more.replace("DLSSQuality=3", "DLSSQuality=1").replace("True", "False").replace("Mode=1", "Mode=0").replace("1.000000", "0.5"));
     }
 
@@ -1495,7 +1607,9 @@ mod tests {
             let want = another(&shown);
             let new = engine.edit(&text, &want).unwrap();
             let old: Setup = shown.iter().map(|f| (f.key.to_string(), f.value.clone())).collect();
-            assert!(engine.replace(&new, &old).unwrap() == text, "{name}");
+            let same = |t: &str| t.lines().filter(|l| !l.starts_with("LastConfirmedF") && !l.starts_with("LastUserC")).collect::<Vec<_>>().join("\n");
+            assert!(same(&engine.replace(&new, &old).unwrap()) == same(&text), "{name}");
+            let (new, text) = (same(&new), same(&text));
             let lines = new.lines().zip(text.lines()).filter(|(a, b)| a != b).count();
             assert!(engine == Engine::Cyberpunk || lines == want.len(), "{name}: {lines} {}", want.len());
             for f in shown {
@@ -1514,6 +1628,41 @@ mod tests {
                 Some(f) => println!("SI {} [{}] ajustes={}", g.name, f.project, x.state(&f.id).map_or(0, |s| s.fields.len())),
                 None if is_unreal(&g.install_dir) => println!("SIN ABRIR {}", g.name),
                 None => {}
+            }
+        }
+    }
+
+    /// Solo lee: qué archivos se ofrecen de cada juego de este PC, y ensaya en memoria los del Registro.
+    #[test]
+    #[ignore]
+    fn live_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut x = Files::real(dir.path().to_path_buf()).unwrap();
+        for g in steam::installed_games(&steam::steam_root().unwrap()) {
+            let game = Chosen { id: g.app_id.clone(), app: Some(g.app_id.clone()), name: g.name.clone(), dir: g.install_dir.clone() };
+            let Some(id) = x.current("x.exe", Some(&game)) else {
+                if prefs::of_game(&g.install_dir).is_some() {
+                    println!("SIN ABRIR (Unity) {}", g.name);
+                }
+                continue;
+            };
+            x.keep(&Book { links: Default::default(), ..x.book().unwrap() }).unwrap();
+            let all = x.others(&id, Some(&game)).unwrap();
+            println!("## {} {:?}", g.name, all.iter().map(|o| format!("{}:{}", o.file.as_deref().unwrap_or("REGISTRO"), o.n)).collect::<Vec<_>>());
+            for o in &all {
+                let f = x.get(&o.id).unwrap();
+                let text = x.load(f).unwrap().0;
+                let fields = f.engine.fields(&text);
+                let want = another(&fields);
+                let new = f.engine.edit(&text, &want).unwrap();
+                let old: Setup = fields.iter().map(|f| (f.key.to_string(), f.value.clone())).collect();
+                let same = |t: &str| t.lines().filter(|l| !l.starts_with("LastConfirmedF") && !l.starts_with("LastUserC")).collect::<Vec<_>>().join("\n");
+                assert!(same(&f.engine.replace(&new, &old).unwrap()) == same(&text), "{}", g.name);
+                if o.file.is_none() {
+                    for f in fields {
+                        println!("   {} = {} [{}{}]", f.key, f.value, f.options.join("|"), f.suggest.join("|"));
+                    }
+                }
             }
         }
     }

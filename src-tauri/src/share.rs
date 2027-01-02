@@ -869,7 +869,7 @@ mod tests {
 
     fn live(id: &str, game: Option<&str>) -> LiveReport {
         let point = |i: u32| Point { t: i * 10, fps: Some(if i < 5 { 40.0 } else { 90.0 }), lag: Some(0.2), skipped: Some(0.0), vram: Some(80.0), gpu: Some(91.26), scene: Some("Escena privada".into()), ..Default::default() };
-        LiveReport { id: id.into(), started: "2026-12-30T10:00:00".into(), duration_s: 1200, game: game.map(Into::into), setup: Some(setup()), points: (0..120).map(point).collect() }
+        LiveReport { id: id.into(), started: "2026-12-30T10:00:00".into(), duration_s: 1200, game: game.map(Into::into), setup: Some(setup()), points: (0..120).map(point).collect(), hitches: None }
     }
 
     fn hw() -> Hardware {

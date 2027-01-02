@@ -38,6 +38,7 @@ import { toolName } from "../tools";
 import { meets } from "../nvidia";
 import { mountPlayCommunity } from "./community-play";
 import { mountGameFile } from "./gamefile";
+import { mountBoost } from "./boost";
 import { mountMods } from "./mods";
 import { mountNvidia } from "./nvidia";
 import { coverUrl } from "./covers";
@@ -482,6 +483,7 @@ export function mountGames(
   const refreshGame = () => {
     // Mirar sus carpetas lleva tiempo: solo si se está viendo.
     if (!modsBox.parentElement?.hidden) void mods.refresh();
+    if (!boostBox.parentElement?.hidden) void boost.refresh();
     shownExe = chosen()?.exe ?? null;
     void optimize.refresh();
     void shaders.refresh();
@@ -548,10 +550,12 @@ export function mountGames(
   );
   const modsBox = h("div");
   const mods = mountMods(modsBox, { game: () => chosen()?.exe ?? null, id: gameId, name: () => current()?.name ?? null });
+  const boostBox = h("div");
+  const boost = mountBoost(boostBox, { game: () => chosen()?.exe ?? null, id: gameId });
   const shadersBox = h("div", { class: "card" });
   const shaders = mountShaders(shadersBox, { game: () => chosen()?.exe ?? null, id: gameId });
   const play = playButton({ id: () => current()?.id ?? null, exe: () => current()?.exe ?? null, name: () => current()?.name ?? null });
-  const GROUPS = { opt: [optBox, shadersBox], more: [fileBox, nvidiaBox], mods: [modsBox], test: [testBox, resultBox, historyBox, lagGuide()], profiles: [profilesBox, othersBox], vr: [vrCard.el] };
+  const GROUPS = { opt: [optBox, shadersBox], boost: [boostBox], more: [fileBox, nvidiaBox], mods: [modsBox], test: [testBox, resultBox, historyBox, lagGuide()], profiles: [profilesBox, othersBox], vr: [vrCard.el] };
   const nudgeBox = h("div", { class: "nv-pending" });
   const nudge = mountShareNudge(nudgeBox, {
     exe: () => chosen()?.exe ?? null,
@@ -579,6 +583,7 @@ export function mountGames(
       void shaders.refresh();
     }
     if (id === "mods") void mods.refresh();
+    if (id === "boost") void boost.refresh();
     if (id === "more") {
       void nvidia.refresh();
       void gameFile.refresh();

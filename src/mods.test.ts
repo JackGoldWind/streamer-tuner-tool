@@ -4,7 +4,7 @@ import { freeName, changed, fits, gpuKind, needState, placeNotes, readNumber, re
 
 const field = (key: string, value = "auto") => ({ key, value, options: [], min: 48, max: 4000 });
 const card = (id: ModCard["id"], keys: string[]): ModCard => ({ id, state: "none", version: "", blocked: null, fields: keys.map((k) => field(k)), name: "", names: [], quality: "", general: false, extra: false });
-const state = (o: Partial<GameMods>): GameMods => ({ folder: "", anticheat: null, tech: [], running: false, gpu: null, screen: null, mods: [], ...o });
+const state = (o: Partial<GameMods>): GameMods => ({ craft: false, folder: "", anticheat: null, tech: [], running: false, gpu: null, screen: null, mods: [], ...o });
 
 test("recomienda según la tarjeta y la pantalla, y nada si no se saben", () => {
   const o = card("optiscaler", ["upscaler", "frames"]);

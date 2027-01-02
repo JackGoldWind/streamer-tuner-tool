@@ -1,5 +1,27 @@
 # Novedades · Changelog
 
+## 0.29.0 — 2027-01-01
+
+**Español**
+
+- **Pestaña «DLSS, FSR y HDR» en cada juego.** OptiScaler, DLSS Enabler y RenoDX tienen su propio sitio, con sus versiones publicadas: instala la más nueva, actualiza o vuelve a una anterior. OptiScaler trae un menú con todos sus ajustes explicados.
+- **Para juegos sin DLSS ni FSR.** La app crea un perfil de Lossless Scaling para ese juego, si lo tienes, o instala Magpie, que es gratis.
+- **Añade juegos a mano.** Elige su .exe o una carpeta entera: la app lo reconoce entre más de 35 000 programas de juegos. Si no lo conoce, le pones tú el nombre.
+- **Muchos más ajustes por juego.** Lee los juegos de Unity que los guardan en el Registro de Windows y enseña todos los archivos de ajustes del juego, no solo el principal (por ejemplo, `Engine.ini`).
+- **Resolución y escalado.** Elige la resolución del juego desde la app; el modo de pantalla, DLSS, FSR y XeSS salen juntos cuando el juego los guarda.
+- **Los tirones, dentro del informe del directo.** Si los estabas vigilando, verás en qué minuto ocurrieron, su causa y qué hacer.
+- Conviene saber: los cambios en juegos de Unity, Lossless Scaling y Magpie se han probado con copias y datos de ejemplo, aún no dentro de una partida.
+
+**English**
+
+- **"DLSS, FSR and HDR" tab in every game.** OptiScaler, DLSS Enabler and RenoDX have their own place, with their published versions: install the newest, update or go back to an older one. OptiScaler has a menu with all its settings explained.
+- **For games without DLSS or FSR.** The app creates a Lossless Scaling profile for that game, if you own it, or installs Magpie, which is free.
+- **Add games by hand.** Choose their .exe or a whole folder: the app recognises them among more than 35,000 game programs. If it doesn't know one, you name it.
+- **Many more settings per game.** It reads Unity games that keep them in the Windows Registry and shows every settings file of the game, not just the main one (for example, `Engine.ini`).
+- **Resolution and scaling.** Choose the game's resolution from the app; screen mode, DLSS, FSR and XeSS are shown together when the game saves them.
+- **Stutters inside the stream report.** If you were watching for them, you'll see the minute they happened, their cause and what to do.
+- Good to know: changes to Unity games, Lossless Scaling and Magpie were tested with copies and sample data, not inside a game yet.
+
 ## 0.28.7 — 2027-01-01
 
 **Español**

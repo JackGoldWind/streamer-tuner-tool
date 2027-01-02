@@ -110,6 +110,9 @@ pub struct Program {
 
 #[derive(Serialize, Clone, Debug, Default, PartialEq)]
 pub struct StutterReport {
+    /// Tirones que se recuerdan además de los últimos.
+    #[serde(skip)]
+    room: usize,
     pub started: String,
     /// Se vigiló todo el PC, no un juego.
     pub general: bool,
@@ -191,7 +194,7 @@ impl StutterReport {
             evidence: if id == UNKNOWN { vec![] } else { evidence(&r["diagnoses"][0]) },
         };
         self.recent.insert(0, hitch);
-        self.recent.truncate(RECENT);
+        self.recent.truncate(RECENT.max(self.room));
         match kind {
             "audio" => {
                 self.audio += 1;
@@ -386,6 +389,63 @@ fn sessions(dir: &Path) -> Vec<PathBuf> {
         .collect();
     v.sort();
     v
+}
+
+/// Un tirón dentro de un directo.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct LiveHitch {
+    /// Segundos desde el comienzo del directo.
+    pub t: u32,
+    pub kind: String,
+    pub ms: f64,
+    pub cause: String,
+    pub who: Option<String>,
+    pub program: Option<String>,
+}
+
+/// Lo que vio Stuttometer durante un directo.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Watched {
+    /// Segundos del directo que estuvo vigilando.
+    pub seconds: u32,
+    pub total: u32,
+    /// Los más largos, en orden de tiempo.
+    pub list: Vec<LiveHitch>,
+}
+
+const MAX_LIVE: usize = 300;
+/// Con menos no se puede decir que no hubiera tirones.
+const MIN_WATCHED_S: i64 = 60;
+type Time = chrono::DateTime<chrono::Utc>;
+
+/// Los tirones de un rato, de las sesiones guardadas. `None` si entonces no se vigilaba.
+pub fn during(from: Time, to: Time) -> Option<Watched> {
+    during_in(&dir(), from, to)
+}
+
+fn during_in(dir: &Path, from: Time, to: Time) -> Option<Watched> {
+    let time = |s: &str| chrono::DateTime::parse_from_rfc3339(s).ok().map(|t| t.with_timezone(&chrono::Utc));
+    let (mut seconds, mut list) = (0, Vec::new());
+    for path in sessions(dir) {
+        let Some(end) = std::fs::metadata(&path).and_then(|m| m.modified()).ok().map(Time::from).filter(|e| *e > from) else { continue };
+        let mut r = Reader::new(path);
+        r.report.room = usize::MAX;
+        r.update();
+        let Some(start) = time(&r.report.started).filter(|s| *s < to) else { continue };
+        seconds += (end.min(to) - start.max(from)).num_seconds().max(0);
+        list.extend(r.report.recent.into_iter().filter_map(|h| {
+            let at = time(&h.at).filter(|t| *t >= from && *t <= to)?;
+            Some(LiveHitch { t: (at - from).num_seconds() as u32, kind: h.kind.into(), ms: h.ms, cause: h.cause, who: h.who, program: h.program })
+        }));
+    }
+    if seconds < MIN_WATCHED_S {
+        return None;
+    }
+    let total = list.len() as u32;
+    list.sort_by(|a, b| b.ms.total_cmp(&a.ms));
+    list.truncate(MAX_LIVE);
+    list.sort_by_key(|h| h.t);
+    Some(Watched { seconds: seconds as u32, total, list })
 }
 
 /// Cuánto hace falta para que cuente como tirón (ajustes propios de Stuttometer).
@@ -593,6 +653,21 @@ mod tests {
         assert_eq!((f.frames, f.low1, f.low01, f.every_s), (2000, Some(25.0), Some(25.0), None));
         assert!((f.fps - 61.6).abs() < 0.1 && f.lost_ms == 198.5);
         assert!(!rep.partial && rep.started.starts_with("20"));
+    }
+
+    #[test]
+    fn places_the_hitches_inside_a_stream() {
+        let d = tempfile::tempdir().unwrap();
+        let line = |at: &str, ms: u32| format!(r#"{{"type":"report","report":{{"timestamp_utc":"{at}","trigger":{{"target_process":"j.exe","source":"DXGI_PRESENT_STUTTER","duration_ms":{ms}}}}}}}"#);
+        let now = chrono::Utc::now();
+        let at = |s: i64| (now - chrono::Duration::seconds(s)).to_rfc3339();
+        let head = format!(r#"{{"type":"header","started_utc":"{}","config_snapshot":{{"target_process":"j.exe"}}}}"#, at(600));
+        // Uno antes del directo y dos dentro.
+        std::fs::write(d.path().join("1.jsonl"), [head, line(&at(500), 40), line(&at(290), 90), line(&at(100), 30)].join("\n") + "\n").unwrap();
+        let w = during_in(d.path(), now - chrono::Duration::seconds(300), now + chrono::Duration::seconds(5)).unwrap();
+        assert_eq!((w.total, w.list.iter().map(|h| (h.t, h.ms)).collect::<Vec<_>>()), (2, vec![(10, 90.0), (200, 30.0)]));
+        assert!((299..=301).contains(&w.seconds), "{}", w.seconds);
+        assert!(during_in(d.path(), now - chrono::Duration::days(2), now - chrono::Duration::days(1)).is_none());
     }
 
     #[test]

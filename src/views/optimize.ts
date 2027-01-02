@@ -9,7 +9,8 @@ import { changeLines, optionText, valueText } from "../nvidia-text";
 import { fileFor, LOOKS, nvFor, type Look } from "../optimize";
 import { prefs } from "../prefs";
 import { toolName } from "../tools";
-import { fileName, valueText as fileText } from "./gamefile";
+import { screenOf, sizeNow, withSize } from "../screen";
+import { fileName, sizeOptions, valueText as fileText } from "./gamefile";
 
 const DONE = "opt-done";
 /** Cuándo se optimizó cada juego, por programa. */
@@ -183,6 +184,21 @@ export function mountOptimize(box: HTMLElement, hooks: { game(): string | null; 
         });
       return row(id, fileName(f.key), t("gf.help_" + f.key), control, () => (fileChanged().includes(f.key) ? fileText(f.key, now[f.key]) : null));
     };
+    /** Ancho y alto van juntos, aunque el juego los guarde por separado. */
+    const sizeRow = (f: FileState) => {
+      const screen = screenOf(f.fields);
+      if (!screen.size) return null;
+      const text = (v: string | null) => v?.replace("x", " × ") ?? t("gf.size_auto");
+      const [old, value] = [sizeNow(screen, now), sizeNow(screen, { ...now, ...fileWant })];
+      const el = h("select", { id: "opt-size" }, ...sizeOptions(old));
+      el.value = value ?? "";
+      el.addEventListener("change", () => {
+        fileWant = { ...fileWant, ...withSize(screen, f.fields, now, el.value) };
+        look = "own";
+        sync();
+      });
+      return row("opt-size", t("gf.size"), t("gf.size_help"), el, () => (sizeNow(screen, { ...now, ...fileWant }) !== old ? text(old) : null));
+    };
     const nvRow = (s: NvState, d: NvDef) => {
       const id = "opt-nv-" + d.key;
       const old = valueOf(s.setup, d.key);
@@ -223,6 +239,7 @@ export function mountOptimize(box: HTMLElement, hooks: { game(): string | null; 
       looks,
       about,
       fields.length || extra ? h("h3", null, t("opt.g_file")) : null,
+      usableFile ? sizeRow(usableFile) : null,
       ...fields.map(fileRow),
       extra > 0 ? h("p", null, tf("opt.extra", { n: extra }), " ", h("button", { class: "link", onclick: () => hooks.advanced() }, t("opt.extra_go"))) : null,
       driver ? h("h3", null, t("opt.g_nv")) : null,

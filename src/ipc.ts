@@ -791,6 +791,15 @@ export interface LivePoint {
   scene: string | null;
   loads: { exe: string; gpu: number }[];
 }
+export interface LiveHitch {
+  /** Segundos desde el comienzo del directo. */
+  t: number;
+  kind: StutterHitch["kind"];
+  ms: number;
+  cause: string;
+  who: string | null;
+  program: string | null;
+}
 export interface LiveReport {
   id: string;
   started: string;
@@ -798,6 +807,8 @@ export interface LiveReport {
   game: string | null;
   setup: ObsSetup | null;
   points: LivePoint[];
+  /** Tirones de ese rato. `null`: no se estaban vigilando. */
+  hitches: { seconds: number; total: number; list: LiveHitch[] } | null;
 }
 export interface StreamReports {
   recording_s: number | null;
@@ -910,14 +921,21 @@ export const shareDetails = (game: string, quality: string | null, mods: string 
 export const shareVote = (id: string, ok: boolean) => invoke<void>("share_vote", { id, ok });
 export const profilesList = () => invoke<GameProfile[]>("profiles_list");
 export const profileSave = (profile: GameProfile) => invoke<GameProfile>("profile_save", { profile });
-export type Store = "steam" | "epic" | "gog" | "ubisoft" | "ea" | "xbox" | "battle_net" | "riot" | "rockstar" | "minecraft" | "windows";
+export type Store = "steam" | "epic" | "gog" | "ubisoft" | "ea" | "xbox" | "battle_net" | "riot" | "rockstar" | "minecraft" | "windows" | "added";
 export interface InstalledGame {
   id: string;
   name: string;
   store: Store;
   /** Última partida, en segundos desde 1970; solo Steam lo dice. */
   played: number | null;
+  /** Lo añadió el usuario, a mano o con su carpeta. */
+  added: "hand" | "folder" | null;
 }
+/** `null`: se cerró la ventana sin elegir. */
+export const gameAdd = () => invoke<{ id: string; name: string; known: boolean } | null>("game_add");
+export const gamesAddFolder = () => invoke<number | null>("games_add_folder");
+/** Sin nombre, lo quita de la lista. */
+export const gameAddedSet = (id: string, name: string | null) => invoke<void>("game_added_set", { id, name });
 export const gamesInstalled = () => invoke<InstalledGame[]>("games_installed");
 /** Imagen que Steam guardó en el PC; vacío si no hay. */
 export const gameCover = (id: string, wide: boolean) => invoke<ArrayBuffer>("game_cover", { id, wide });
@@ -959,6 +977,8 @@ export interface FileState {
   vram_gb: number | null;
 }
 export interface FileList {
+  /** Todos los sitios con ajustes, el principal delante. Sin nombre, el Registro de Windows. */
+  files: { id: string; file: string | null; n: number }[];
   /** El del programa pedido. */
   current: string | null;
   /** Lo señaló el usuario. */
@@ -994,13 +1014,30 @@ export type ModGame = { game: string; exe: string };
 export type ModField = { key: string; options: string[]; min: number; max: number; value: string };
 export type ModCard = { id: ModId; state: "none" | "installed" | "broken" | "by_hand"; version: string; blocked: "not_64" | "other" | "no_addon" | null; fields: ModField[]; name: string; names: string[]; quality: string; general: boolean; extra: boolean };
 export type Anticheat = { names: string; seen: boolean };
-export type GameMods = { folder: string; anticheat: Anticheat | null; tech: string[]; running: boolean; gpu: string | null; screen: { hdr: boolean; peak: number | null } | null; mods: ModCard[] };
+/** Una versión que se puede poner. `daily`: compilación de cada día, sin revisar. */
+export type ModVersion = { id: string; name: string; date: string; size: number; daily: boolean };
+export type GameMods = { craft: boolean; folder: string; anticheat: Anticheat | null; tech: string[]; running: boolean; gpu: string | null; screen: { hdr: boolean; peak: number | null } | null; mods: ModCard[] };
 export type ModProgress = { phase: string; done: number; total: number };
 export const modsState = (g: ModGame) => invoke<GameMods>("mods_state", g);
-export const modsInstall = (g: ModGame, what: ModId, want: { values: Record<string, string>; name: string | null; accept: boolean }) => invoke<void>("mods_install", { ...g, what, want });
+export const modsInstall = (g: ModGame, what: ModId, want: { values: Record<string, string>; name: string | null; accept: boolean; version: string | null }) => invoke<void>("mods_install", { ...g, what, want });
 export const modsSet = (g: ModGame, what: ModId, values: Record<string, string>) => invoke<void>("mods_set", { ...g, what, values });
 /** Cuántos archivos se dejaron porque ya no son los que puso la app. */
 export const modsRemove = (g: ModGame, what: ModId) => invoke<number>("mods_remove", { ...g, what });
+export const modsVersions = (g: ModGame) => invoke<{ id: ModId; list: ModVersion[] | null }[]>("mods_versions", g);
+/** Todos los ajustes del archivo del mod. */
+export const modsConfig = (g: ModGame, what: ModId) => invoke<ModSheet[]>("mods_config", { ...g, what });
+export const modsConfigSet = (g: ModGame, what: ModId, values: Record<string, string>) => invoke<void>("mods_config_set", { ...g, what, values });
+/** Lossless Scaling y Magpie: escalan cualquier juego desde fuera. */
+export type Scaling = { lossless: "none" | "new" | "odd" | "ready"; lossless_on: boolean; profile: boolean; magpie: string | null; magpie_on: boolean };
+export const scalingState = (g: ModGame) => invoke<Scaling>("scaling_state", g);
+export const scalingConfig = (g: ModGame) => invoke<ModSheet[]>("scaling_config", g);
+export const scalingConfigSet = (g: ModGame, values: Record<string, string>) => invoke<void>("scaling_config_set", { ...g, values });
+export const scalingForget = (g: ModGame) => invoke<void>("scaling_forget", g);
+export const scalingOpen = (what: "lossless" | "magpie") => invoke<void>("scaling_open", { what });
+export const scalingPage = (what: "lossless" | "magpie") => invoke<void>("scaling_page", { what });
+export const magpieVersions = () => invoke<ModVersion[]>("magpie_versions");
+export const magpiePut = (version: string | null) => invoke<void>("magpie_put", { version });
+export const magpieRemove = () => invoke<void>("magpie_remove");
 export const modsProgress = () => invoke<ModProgress | null>("mods_progress");
 export const modsCancel = () => invoke<void>("mods_cancel");
 export const modsPage = (what: ModId) => invoke<void>("mods_page", { what });
@@ -1018,7 +1055,7 @@ export type KitTool = { id: string; name: string; how: "inside" | "app" | "setup
 export type ReloadedMod = { id: string; name: string; author: string; version: string; on: boolean; missing: string[]; picture: boolean; codes: boolean; used_by: string[]; settings: boolean };
 /** El gestor que ya lleva los mods de un juego. `loads`: cuándo los carga el juego. */
 export type ModManager = { kind: "reloaded" | "samanager" | "hedge"; installed: boolean; loads: "always" | "with" | "no"; unreadable: boolean; mods: ReloadedMod[]; helpers: { id: string; name: string }[] };
-export type ModItem = { key: string; name: string; help: string; group: string; kind: "bool" | "int" | "float" | "text" | "choice"; value: string; normal: string | null; options: { value: string; name: string }[]; min: number | null; max: number | null };
+export type ModItem = { key: string; name: string; help: string; group: string; kind: "bool" | "int" | "float" | "text" | "choice"; value: string; normal: string | null; auto: string; options: { value: string; name: string }[]; min: number | null; max: number | null };
 export type ModSheet = { file: string; title: string; unreadable: boolean; items: ModItem[] };
 export const reloadedConfig = (id: string) => invoke<ModSheet[]>("reloaded_config", { id });
 export const reloadedConfigSet = (g: ModGame, id: string, file: string, values: Record<string, string>) => invoke<void>("reloaded_config_set", { ...g, id, file, values });
@@ -1126,7 +1163,7 @@ export const isGameSession = (r: Baseline | GameSession): r is GameSession => "i
 /** Qué vista arrancó la sesión en curso, para llevarle los errores que llegan por evento. */
 export const sessionOwner: { kind: "baseline" | "test" | null } = { kind: null };
 
-const KNOWN_ERRORS = ["share_need", "share_setup", "share_unfit", "share_refused", "sh_config", "sh_open", "kit_gone", "rl_open", "lm_open", "lm_unreadable", "ms_unreadable", "ms_value", "rl_missing", "sh_unknown", "sh_missing", "sh_failed", "sh_refused", "launch_own", "launch_failed", "launch_running", "mc_no_loader", "mc_no_version", "mc_no_match", "mc_not_mod", "mc_have", "mod_book", "mod_in_use", "mod_space", "mod_denied", "mod_failed", "mod_missing", "mod_name_taken", "mod_no_addon", "mod_changed", "mod_damaged", "mod_no_program", "mod_not_finished", "mod_blocked", "mod_latest", "mod_busy", "mod_anticheat", "mod_clash", "mod_rar", "mod_is_program", "mod_too_big", "mod_link_permission", "mod_link_disk", "mod_bad_folder", "mod_same_name", "mod_bad_site", "mod_bad_picture", "mod_unsafe", "mod_no_downloads", "games_failed", "game_gone", "nv_unknown", "gf_missing", "gf_failed", "gf_backup", "gf_running", "gf_locked", "gf_readonly", "gf_no_fields", "gf_off_limits", "nv_missing", "nv_failed", "nv_ambiguous", "nv_backup", "profiles_unreadable", "share_off", "not_tested", "network", "rejected", 
+const KNOWN_ERRORS = ["add_not_game", "add_folder", "add_name", "add_failed", "mod_config", "ls_running", "ls_never", "ls_format", "ls_none", "mg_running", "share_need", "share_setup", "share_unfit", "share_refused", "sh_config", "sh_open", "kit_gone", "rl_open", "lm_open", "lm_unreadable", "ms_unreadable", "ms_value", "rl_missing", "sh_unknown", "sh_missing", "sh_failed", "sh_refused", "launch_own", "launch_failed", "launch_running", "mc_no_loader", "mc_no_version", "mc_no_match", "mc_not_mod", "mc_have", "mod_book", "mod_in_use", "mod_space", "mod_denied", "mod_failed", "mod_missing", "mod_name_taken", "mod_no_addon", "mod_changed", "mod_damaged", "mod_no_program", "mod_not_finished", "mod_blocked", "mod_latest", "mod_busy", "mod_anticheat", "mod_clash", "mod_rar", "mod_is_program", "mod_too_big", "mod_link_permission", "mod_link_disk", "mod_bad_folder", "mod_same_name", "mod_bad_site", "mod_bad_picture", "mod_unsafe", "mod_no_downloads", "games_failed", "game_gone", "nv_unknown", "gf_missing", "gf_failed", "gf_backup", "gf_running", "gf_locked", "gf_readonly", "gf_no_fields", "gf_off_limits", "nv_missing", "nv_failed", "nv_ambiguous", "nv_backup", "profiles_unreadable", "share_off", "not_tested", "network", "rejected", 
   "obs_not_connected",
   "session_running",
   "game_not_running",

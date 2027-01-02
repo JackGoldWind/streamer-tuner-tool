@@ -92,7 +92,7 @@ pub async fn stream_reports(app: AppHandle) -> Result<StreamReports, String> {
 
 #[tauri::command]
 pub async fn stream_report(id: String, app: AppHandle) -> Result<LiveReport, String> {
-    blocking(move || app.state::<Timeline>().reports().load(&id)).await?.ok_or_else(|| "not_found".to_string())
+    blocking(move || app.state::<Timeline>().report(&id)).await?.ok_or_else(|| "not_found".to_string())
 }
 
 #[tauri::command]

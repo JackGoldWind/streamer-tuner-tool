@@ -145,6 +145,8 @@ h2.step:first-of-type { margin-top: 8px; }
 .tl-cursor { stroke: var(--text); stroke-width: 1; pointer-events: none; }
 .tl-warn { fill: var(--warn); }
 .tl-bad { fill: var(--alert); }
+.tl-hitch { stroke: var(--accent); stroke-width: 2; }
+.tl-key.hitch { background: var(--accent); width: 3px; height: 12px; }
 .tl-legend { display: flex; flex-wrap: wrap; gap: 4px 18px; }
 .tl-key { display: inline-block; width: 14px; height: 8px; border-radius: 3px; margin-right: 6px; }
 .tl-key.warn { background: var(--warn); }
@@ -290,6 +292,9 @@ label.stack textarea { font: inherit; color: var(--text); background: var(--bg);
 .mod { border-top: 1px solid var(--line); padding: 10px 0; }
 .mod > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; cursor: pointer; }
 .mod > summary .chip { margin-left: auto; }
+.mod > summary .chip + .chip { margin-left: 0; }
+.bo-version select { max-width: 100%; width: 320px; }
+.mod .row + .row, .mod .row + div, .mod div + .row { margin-top: 10px; }
 .mod-danger { border: 1px solid var(--alert); }
 .mod-list { list-style: none; margin: 8px 0; padding: 0; }
 .mod-row { border-top: 1px solid var(--line); padding: 10px 0; overflow-wrap: anywhere; }

@@ -9,6 +9,7 @@
 **Reglas:** cada consejo sale de algo medido; ningún cambio se hace sin permiso ni sin copia; solo se comparten resultados con tu permiso.
 
 ### Hecho
+- Pestaña de OptiScaler, DLSS Enabler y RenoDX con versiones, Lossless Scaling y Magpie, juegos añadidos a mano, ajustes de Unity, resolución y escalado, y tirones en el informe del directo (0.29.0).
 - Ajustes propios de los mods de Reloaded-II (0.28.6).
 - Detecta los mods de Reloaded-II, SA Mod Manager y HedgeModManager que ya tenías (0.28.5).
 - Grabación de SCSKiller apagada por defecto y compartir la prueba a la vista (0.28.4).
@@ -44,15 +45,14 @@
 - Compartir con la comunidad las grabaciones de shaders, pidiendo permiso otra vez.
 - Compartir con la comunidad cada ajuste del juego, no solo el nivel general, pidiendo permiso otra vez.
 - Explicar en la app las opciones de más juegos (Capcom, Yakuza, Bethesda) y leer los de FromSoftware.
-- Poner la resolución y el escalado desde la app en los juegos que lo permitan.
 - Resizable BAR por juego, como experimental.
 - Buscar el mejor ajuste también con AMD e Intel.
-- Unir los tirones de Stuttometer al informe del directo.
 - Probar la subida real contra el servidor del directo.
 - Firma del instalador, para quitar el aviso de Windows.
 - Pruebas automáticas en cada cambio publicado.
 
 ### Falta comprobar con uso real
+- Ajustes de juegos de Unity, perfil de Lossless Scaling y Magpie dentro de la partida.
 - La espera de descargas de Nexus con un navegador de verdad.
 - Enlaces entre dos discos (piden el modo de desarrollador de Windows).
 - OptiScaler, RenoDX y los mods propios dentro de la partida, el instalador de DLSS Enabler y los .rar.
@@ -74,6 +74,7 @@
 **Rules:** every suggestion comes from something measured; nothing changes without permission and a backup; results are only shared with your permission.
 
 ### Done
+- Tab for OptiScaler, DLSS Enabler and RenoDX with versions, Lossless Scaling and Magpie, games added by hand, Unity settings, resolution and scaling, and stutters in the stream report (0.29.0).
 - Own settings of Reloaded-II mods (0.28.6).
 - Detects the Reloaded-II, SA Mod Manager and HedgeModManager mods you already had (0.28.5).
 - SCSKiller recording off by default, and sharing the test in plain sight (0.28.4).
@@ -109,15 +110,14 @@
 - Share shader recordings with the community, asking for permission again.
 - Share each game setting with the community, not only the overall level, asking for permission again.
 - Explain the options of more games in the app (Capcom, Yakuza, Bethesda) and read FromSoftware ones.
-- Set resolution and upscaling from the app in games that allow it.
 - Resizable BAR per game, as experimental.
 - Best-setting search for AMD and Intel too.
-- Add Stuttometer's stutters to the stream report.
 - Test real upload against the streaming server.
 - Signed installer, to remove the Windows warning.
 - Automatic tests on every published change.
 
 ### Still to be checked in real use
+- Settings of Unity games, the Lossless Scaling profile and Magpie inside a game.
 - Waiting for Nexus downloads with a real browser.
 - Links between two disks (they need Windows developer mode).
 - OptiScaler, RenoDX and your own mods inside a game, the DLSS Enabler installer and .rar files.

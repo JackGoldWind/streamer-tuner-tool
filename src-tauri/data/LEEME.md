@@ -124,3 +124,9 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## exes.tsv
+
+De qué juego es cada programa (`.exe`), con su número de Steam y su carpeta: así la app reconoce los juegos que el usuario añade. También de ludusavi-manifest, con la misma licencia MIT de arriba.
+
+Which game each program (`.exe`) belongs to, with its Steam number and folder: this is how the app recognises the games the user adds. Also from ludusavi-manifest, under the same MIT license above.
