@@ -1,5 +1,25 @@
 # Novedades · Changelog
 
+## 0.30.0 — 2027-01-01
+
+**Español**
+
+- **Nueva sección «Optimizar Windows».** Modo Juego, juegos en ventana, plan de energía, frecuencia variable, ratón y transparencias: ves cómo están, cuál conviene en tu PC y vuelves atrás con un clic.
+- También avisa si tu monitor va a menos hercios de los que admite o si la memoria va a la velocidad básica, y te deja apagar los programas que se abren con Windows.
+- **Nueva pestaña «Ajustes de VR».** Cambia la frecuencia, la resolución general y la de cada juego, el suavizado de movimiento y los ajustes de Steam Link, con tres combinaciones listas y vuelta atrás.
+- **Más gafas:** Meta Quest 3, Quest 3S y Quest Pro, además de Quest 2.
+- La app no usa trucos del Registro ni apaga protecciones de Windows.
+- Conviene saber: los cambios de Windows y de SteamVR se han probado con copias, aún no dentro de una partida.
+
+**English**
+
+- **New "Tune Windows" section.** Game Mode, windowed games, power plan, variable refresh rate, mouse and transparency: see how they are set, what suits your PC and go back with one click.
+- It also tells you if your monitor runs below the refresh rate it supports or your memory runs at its basic speed, and lets you turn off programs that open with Windows.
+- **New "VR settings" tab.** Change the refresh rate, the overall resolution and each game's, motion smoothing and Steam Link settings, with three ready-made combinations and a way back.
+- **More headsets:** Meta Quest 3, Quest 3S and Quest Pro, besides Quest 2.
+- The app uses no Registry tricks and turns off no Windows protections.
+- Good to know: the Windows and SteamVR changes were tested with copies, not inside a game yet.
+
 ## 0.29.0 — 2027-01-01
 
 **Español**

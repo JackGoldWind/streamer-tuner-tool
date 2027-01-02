@@ -641,6 +641,50 @@ export interface Precheck {
 /** Tarda unos segundos: escucha el micrófono. */
 export const runPrecheck = () => invoke<Precheck>("precheck");
 export const liveAlert = (title: string, body: string, toast: boolean) => invoke<void>("live_alert", { title, body, toast });
+export interface Tweak {
+  id: string;
+  /** "1", "0", el plan de energía o "" si lo decide Windows. */
+  value: string;
+  best: string | null;
+  changed: boolean;
+}
+export interface WindowsState {
+  tweaks: Tweak[];
+  plans: [string, string][];
+  /** Sin `id`, solo lo cambia un administrador. */
+  startup: { id: string | null; name: string; on: boolean }[];
+  screens: { width: number; height: number; hz: number; max_hz: number }[];
+  memory: { ddr: number | null; sticks: number; speed: number } | null;
+  hags: boolean | null;
+  isolation: boolean | null;
+}
+export const windowsState = () => invoke<WindowsState>("windows_state");
+export const windowsSet = (values: Record<string, string>) => invoke<WindowsState>("windows_set", { values });
+export const windowsBack = (id: string) => invoke<WindowsState>("windows_back", { id });
+export const startupSet = (id: string, on: boolean) => invoke<WindowsState>("startup_set", { id, on });
+export const windowsPage = (id: string) => invoke<void>("windows_page", { id });
+export interface VrSetting {
+  id: string;
+  value: number;
+  original: number;
+  switch: boolean;
+  min: number;
+  max: number;
+  changed: boolean;
+}
+export interface VrTune {
+  running: boolean;
+  settings: VrSetting[];
+  games: { id: string; name: string; scale: number; changed: boolean }[];
+  /** Resolución que SteamVR pondría sola, en tanto por uno. */
+  auto_scale: number | null;
+  refresh: number[];
+  debug_tool: boolean;
+}
+export const vrTune = () => invoke<VrTune>("vr_tune");
+export const vrTuneSet = (values: Record<string, number>) => invoke<VrTune>("vr_tune_set", { values });
+export const vrTuneBack = () => invoke<VrTune>("vr_tune_back");
+export const vrDebugTool = () => invoke<void>("vr_debug_tool");
 export const gameDvrState = () => invoke<DvrState>("game_dvr_state");
 export const gameDvrSet = (off: boolean) => invoke<DvrState>("game_dvr_set", { off });
 export interface StreamOutput {
@@ -1163,7 +1207,7 @@ export const isGameSession = (r: Baseline | GameSession): r is GameSession => "i
 /** Qué vista arrancó la sesión en curso, para llevarle los errores que llegan por evento. */
 export const sessionOwner: { kind: "baseline" | "test" | null } = { kind: null };
 
-const KNOWN_ERRORS = ["add_not_game", "add_folder", "add_name", "add_failed", "mod_config", "ls_running", "ls_never", "ls_format", "ls_none", "mg_running", "share_need", "share_setup", "share_unfit", "share_refused", "sh_config", "sh_open", "kit_gone", "rl_open", "lm_open", "lm_unreadable", "ms_unreadable", "ms_value", "rl_missing", "sh_unknown", "sh_missing", "sh_failed", "sh_refused", "launch_own", "launch_failed", "launch_running", "mc_no_loader", "mc_no_version", "mc_no_match", "mc_not_mod", "mc_have", "mod_book", "mod_in_use", "mod_space", "mod_denied", "mod_failed", "mod_missing", "mod_name_taken", "mod_no_addon", "mod_changed", "mod_damaged", "mod_no_program", "mod_not_finished", "mod_blocked", "mod_latest", "mod_busy", "mod_anticheat", "mod_clash", "mod_rar", "mod_is_program", "mod_too_big", "mod_link_permission", "mod_link_disk", "mod_bad_folder", "mod_same_name", "mod_bad_site", "mod_bad_picture", "mod_unsafe", "mod_no_downloads", "games_failed", "game_gone", "nv_unknown", "gf_missing", "gf_failed", "gf_backup", "gf_running", "gf_locked", "gf_readonly", "gf_no_fields", "gf_off_limits", "nv_missing", "nv_failed", "nv_ambiguous", "nv_backup", "profiles_unreadable", "share_off", "not_tested", "network", "rejected", 
+const KNOWN_ERRORS = ["tune_write", "tune_value", "vrt_none", "vrt_format", "vrt_running", "vrt_value", "vrt_write", "add_not_game", "add_folder", "add_name", "add_failed", "mod_config", "ls_running", "ls_never", "ls_format", "ls_none", "mg_running", "share_need", "share_setup", "share_unfit", "share_refused", "sh_config", "sh_open", "kit_gone", "rl_open", "lm_open", "lm_unreadable", "ms_unreadable", "ms_value", "rl_missing", "sh_unknown", "sh_missing", "sh_failed", "sh_refused", "launch_own", "launch_failed", "launch_running", "mc_no_loader", "mc_no_version", "mc_no_match", "mc_not_mod", "mc_have", "mod_book", "mod_in_use", "mod_space", "mod_denied", "mod_failed", "mod_missing", "mod_name_taken", "mod_no_addon", "mod_changed", "mod_damaged", "mod_no_program", "mod_not_finished", "mod_blocked", "mod_latest", "mod_busy", "mod_anticheat", "mod_clash", "mod_rar", "mod_is_program", "mod_too_big", "mod_link_permission", "mod_link_disk", "mod_bad_folder", "mod_same_name", "mod_bad_site", "mod_bad_picture", "mod_unsafe", "mod_no_downloads", "games_failed", "game_gone", "nv_unknown", "gf_missing", "gf_failed", "gf_backup", "gf_running", "gf_locked", "gf_readonly", "gf_no_fields", "gf_off_limits", "nv_missing", "nv_failed", "nv_ambiguous", "nv_backup", "profiles_unreadable", "share_off", "not_tested", "network", "rejected", 
   "obs_not_connected",
   "session_running",
   "game_not_running",

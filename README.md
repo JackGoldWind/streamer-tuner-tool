@@ -26,6 +26,8 @@
 - **Ajustes del juego.** Cambia resolución, escalado, texturas, sombras, límite de FPS y más en juegos de Unreal, de Unity y muchos otros, con presets, tus propias combinaciones o lo que usan otros con tu gráfica.
 - **DLSS, FSR y HDR.** Instala, actualiza y configura OptiScaler, DLSS Enabler y RenoDX. En juegos sin DLSS ni FSR, prepara Lossless Scaling o instala Magpie.
 - **Mods por juego.** Busca y descarga mods de GameBanana, Nexus Mods y Modrinth (Minecraft), y trae los que bajes de cualquier página, con su imagen. Descarga las herramientas que pida cada juego (REFramework, UE4SS, Reloaded-II…) y guárdalos en perfiles, por copia o por enlaces. Conserva los originales para volver a vainilla y avisa si el juego lleva antitrampas.
+- **Optimizar Windows.** Modo Juego, plan de energía, monitor, memoria y programas que se abren solos: cómo están, qué conviene y vuelta atrás.
+- **Ajustes de VR.** Frecuencia, resolución general y de cada juego, y Steam Link, con combinaciones listas.
 - **Metas de FPS.** Elige una meta (60, 90, 120, 144, VR…) o crea el tuyo, también por juego. Te dice si lo cumples y qué lo impide: gráfica, VRAM, procesador, un límite puesto u OBS.
 - **Revisión antes de transmitir.** Un botón comprueba OBS, micrófono, disco, subida y programas, y te dice qué arreglar.
 - **Avisos durante el directo.** Si algo empeora, te avisa sin poner nada encima del juego.
@@ -105,6 +107,8 @@ No tiene relación con ellos ni con Nexus Mods, GameBanana, Modrinth, Minecraft,
 - **Game settings.** Change resolution, scaling, textures, shadows, FPS limit and more in Unreal, Unity and many other games, with presets, your own combinations or what others with your graphics card use.
 - **DLSS, FSR and HDR.** Install, update and configure OptiScaler, DLSS Enabler and RenoDX. In games without DLSS or FSR, it sets up Lossless Scaling or installs Magpie.
 - **Mods per game.** Search and download mods from GameBanana, Nexus Mods and Modrinth (Minecraft), and bring in the ones you download from any site, with their image. It downloads the tools each game needs (REFramework, UE4SS, Reloaded-II…) and keeps mods in profiles, as copies or links. It saves the originals so you can go back to vanilla, and warns you if the game has anti-cheat.
+- **Tune Windows.** Game Mode, power plan, monitor, memory and programs that open on their own: how they are set, what suits you and a way back.
+- **VR settings.** Refresh rate, overall and per-game resolution, and Steam Link, with ready-made combinations.
 - **FPS goals.** Pick a goal (60, 90, 120, 144, VR…) or create your own, even per game. It tells you whether you reach it and what stops you: GPU, VRAM, CPU, a frame cap or OBS.
 - **Check before going live.** One button checks OBS, microphone, disk, upload and programs, and tells you what to fix.
 - **Warnings while live.** If something gets worse it lets you know, with nothing drawn over the game.

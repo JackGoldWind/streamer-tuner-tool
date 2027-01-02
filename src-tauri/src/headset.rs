@@ -59,8 +59,12 @@ pub struct HeadsetProfile {
 
 /// Perfiles incluidos en el programa.
 pub fn builtin() -> Vec<HeadsetProfile> {
-    const QUEST2: &str = include_str!("../data/headsets/quest2.json");
-    [QUEST2]
+    [
+        include_str!("../data/headsets/quest2.json"),
+        include_str!("../data/headsets/quest3.json"),
+        include_str!("../data/headsets/quest3s.json"),
+        include_str!("../data/headsets/questpro.json"),
+    ]
         .iter()
         .map(|t| serde_json::from_str(t).expect("perfil de visor embebido inválido"))
         .collect()

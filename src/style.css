@@ -147,6 +147,14 @@ h2.step:first-of-type { margin-top: 8px; }
 .tl-bad { fill: var(--alert); }
 .tl-hitch { stroke: var(--accent); stroke-width: 2; }
 .tl-key.hitch { background: var(--accent); width: 3px; height: 12px; }
+.tune-row { display: flex; gap: 16px; align-items: center; justify-content: space-between; padding: 10px 0; border-top: 1px solid var(--line); }
+.tune-row label { flex: 1; min-width: 0; }
+.tune-row label .chip { margin-left: 8px; }
+.tune-row select { width: 220px; flex: none; }
+.tune-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.tune-start { padding: 5px 0; }
+.tune-foot { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 10px 0; background: var(--bg); }
+.rec .grow { flex: 1; }
 .tl-legend { display: flex; flex-wrap: wrap; gap: 4px 18px; }
 .tl-key { display: inline-block; width: 14px; height: 8px; border-radius: 3px; margin-right: 6px; }
 .tl-key.warn { background: var(--warn); }

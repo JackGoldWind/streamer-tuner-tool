@@ -9,6 +9,7 @@
 **Reglas:** cada consejo sale de algo medido; ningún cambio se hace sin permiso ni sin copia; solo se comparten resultados con tu permiso.
 
 ### Hecho
+- Sección «Optimizar Windows», ajustes de SteamVR y Steam Link, y gafas Quest 3, 3S y Pro (0.30.0).
 - Pestaña de OptiScaler, DLSS Enabler y RenoDX con versiones, Lossless Scaling y Magpie, juegos añadidos a mano, ajustes de Unity, resolución y escalado, y tirones en el informe del directo (0.29.0).
 - Ajustes propios de los mods de Reloaded-II (0.28.6).
 - Detecta los mods de Reloaded-II, SA Mod Manager y HedgeModManager que ya tenías (0.28.5).
@@ -52,6 +53,7 @@
 - Pruebas automáticas en cada cambio publicado.
 
 ### Falta comprobar con uso real
+- Cambios de Windows y de SteamVR, vistos jugando.
 - Ajustes de juegos de Unity, perfil de Lossless Scaling y Magpie dentro de la partida.
 - La espera de descargas de Nexus con un navegador de verdad.
 - Enlaces entre dos discos (piden el modo de desarrollador de Windows).
@@ -74,6 +76,7 @@
 **Rules:** every suggestion comes from something measured; nothing changes without permission and a backup; results are only shared with your permission.
 
 ### Done
+- "Tune Windows" section, SteamVR and Steam Link settings, and Quest 3, 3S and Pro headsets (0.30.0).
 - Tab for OptiScaler, DLSS Enabler and RenoDX with versions, Lossless Scaling and Magpie, games added by hand, Unity settings, resolution and scaling, and stutters in the stream report (0.29.0).
 - Own settings of Reloaded-II mods (0.28.6).
 - Detects the Reloaded-II, SA Mod Manager and HedgeModManager mods you already had (0.28.5).
@@ -117,6 +120,7 @@
 - Automatic tests on every published change.
 
 ### Still to be checked in real use
+- Windows and SteamVR changes, seen while playing.
 - Settings of Unity games, the Lossless Scaling profile and Magpie inside a game.
 - Waiting for Nexus downloads with a real browser.
 - Links between two disks (they need Windows developer mode).

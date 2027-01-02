@@ -57,7 +57,7 @@ pub struct PcReport {
 }
 
 /// Ryzen X3D con dos bloques de núcleos y la caché grande solo en uno.
-fn split_x3d(cpu: &str) -> bool {
+pub(crate) fn split_x3d(cpu: &str) -> bool {
     ["7900X3D", "7950X3D", "9900X3D", "9950X3D"].iter().any(|m| cpu.contains(m))
 }
 
@@ -95,7 +95,7 @@ pub fn advise(p: &PcInfo) -> Vec<Advice> {
     out
 }
 
-fn power_plan() -> Option<&'static str> {
+pub(crate) fn active_plan() -> Option<GUID> {
     let mut g: *mut GUID = std::ptr::null_mut();
     let rc = unsafe { PowerGetActiveScheme(None, &mut g) };
     if rc.0 != 0 || g.is_null() {
@@ -103,7 +103,11 @@ fn power_plan() -> Option<&'static str> {
     }
     let plan = unsafe { *g };
     unsafe { LocalFree(Some(HLOCAL(g.cast()))) };
-    Some(match plan {
+    Some(plan)
+}
+
+fn power_plan() -> Option<&'static str> {
+    Some(match active_plan()? {
         POWER_SAVER => "saver",
         BALANCED => "balanced",
         HIGH => "high",

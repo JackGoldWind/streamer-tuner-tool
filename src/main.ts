@@ -30,6 +30,8 @@ import { mountShell, type SectionId } from "./views/shell";
 import { mountStutter } from "./views/stutter";
 import { mountTools } from "./views/tools";
 import { mountVrSearch } from "./views/vrsearch";
+import { mountVrTune } from "./views/vrtune";
+import { mountWinTune } from "./views/wintune";
 import { mountWelcome } from "./views/welcome";
 
 document.title = t("app.title");
@@ -74,6 +76,8 @@ if (app) {
 
   const headset = mountHeadset(panels.headset);
   mountVrSearch(panels.vrsearch);
+  const vrtune = mountVrTune(panels.vrtune);
+  const wintune = mountWinTune(panels.wintune);
   const games = mountGames(panels.games, () => go("baseline"));
 
   // Inicio
@@ -108,6 +112,8 @@ if (app) {
     streams: () => void report.refresh(),
     obs: () => obs.refresh(),
     headset: () => headset.refresh(),
+    vrtune: () => void vrtune.refresh(),
+    wintune: () => void wintune.refresh(),
     games: () => games.refresh(),
     pc: () => {
       void pc.refresh();

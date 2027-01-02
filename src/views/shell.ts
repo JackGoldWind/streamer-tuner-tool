@@ -7,7 +7,8 @@ const SECTIONS = {
   home: ["home"],
   games: ["games"],
   stream: ["pre", "live", "streams", "obs", "baseline"],
-  vr: ["headset", "vrsearch"],
+  vr: ["headset", "vrtune", "vrsearch"],
+  system: ["wintune"],
   pc: ["pc"],
   settings: ["settings"],
 } as const;

@@ -74,6 +74,9 @@ mod updates;
 pub mod tools;
 pub mod vertical;
 pub mod winlog;
+mod tune_commands;
+mod vrtune;
+mod wintune;
 
 use std::sync::{Arc, Mutex};
 
@@ -295,6 +298,15 @@ pub fn run() {
             share::share_forget,
             share::share_vote,
             share::community,
+            tune_commands::windows_state,
+            tune_commands::windows_set,
+            tune_commands::windows_back,
+            tune_commands::startup_set,
+            tune_commands::windows_page,
+            tune_commands::vr_tune,
+            tune_commands::vr_tune_set,
+            tune_commands::vr_tune_back,
+            tune_commands::vr_debug_tool,
             obs_commands::stream_reports,
             obs_commands::stream_report,
             obs_commands::stream_report_remove,
